@@ -1,0 +1,292 @@
+import { SymbolView } from 'expo-symbols';
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import {
+  garmentCategoryLabel,
+  garmentColorHex,
+  garmentColorName,
+  garmentDisplayName,
+} from '@/features/closet/services/closetApi';
+import type { ClosetGarment } from '@/features/closet/types';
+import {
+  bucketLabel,
+  garmentPatternLabel,
+  garmentTextureLabel,
+  resolveClosetBucket,
+} from '@/features/closet/utils/closetOrganize';
+
+type Props = {
+  garment: ClosetGarment | null;
+  deleting: boolean;
+  onClose: () => void;
+  onDelete: () => void;
+};
+
+function MetaRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.metaRow}>
+      <Text style={styles.metaLabel}>{label}</Text>
+      <Text style={styles.metaValue}>{value}</Text>
+    </View>
+  );
+}
+
+export function ClosetGarmentSheet({
+  garment,
+  deleting,
+  onClose,
+  onDelete,
+}: Props) {
+  const insets = useSafeAreaInsets();
+  if (!garment) return null;
+
+  const hex = garmentColorHex(garment);
+  const pattern = garmentPatternLabel(garment);
+  const texture = garmentTextureLabel(garment);
+  const confidence =
+    typeof garment.confidence === 'number'
+      ? `${Math.round(garment.confidence * 100)}%`
+      : null;
+  const added = new Date(garment.created_at).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+
+  return (
+    <Modal
+      visible
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}>
+      <View style={[styles.sheet, { paddingTop: Math.max(insets.top, 12) }]}>
+        <View style={styles.handleRow}>
+          <View style={styles.handle} />
+        </View>
+        <View style={styles.toolbar}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={onClose}
+            style={styles.iconBtn}>
+            <SymbolView
+              name={{ ios: 'xmark', android: 'close', web: 'close' }}
+              size={18}
+              tintColor={Colors.light.primary}
+            />
+          </Pressable>
+          <Text style={styles.toolbarTitle}>Piece</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Delete piece"
+            onPress={onDelete}
+            disabled={deleting}
+            style={[styles.iconBtn, styles.deleteBtn]}>
+            {deleting ? (
+              <ActivityIndicator color={Colors.light.onPrimary} size="small" />
+            ) : (
+              <SymbolView
+                name={{ ios: 'trash', android: 'delete', web: 'delete' }}
+                size={18}
+                tintColor={Colors.light.onPrimary}
+              />
+            )}
+          </Pressable>
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: insets.bottom + 28 },
+          ]}>
+          <View style={styles.hero}>
+            {garment.cutout_url ? (
+              <Image
+                source={{ uri: garment.cutout_url }}
+                style={styles.heroImage}
+                resizeMode="contain"
+              />
+            ) : (
+              <View style={[styles.heroFallback, { backgroundColor: hex }]} />
+            )}
+          </View>
+
+          <Text style={styles.title}>{garmentDisplayName(garment)}</Text>
+          <Text style={styles.subtitle}>
+            {garmentColorName(garment)} ·{' '}
+            {bucketLabel(resolveClosetBucket(garment))}
+          </Text>
+
+          <View style={styles.chipRow}>
+            <View style={[styles.chip, { backgroundColor: hex }]}>
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: Colors.light.onPrimary },
+                ]}>
+                {garmentColorName(garment)}
+              </Text>
+            </View>
+            {pattern ? (
+              <View style={styles.chip}>
+                <Text style={styles.chipText}>{pattern}</Text>
+              </View>
+            ) : null}
+            {texture ? (
+              <View style={styles.chip}>
+                <Text style={styles.chipText}>{texture}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.panel}>
+            <MetaRow label="Category" value={garmentCategoryLabel(garment)} />
+            <MetaRow
+              label="Type"
+              value={garmentDisplayName(garment)}
+            />
+            {confidence ? (
+              <MetaRow label="AI confidence" value={confidence} />
+            ) : null}
+            <MetaRow label="Added" value={added} />
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: {
+    flex: 1,
+    backgroundColor: Colors.light.canvas,
+  },
+  handleRow: {
+    alignItems: 'center',
+    paddingBottom: 4,
+  },
+  handle: {
+    width: 42,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: Colors.light.border,
+  },
+  toolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: PageGutter,
+    marginBottom: 8,
+  },
+  toolbarTitle: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 15,
+    color: Colors.light.textSecondary,
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.light.backgroundElement,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
+  deleteBtn: {
+    backgroundColor: Colors.light.rust,
+    borderColor: Colors.light.rust,
+  },
+  content: {
+    paddingHorizontal: PageGutter,
+  },
+  hero: {
+    width: '100%',
+    aspectRatio: 0.9,
+    borderRadius: 28,
+    backgroundColor: Colors.light.softBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+    overflow: 'hidden',
+  },
+  heroImage: {
+    width: '78%',
+    height: '78%',
+  },
+  heroFallback: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+  },
+  title: {
+    fontFamily: Typeface.display,
+    fontSize: 32,
+    color: Colors.light.primary,
+    marginBottom: 4,
+  },
+  subtitle: {
+    fontFamily: Typeface.body,
+    fontSize: 15,
+    color: Colors.light.textSecondary,
+    marginBottom: 16,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 18,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: Colors.light.backgroundSelected,
+  },
+  chipText: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 13,
+    color: Colors.light.primary,
+  },
+  panel: {
+    backgroundColor: Colors.light.backgroundElement,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    gap: 0,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 16,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.light.border,
+  },
+  metaLabel: {
+    fontFamily: Typeface.body,
+    fontSize: 14,
+    color: Colors.light.textSecondary,
+  },
+  metaValue: {
+    flexShrink: 1,
+    textAlign: 'right',
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 14,
+    color: Colors.light.primary,
+  },
+});

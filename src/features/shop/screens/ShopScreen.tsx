@@ -209,27 +209,27 @@ export default function ShopScreen() {
                 <BrandMark mark={featured.mark} small />
                 <Text style={styles.partnerLabel}>PARTNER PICK</Text>
               </View>
-              <Text style={styles.featureName} numberOfLines={1}>{featured.name}</Text>
+              <Text style={styles.featureName} numberOfLines={2}>
+                {featured.name}
+              </Text>
               <View style={styles.featureActions}>
                 {canTryOn(featured.category) ? (
-                  <Pressable style={styles.featureTry} onPress={() => openTryOn(featured)}>
+                  <Pressable
+                    style={styles.featureTry}
+                    onPress={() => openTryOn(featured)}>
                     <Text style={styles.featureTryText}>Try on</Text>
                   </Pressable>
                 ) : null}
-                <Pressable style={styles.featureBuy} onPress={() => Alert.alert(featured.name, 'Partner checkout is coming soon.')}>
+                <Pressable
+                  style={styles.featureBuy}
+                  onPress={() =>
+                    Alert.alert(
+                      featured.name,
+                      'Partner checkout is coming soon.',
+                    )
+                  }>
                   <Text style={styles.featureBuyText}>Buy</Text>
                 </Pressable>
-              </View>
-              <View style={styles.bannerShoe}>
-                {featured.imageUrl ? (
-                  <Image
-                    source={{ uri: featured.imageUrl }}
-                    style={styles.bannerPhoto}
-                    contentFit="cover"
-                  />
-                ) : (
-                  <ShopProductIllustration item={featured} large />
-                )}
               </View>
             </View>
           ) : null}
@@ -263,7 +263,12 @@ function ProductCard({ item, onTryOn }: { item: ShopItem; onTryOn: () => void })
           <BrandMark mark={item.mark} small />
         </View>
         {item.imageUrl ? (
-          <Image source={{ uri: item.imageUrl }} style={styles.productPhoto} contentFit="cover" />
+          <Image
+            source={{ uri: item.imageUrl }}
+            style={styles.productPhoto}
+            contentFit="contain"
+            recyclingKey={item.id}
+          />
         ) : (
           <ShopProductIllustration item={item} />
         )}
@@ -366,7 +371,7 @@ const styles = StyleSheet.create({
   smallMarkText: { fontSize: 13 },
   selectedBrandText: { color: Colors.light.onPrimary },
   featuredBanner: {
-    height: 173,
+    minHeight: 156,
     borderRadius: 30,
     overflow: 'hidden',
     padding: 21,
@@ -377,18 +382,25 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 155,
     height: 155,
-    right: -3,
-    top: -5,
+    right: -20,
+    top: -30,
     borderRadius: 80,
     backgroundColor: Colors.light.bannerNavy,
   },
   partnerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
   partnerLabel: { color: Colors.light.sand, fontFamily: Typeface.bodyStrong, fontSize: 12 },
-  featureName: { color: Colors.light.onPrimary, fontFamily: Typeface.display, fontSize: 24, marginBottom: 8 },
-  featureActions: { flexDirection: 'row', gap: 8 },
+  featureName: {
+    color: Colors.light.onPrimary,
+    fontFamily: Typeface.display,
+    fontSize: 24,
+    marginBottom: 8,
+    paddingRight: 24,
+  },
+  featureActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   featureTry: {
-    width: 96,
+    minWidth: 96,
     height: 39,
+    paddingHorizontal: 14,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
@@ -396,8 +408,9 @@ const styles = StyleSheet.create({
   },
   featureTryText: { color: Colors.light.primary, fontFamily: Typeface.body, fontSize: 14 },
   featureBuy: {
-    width: 100,
+    minWidth: 100,
     height: 39,
+    paddingHorizontal: 14,
     borderRadius: 22,
     borderWidth: 2,
     borderColor: Colors.light.onPrimary,
@@ -405,16 +418,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   featureBuyText: { color: Colors.light.onPrimary, fontFamily: Typeface.body, fontSize: 14 },
-  bannerShoe: {
-    position: 'absolute',
-    right: 11,
-    top: 40,
-    width: 128,
-    height: 128,
-    borderRadius: 22,
-    overflow: 'hidden',
-  },
-  bannerPhoto: { width: '100%', height: '100%' },
   sectionTitle: { color: Colors.light.primary, fontFamily: Typeface.display, fontSize: 19, marginTop: 18, marginBottom: 10 },
   productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   productCard: { width: '48%', borderRadius: 26, backgroundColor: Colors.light.backgroundElement, padding: 12 },
@@ -424,6 +427,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    padding: 10,
   },
   productPhoto: { width: '100%', height: '100%' },
   productBadge: { position: 'absolute', left: 8, top: 8, zIndex: 1 },

@@ -94,7 +94,12 @@ export default function PublicBrandScreen() {
           {products.map((product) => (
             <View key={product.id} style={styles.card}>
               {product.imageUrl ? (
-                <Image source={{ uri: product.imageUrl }} style={styles.photo} contentFit="cover" />
+                <Image
+                  source={{ uri: product.imageUrl }}
+                  style={styles.photo}
+                  contentFit="contain"
+                  recyclingKey={product.id}
+                />
               ) : (
                 <View style={styles.photo} />
               )}
