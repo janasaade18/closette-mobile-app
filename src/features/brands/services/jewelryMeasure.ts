@@ -1,3 +1,6 @@
+import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
+
 import { nestDevBaseUrl } from '@/lib/devHost';
 
 export type JewelryMeasureResponse = {
@@ -10,6 +13,46 @@ export type JewelryMeasureResponse = {
   notes: string;
   status: 'detected' | 'failed';
 };
+
+type NestEnvelope = {
+  success?: boolean;
+  data?: JewelryMeasureResponse;
+  message?: string | string[];
+};
+
+function guessName(uri: string) {
+  const clean = uri.split('?')[0] ?? uri;
+  const leaf = clean.split('/').pop() ?? 'jewelry.jpg';
+  if (/\.(jpe?g|png|webp|heic|heif)$/i.test(leaf)) {
+    return leaf.replace(/\.(heic|heif)$/i, '.jpg');
+  }
+  return 'jewelry.jpg';
+}
+
+function mimeForName(name: string) {
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
+function unwrapPayload(json: unknown): JewelryMeasureResponse {
+  if (
+    json &&
+    typeof json === 'object' &&
+    'data' in json &&
+    (json as NestEnvelope).data
+  ) {
+    return (json as NestEnvelope).data as JewelryMeasureResponse;
+  }
+  return json as JewelryMeasureResponse;
+}
+
+function errorDetail(json: NestEnvelope, status: number) {
+  if (typeof json.message === 'string') return json.message;
+  if (Array.isArray(json.message)) return json.message.join(', ');
+  return `HTTP ${status}`;
+}
 
 export function confidenceBandLabel(confidence: number | null): string {
   if (confidence == null || !Number.isFinite(confidence)) {
@@ -24,18 +67,45 @@ export function confidenceBandLabel(confidence: number | null): string {
   return 'Low confidence: image-based estimation is uncertain; manual review is recommended.';
 }
 
-export async function detectNecklaceMeasurements(
-  imageUri: string,
-): Promise<JewelryMeasureResponse> {
+function networkHint(error: unknown, url: string) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/unsupported FormDataPart/i.test(message)) {
+    return 'Photo upload failed on this device build. Reload the app and try again.';
+  }
+  if (/aborted|AbortError/i.test(message)) {
+    return `Jewelry measure timed out at ${url}. Keep Nest (:3000) running on this Wi‑Fi.`;
+  }
+  if (/Network request failed|Failed to fetch|ECONNREFUSED/i.test(message)) {
+    return `Cannot reach Nest at ${url}. Start Nest and check EXPO_PUBLIC_API_URL / same Wi‑Fi.`;
+  }
+  return message;
+}
+
+async function measureWithUploadAsync(uri: string, url: string) {
+  // Keep content:// / ph:// / https:// as-is; only bare paths need file://.
+  const fileUri = /^[a-z][a-z0-9+.-]*:/i.test(uri) ? uri : `file://${uri}`;
+  const result = await FileSystem.uploadAsync(url, fileUri, {
+    httpMethod: 'POST',
+    uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+    fieldName: 'image',
+    mimeType: mimeForName(guessName(uri)),
+    parameters: { kind: 'necklace' },
+  });
+  const json = JSON.parse(result.body) as NestEnvelope & JewelryMeasureResponse;
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(errorDetail(json, result.status));
+  }
+  return unwrapPayload(json);
+}
+
+async function measureWithFetch(uri: string, url: string) {
+  const name = guessName(uri);
   const form = new FormData();
-  form.append('image', {
-    uri: imageUri,
-    name: 'jewelry.jpg',
-    type: 'image/jpeg',
-  } as unknown as Blob);
+  // Real Blob — RN { uri, name, type } throws "unsupported FormDataPart" on Expo Go.
+  const blob = await (await fetch(uri)).blob();
+  form.append('image', blob, name);
   form.append('kind', 'necklace');
 
-  const url = `${nestDevBaseUrl()}/jewelry/measure`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
   let response: Response;
@@ -45,41 +115,38 @@ export async function detectNecklaceMeasurements(
       body: form,
       signal: controller.signal,
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/aborted|AbortError/i.test(message)) {
-      throw new Error(
-        `Jewelry measure timed out at ${url}. Keep Nest (:3000) running on this Wi‑Fi.`,
-      );
-    }
-    if (/Network request failed|Failed to fetch|ECONNREFUSED/i.test(message)) {
-      throw new Error(
-        `Cannot reach Nest at ${url}. Start Nest and check EXPO_PUBLIC_API_URL / same Wi‑Fi.`,
-      );
-    }
-    throw error;
   } finally {
     clearTimeout(timer);
   }
 
-  const json = (await response.json().catch(() => ({}))) as
-    | JewelryMeasureResponse
-    | { data?: JewelryMeasureResponse; message?: string | string[] };
-
+  const json = (await response.json().catch(() => ({}))) as NestEnvelope &
+    JewelryMeasureResponse;
   if (!response.ok) {
-    const detail =
-      typeof json === 'object' && json && 'message' in json
-        ? Array.isArray(json.message)
-          ? json.message.join(', ')
-          : String(json.message ?? response.status)
-        : `HTTP ${response.status}`;
-    throw new Error(detail);
+    throw new Error(errorDetail(json, response.status));
+  }
+  return unwrapPayload(json);
+}
+
+export async function detectNecklaceMeasurements(
+  imageUri: string,
+): Promise<JewelryMeasureResponse> {
+  const url = `${nestDevBaseUrl()}/jewelry/measure`;
+
+  if (Platform.OS === 'web') {
+    try {
+      return await measureWithFetch(imageUri, url);
+    } catch (error) {
+      throw new Error(networkHint(error, url));
+    }
   }
 
-  // Nest ResponseInterceptor wraps payloads as { success, data, timestamp }.
-  const payload =
-    typeof json === 'object' && json && 'data' in json && json.data
-      ? json.data
-      : (json as JewelryMeasureResponse);
-  return payload;
+  try {
+    return await measureWithUploadAsync(imageUri, url);
+  } catch (uploadError) {
+    try {
+      return await measureWithFetch(imageUri, url);
+    } catch (fetchError) {
+      throw new Error(networkHint(uploadError ?? fetchError, url));
+    }
+  }
 }

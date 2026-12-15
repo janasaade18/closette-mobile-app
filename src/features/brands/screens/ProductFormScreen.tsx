@@ -290,17 +290,21 @@ export default function ProductFormScreen() {
         imageUri ||
         existing?.imageUrl;
     if (!source) {
-      setError('Add a display or measurement photo before detecting.');
+      const msg = 'Add a display or measurement photo before detecting.';
+      setError(msg);
+      Alert.alert('Detect measurements', msg);
       return;
     }
     if (/^https?:\/\//i.test(source) && !imageUri && !measureUri) {
-      setError(
-        'Re-select a local photo to run AI measurement (camera or gallery).',
-      );
+      const msg =
+        'Re-select a local photo to run AI measurement (camera or gallery).';
+      setError(msg);
+      Alert.alert('Detect measurements', msg);
       return;
     }
     setDetecting(true);
     setError(null);
+    setMeasureNotes('Detecting… keep Nest running on this Wi‑Fi.');
     void detectNecklaceMeasurements(source)
       .then((result) => {
         setMeasureNotes(result.notes);
@@ -308,7 +312,10 @@ export default function ProductFormScreen() {
         setMeasureConfidence(result.confidence);
         if (result.status === 'failed') {
           setMeasureStatus('failed');
-          setError(result.notes || 'Detection failed. Enter measurements manually.');
+          const msg =
+            result.notes || 'Detection failed. Enter measurements manually.';
+          setError(msg);
+          Alert.alert('Detection failed', msg);
           return;
         }
         setLengthMm(
@@ -327,8 +334,15 @@ export default function ProductFormScreen() {
             : String(result.pendant_diameter_mm),
         );
         setMeasureStatus('detected');
+        setError(null);
       })
-      .catch((err) => setError(authErrorMessage(err)))
+      .catch((err) => {
+        const msg = authErrorMessage(err);
+        setMeasureStatus('failed');
+        setMeasureNotes(null);
+        setError(msg);
+        Alert.alert('Detect measurements', msg);
+      })
       .finally(() => setDetecting(false));
   };
 
@@ -486,11 +500,16 @@ export default function ProductFormScreen() {
               busy={detecting || busy}
             />
 
+            {error && jewelry ? (
+              <Text style={styles.error}>{error}</Text>
+            ) : null}
             {measureNotes ? (
               <Text style={styles.notes}>{measureNotes}</Text>
             ) : null}
             <Text style={styles.helper}>
-              {confidenceBandLabel(measureConfidence)}
+              {detecting
+                ? 'Calling Nest /jewelry/measure…'
+                : confidenceBandLabel(measureConfidence)}
               {measureStatus ? ` · Status: ${measureStatus}` : ''}
               {measureModelVersion ? ` · ${measureModelVersion}` : ''}
             </Text>

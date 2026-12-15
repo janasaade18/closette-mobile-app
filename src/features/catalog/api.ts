@@ -237,12 +237,12 @@ export async function fetchOwnedProducts(brandId: string, brandName: string) {
   return (data ?? []).map((row) => mapProduct(row, brandName));
 }
 
-export async function pickCatalogImage(aspect: [number, number] = [1, 1]) {
-  return pickCatalogImageFromLibrary(aspect);
+export async function pickCatalogImage(_aspect: [number, number] = [1, 1]) {
+  return pickCatalogImageFromLibrary();
 }
 
 export async function pickCatalogImageFromLibrary(
-  aspect: [number, number] = [1, 1],
+  _aspect: [number, number] = [1, 1],
 ) {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) {
@@ -251,8 +251,7 @@ export async function pickCatalogImageFromLibrary(
 
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
-    allowsEditing: true,
-    aspect,
+    allowsEditing: false,
     quality: 0.7,
   });
 
@@ -261,7 +260,7 @@ export async function pickCatalogImageFromLibrary(
 }
 
 export async function pickCatalogImageFromCamera(
-  aspect: [number, number] = [1, 1],
+  _aspect: [number, number] = [1, 1],
 ) {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) {
@@ -270,8 +269,7 @@ export async function pickCatalogImageFromCamera(
 
   const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],
-    allowsEditing: true,
-    aspect,
+    allowsEditing: false,
     quality: 0.7,
   });
 
