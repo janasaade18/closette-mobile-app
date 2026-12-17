@@ -11,7 +11,10 @@
       "icon": "./assets/expo.icon",
       "infoPlist": {
         "NSCameraUsageDescription": "Closette needs access to your camera for the Miroir feature.",
-        "NSLocationWhenInUseUsageDescription": "Closette uses your location to dress you for local weather."
+        "NSLocationWhenInUseUsageDescription": "Closette uses your location to dress you for local weather.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {
@@ -21,7 +24,9 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
+      "softwareKeyboardLayoutMode": "pan",
       "predictiveBackGestureEnabled": false,
+      "usesCleartextTraffic": true,
       "package": "com.anonymous.closettemobileapp",
       "permissions": [
         "android.permission.CAMERA",

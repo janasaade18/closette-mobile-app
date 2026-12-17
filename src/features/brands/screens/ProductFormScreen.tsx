@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -10,14 +19,50 @@ import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
 import { Field, PrimaryButton, ProgressLabel } from '@/features/brands/components/FormKit';
 import {
+  confidenceBandLabel,
+  detectNecklaceMeasurements,
+} from '@/features/brands/services/jewelryMeasure';
+import {
   createProduct,
   deleteProduct,
   fetchBrand,
   fetchOwnedProducts,
-  pickCatalogImage,
+  pickCatalogImageFromCamera,
+  pickCatalogImageFromLibrary,
   updateProduct,
+  brandImageUrl,
 } from '@/features/catalog/api';
-import { PRODUCT_CATEGORIES, type CatalogProduct } from '@/features/catalog/types';
+import {
+  PRODUCT_CATEGORIES,
+  computeTryOnEnabled,
+  isJewelryCategory,
+  type CatalogProduct,
+  type MeasureStatus,
+} from '@/features/catalog/types';
+
+function pickPhoto(): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    Alert.alert('Add photo', 'Choose a source', [
+      {
+        text: 'Camera',
+        onPress: () => {
+          void pickCatalogImageFromCamera()
+            .then(resolve)
+            .catch(reject);
+        },
+      },
+      {
+        text: 'Gallery',
+        onPress: () => {
+          void pickCatalogImageFromLibrary()
+            .then(resolve)
+            .catch(reject);
+        },
+      },
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+    ]);
+  });
+}
 
 export default function ProductFormScreen() {
   const router = useRouter();
@@ -31,9 +76,27 @@ export default function ProductFormScreen() {
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [imageUri, setImageUri] = useState<string | null>(null);
+  const [measureUri, setMeasureUri] = useState<string | null>(null);
+  const [useDisplayForMeasure, setUseDisplayForMeasure] = useState(true);
+  const [lengthMm, setLengthMm] = useState('');
+  const [widthMm, setWidthMm] = useState('');
+  const [pendantMm, setPendantMm] = useState('');
+  const [measureConfidence, setMeasureConfidence] = useState<number | null>(
+    null,
+  );
+  const [measureStatus, setMeasureStatus] = useState<MeasureStatus | null>(
+    null,
+  );
+  const [measureNotes, setMeasureNotes] = useState<string | null>(null);
+  const [measureModelVersion, setMeasureModelVersion] = useState<string | null>(
+    null,
+  );
+  const [detecting, setDetecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
+
+  const jewelry = isJewelryCategory(category);
 
   useEffect(() => {
     if (!brandId) return;
@@ -53,6 +116,25 @@ export default function ProductFormScreen() {
           setDescription(product.description ?? '');
           setPrice(product.price == null ? '' : String(product.price));
           setCategory(product.category);
+          setLengthMm(
+            product.necklaceLengthMm == null
+              ? ''
+              : String(product.necklaceLengthMm),
+          );
+          setWidthMm(
+            product.necklaceWidthMm == null
+              ? ''
+              : String(product.necklaceWidthMm),
+          );
+          setPendantMm(
+            product.pendantDiameterMm == null
+              ? ''
+              : String(product.pendantDiameterMm),
+          );
+          setMeasureConfidence(product.measureConfidence);
+          setMeasureStatus(product.measureStatus);
+          setMeasureModelVersion(product.measureModelVersion);
+          setUseDisplayForMeasure(!product.measureImagePath);
         }
       } catch (err) {
         if (active) setError(authErrorMessage(err));
@@ -73,6 +155,52 @@ export default function ProductFormScreen() {
     return amount;
   };
 
+  const parseOptionalMm = (raw: string, label: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const value = Number(trimmed);
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new Error(`${label} must be a positive number in mm.`);
+    }
+    return value;
+  };
+
+  const displayPreview = imageUri || existing?.imageUrl;
+  const measurePreview = useDisplayForMeasure
+    ? displayPreview
+    : measureUri ||
+      (existing?.measureImagePath
+        ? brandImageUrl(existing.measureImagePath, existing.updatedAt)
+        : null);
+
+  const jewelryPayload = () => {
+    if (!jewelry) return undefined;
+    const necklaceLengthMm = parseOptionalMm(lengthMm, 'Necklace length');
+    const necklaceWidthMm = parseOptionalMm(widthMm, 'Necklace width');
+    const pendantDiameterMm = parseOptionalMm(pendantMm, 'Pendant diameter');
+    let status = measureStatus;
+    // Manual entry / post-failure typing → accepted as manual (not auto-confirmed AI).
+    if (
+      (status === 'failed' || status == null) &&
+      necklaceLengthMm != null &&
+      necklaceWidthMm != null
+    ) {
+      status = 'manual';
+    }
+    return {
+      jewelryKind: 'necklace' as const,
+      subcategory: 'necklace',
+      necklaceLengthMm,
+      necklaceWidthMm,
+      pendantDiameterMm,
+      measureConfidence,
+      measureStatus: status,
+      measureModelVersion,
+      measureImageUri: useDisplayForMeasure ? null : measureUri,
+      clearMeasureImage: useDisplayForMeasure,
+    };
+  };
+
   const save = async () => {
     if (!brandId) return;
     const trimmedName = name.trim();
@@ -81,7 +209,17 @@ export default function ProductFormScreen() {
       return;
     }
     if (!editing && !imageUri) {
-      setError('Add a product photo.');
+      setError('Add a display photo.');
+      return;
+    }
+    if (jewelry && !useDisplayForMeasure && !measureUri && !existing?.measureImagePath) {
+      setError('Add a measurement photo or choose Use Display Photo.');
+      return;
+    }
+    if (jewelry && measureStatus === 'detected') {
+      setError(
+        'Confirm measurements before saving. AI estimates stay unconfirmed until you tap Confirm.',
+      );
       return;
     }
     setBusy(true);
@@ -89,6 +227,7 @@ export default function ProductFormScreen() {
     setProgress(0);
     try {
       const amount = parsedPrice();
+      const jewelryFields = jewelryPayload();
       if (editing && existing) {
         await updateProduct({
           product: existing,
@@ -98,6 +237,7 @@ export default function ProductFormScreen() {
           category,
           isActive: existing.isActive,
           imageUri,
+          jewelry: jewelryFields,
           onProgress: setProgress,
         });
       } else if (imageUri) {
@@ -109,6 +249,7 @@ export default function ProductFormScreen() {
           price: amount,
           category,
           imageUri,
+          jewelry: jewelryFields,
           onProgress: setProgress,
         });
       }
@@ -118,6 +259,91 @@ export default function ProductFormScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const confirmMeasurements = () => {
+    try {
+      const length = parseOptionalMm(lengthMm, 'Necklace length');
+      const width = parseOptionalMm(widthMm, 'Necklace width');
+      if (length == null || width == null) {
+        setError('Enter necklace length and width before confirming.');
+        return;
+      }
+      setMeasureStatus(
+        measureStatus === 'detected' || measureStatus === 'confirmed'
+          ? 'confirmed'
+          : 'manual',
+      );
+      setError(null);
+    } catch (err) {
+      setError(authErrorMessage(err));
+    }
+  };
+
+  const runDetect = () => {
+    const source = useDisplayForMeasure
+      ? imageUri || existing?.imageUrl
+      : measureUri ||
+        (existing?.measureImagePath
+          ? brandImageUrl(existing.measureImagePath, existing.updatedAt)
+          : null) ||
+        imageUri ||
+        existing?.imageUrl;
+    if (!source) {
+      const msg = 'Add a display or measurement photo before detecting.';
+      setError(msg);
+      Alert.alert('Detect measurements', msg);
+      return;
+    }
+    if (/^https?:\/\//i.test(source) && !imageUri && !measureUri) {
+      const msg =
+        'Re-select a local photo to run AI measurement (camera or gallery).';
+      setError(msg);
+      Alert.alert('Detect measurements', msg);
+      return;
+    }
+    setDetecting(true);
+    setError(null);
+    setMeasureNotes('Detecting… keep Nest running on this Wi‑Fi.');
+    void detectNecklaceMeasurements(source)
+      .then((result) => {
+        setMeasureNotes(result.notes);
+        setMeasureModelVersion(result.model_version);
+        setMeasureConfidence(result.confidence);
+        if (result.status === 'failed') {
+          setMeasureStatus('failed');
+          const msg =
+            result.notes || 'Detection failed. Enter measurements manually.';
+          setError(msg);
+          Alert.alert('Detection failed', msg);
+          return;
+        }
+        setLengthMm(
+          result.necklace_length_mm == null
+            ? ''
+            : String(result.necklace_length_mm),
+        );
+        setWidthMm(
+          result.necklace_width_mm == null
+            ? ''
+            : String(result.necklace_width_mm),
+        );
+        setPendantMm(
+          result.pendant_diameter_mm == null
+            ? ''
+            : String(result.pendant_diameter_mm),
+        );
+        setMeasureStatus('detected');
+        setError(null);
+      })
+      .catch((err) => {
+        const msg = authErrorMessage(err);
+        setMeasureStatus('failed');
+        setMeasureNotes(null);
+        setError(msg);
+        Alert.alert('Detect measurements', msg);
+      })
+      .finally(() => setDetecting(false));
   };
 
   const hide = async () => {
@@ -159,7 +385,12 @@ export default function ProductFormScreen() {
     ]);
   };
 
-  const preview = imageUri || existing?.imageUrl;
+  const tryOnPreview = computeTryOnEnabled({
+    jewelryKind: jewelry ? 'necklace' : null,
+    necklaceLengthMm: Number(lengthMm) || null,
+    necklaceWidthMm: Number(widthMm) || null,
+    measureStatus,
+  });
 
   if (!brandActive) return <InactiveBrandNotice />;
 
@@ -175,18 +406,28 @@ export default function ProductFormScreen() {
           <Text style={styles.backText}>My catalog</Text>
         </Pressable>
         <Text style={styles.title}>{editing ? 'Edit product' : 'Add product'}</Text>
+
+        <Text style={styles.sectionLabel}>Display Photo</Text>
+        <Text style={styles.helper}>
+          Professional product photo shown to shoppers in Shop.
+        </Text>
         <Pressable
           accessibilityRole="button"
           onPress={() =>
-            void pickCatalogImage()
+            void pickPhoto()
               .then((uri) => {
                 if (uri) setImageUri(uri);
               })
               .catch((err) => setError(authErrorMessage(err)))
           }
           style={styles.photoButton}>
-          {preview ? <Image source={{ uri: preview }} style={styles.photo} /> : <Text style={styles.photoText}>Add photo</Text>}
+          {displayPreview ? (
+            <Image source={{ uri: displayPreview }} style={styles.photo} />
+          ) : (
+            <Text style={styles.photoText}>Add display photo</Text>
+          )}
         </Pressable>
+
         <Field label="Name" value={name} onChangeText={setName} />
         <Field label="Description" value={description} onChangeText={setDescription} multiline />
         <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
@@ -194,12 +435,136 @@ export default function ProductFormScreen() {
           {PRODUCT_CATEGORIES.map((item) => (
             <Pressable
               key={item}
-              onPress={() => setCategory(category === item ? null : item)}
+              onPress={() => {
+                const next = category === item ? null : item;
+                setCategory(next);
+                if (!isJewelryCategory(next)) {
+                  setMeasureStatus(null);
+                  setMeasureConfidence(null);
+                  setMeasureNotes(null);
+                  setMeasureModelVersion(null);
+                  setLengthMm('');
+                  setWidthMm('');
+                  setPendantMm('');
+                  setMeasureUri(null);
+                  setUseDisplayForMeasure(true);
+                }
+              }}
               style={[styles.chip, category === item && styles.chipOn]}>
               <Text style={[styles.chipText, category === item && styles.chipTextOn]}>{item}</Text>
             </Pressable>
           ))}
         </View>
+
+        {jewelry ? (
+          <View style={styles.jewelryBlock}>
+            <Text style={styles.sectionLabel}>Measurement Photo</Text>
+            <Text style={styles.helper}>
+              Upload a clear photo of the jewelry for AI measurement, or use the
+              display photo. No ruler required — estimates only.
+            </Text>
+            <Pressable
+              onPress={() => setUseDisplayForMeasure((value) => !value)}
+              style={[styles.toggle, useDisplayForMeasure && styles.toggleOn]}>
+              <Text
+                style={[
+                  styles.toggleText,
+                  useDisplayForMeasure && styles.toggleTextOn,
+                ]}>
+                {useDisplayForMeasure
+                  ? 'Using display photo for AI'
+                  : 'Use display photo for AI'}
+              </Text>
+            </Pressable>
+            {!useDisplayForMeasure ? (
+              <Pressable
+                onPress={() =>
+                  void pickPhoto()
+                    .then((uri) => {
+                      if (uri) setMeasureUri(uri);
+                    })
+                    .catch((err) => setError(authErrorMessage(err)))
+                }
+                style={styles.photoButton}>
+                {measurePreview ? (
+                  <Image source={{ uri: measurePreview }} style={styles.photo} />
+                ) : (
+                  <Text style={styles.photoText}>Add measurement photo</Text>
+                )}
+              </Pressable>
+            ) : null}
+
+            <PrimaryButton
+              label={detecting ? 'Detecting…' : 'Detect Measurements'}
+              onPress={runDetect}
+              busy={detecting || busy}
+            />
+
+            {error && jewelry ? (
+              <Text style={styles.error}>{error}</Text>
+            ) : null}
+            {measureNotes ? (
+              <Text style={styles.notes}>{measureNotes}</Text>
+            ) : null}
+            <Text style={styles.helper}>
+              {detecting
+                ? 'Calling Nest /jewelry/measure…'
+                : confidenceBandLabel(measureConfidence)}
+              {measureStatus ? ` · Status: ${measureStatus}` : ''}
+              {measureModelVersion ? ` · ${measureModelVersion}` : ''}
+            </Text>
+
+            <Text style={styles.fieldLabel}>Necklace length (mm)</Text>
+            <TextInput
+              value={lengthMm}
+              onChangeText={(value) => {
+                setLengthMm(value);
+                // Edits keep brand values in the fields; status stays detected
+                // until Confirm (or becomes manual after failed/empty AI).
+                if (measureStatus === 'confirmed') setMeasureStatus('detected');
+              }}
+              keyboardType="decimal-pad"
+              placeholder="e.g. 450"
+              placeholderTextColor={Colors.light.textSecondary}
+              style={styles.input}
+            />
+            <Text style={styles.fieldLabel}>Necklace width / chain thickness (mm)</Text>
+            <TextInput
+              value={widthMm}
+              onChangeText={(value) => {
+                setWidthMm(value);
+                if (measureStatus === 'confirmed') setMeasureStatus('detected');
+              }}
+              keyboardType="decimal-pad"
+              placeholder="e.g. 2.5"
+              placeholderTextColor={Colors.light.textSecondary}
+              style={styles.input}
+            />
+            <Text style={styles.fieldLabel}>Pendant diameter (mm, optional)</Text>
+            <TextInput
+              value={pendantMm}
+              onChangeText={(value) => {
+                setPendantMm(value);
+                if (measureStatus === 'confirmed') setMeasureStatus('detected');
+              }}
+              keyboardType="decimal-pad"
+              placeholder="e.g. 12"
+              placeholderTextColor={Colors.light.textSecondary}
+              style={styles.input}
+            />
+
+            <Pressable onPress={confirmMeasurements} style={styles.confirmBtn}>
+              <Text style={styles.confirmText}>
+                Confirm measurements for save
+              </Text>
+            </Pressable>
+            <Text style={styles.helper}>
+              AI values stay unconfirmed until you confirm. Try-on eligibility:{' '}
+              {tryOnPreview ? 'eligible after save' : 'not yet (need confirmed length + width)'}
+            </Text>
+          </View>
+        ) : null}
+
         {busy ? <ProgressLabel value={progress} /> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <PrimaryButton label={editing ? 'Save product' : 'Add product'} onPress={() => void save()} busy={busy} />
@@ -224,6 +589,22 @@ const styles = StyleSheet.create({
   back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 15 },
   title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
+  sectionLabel: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 14,
+    color: Colors.light.primary,
+  },
+  helper: {
+    fontFamily: Typeface.body,
+    fontSize: 12,
+    color: Colors.light.textSecondary,
+    marginTop: -6,
+  },
+  notes: {
+    fontFamily: Typeface.body,
+    fontSize: 13,
+    color: Colors.light.primary,
+  },
   photoButton: {
     height: 180,
     borderRadius: 24,
@@ -248,6 +629,42 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
   chipText: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 13 },
   chipTextOn: { color: Colors.light.onPrimary },
+  jewelryBlock: { gap: 12 },
+  toggle: {
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.light.backgroundElement,
+    paddingHorizontal: 14,
+  },
+  toggleOn: { backgroundColor: Colors.light.primary },
+  toggleText: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
+  toggleTextOn: { color: Colors.light.onPrimary },
+  fieldLabel: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 12,
+    color: Colors.light.textSecondary,
+  },
+  input: {
+    minHeight: 48,
+    borderWidth: 2,
+    borderColor: Colors.light.outlineBlue,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    fontFamily: Typeface.body,
+    fontSize: 15,
+    color: Colors.light.primary,
+    backgroundColor: Colors.light.backgroundElement,
+  },
+  confirmBtn: {
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.light.backgroundElement,
+  },
+  confirmText: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
   error: { color: Colors.light.rust, fontFamily: Typeface.body, fontSize: 14 },
   row: { flexDirection: 'row', gap: 10 },
   secondary: {

@@ -5,7 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -15,7 +15,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -96,8 +99,11 @@ function weatherLabel(
 
 export default function MuseChatScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user, profile, setProfile, refreshProfile } = useAuth();
   const listRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const nextMessageId = useRef(2);
   const autoStarted = useRef(false);
   const threadIdRef = useRef<string | null>(null);
@@ -127,6 +133,42 @@ export default function MuseChatScreen() {
     for (const garment of wardrobe) map.set(garment.id, garment);
     return map;
   }, [wardrobe]);
+
+  useEffect(() => {
+    const applyHeight = (height: number) => {
+      const next = Math.max(0, Math.round(height));
+      setKeyboardOpen(next > 40);
+      setKeyboardHeight(next > 40 ? next : 0);
+      if (next > 40) {
+        requestAnimationFrame(() =>
+          listRef.current?.scrollToEnd({ animated: true }),
+        );
+      }
+    };
+
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const onShow = Keyboard.addListener(showEvent, (event) => {
+      applyHeight(event.endCoordinates.height);
+    });
+    const onHide = Keyboard.addListener(hideEvent, () => applyHeight(0));
+    // Android Gboard toolbar/frame changes after the first show event.
+    const onFrame =
+      Platform.OS === 'android'
+        ? Keyboard.addListener('keyboardDidChangeFrame', (event) => {
+            applyHeight(event.endCoordinates.height);
+          })
+        : null;
+
+    return () => {
+      onShow.remove();
+      onHide.remove();
+      onFrame?.remove();
+    };
+  }, []);
 
   const append = useCallback((entries: Message[]) => {
     setMessages((current) => [...current, ...entries]);
@@ -751,9 +793,7 @@ export default function MuseChatScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <KeyboardAvoidingView
-        style={styles.screen}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={styles.screen}>
         <View pointerEvents="none" style={styles.topOrb} />
         <View pointerEvents="none" style={styles.bottomOrb} />
         <View style={styles.header}>
@@ -829,8 +869,12 @@ export default function MuseChatScreen() {
           ref={listRef}
           style={styles.messages}
           contentContainerStyle={styles.messageList}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
-          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}>
+          onContentSizeChange={() =>
+            listRef.current?.scrollToEnd({ animated: false })
+          }>
           {loadingCloset ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator color={Colors.light.primary} />
@@ -1014,47 +1058,72 @@ export default function MuseChatScreen() {
           ) : null}
         </ScrollView>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.suggestionStrip}
-          contentContainerStyle={styles.suggestions}>
-          {MUSE_CHAT_STARTERS.map((prompt) => (
-            <Pressable
-              key={prompt}
-              disabled={busy}
-              onPress={() => void sendMessage(prompt)}
-              style={styles.suggestion}>
-              <Text style={styles.suggestionText}>{prompt}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+        {!keyboardOpen ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.suggestionStrip}
+            contentContainerStyle={styles.suggestions}>
+            {MUSE_CHAT_STARTERS.map((prompt) => (
+              <Pressable
+                key={prompt}
+                disabled={busy}
+                onPress={() => void sendMessage(prompt)}
+                style={styles.suggestion}>
+                <Text style={styles.suggestionText}>{prompt}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
 
-        <View style={styles.composerRow}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            onSubmitEditing={() => void sendMessage()}
-            returnKeyType="send"
-            editable={!busy}
-            placeholder="Ask Muse about an event or vibe..."
-            placeholderTextColor={Colors.light.textSecondary}
-            style={styles.input}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            disabled={busy || !draft.trim()}
-            onPress={() => void sendMessage()}
-            style={[styles.sendButton, (!draft.trim() || busy) && styles.sendDisabled]}>
-            <SymbolView
-              name={{ ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }}
-              tintColor={Colors.light.onPrimary}
-              size={24}
+        <View
+          style={[
+            styles.composerDock,
+            {
+              // Classic chat pattern: push the composer above the keyboard.
+              // app.json uses android.softwareKeyboardLayoutMode=pan so this
+              // margin is the single source of truth (no double-resize fight).
+              marginBottom: keyboardOpen
+                ? keyboardHeight
+                : Math.max(insets.bottom, 8),
+              paddingBottom: keyboardOpen ? 10 : 8,
+            },
+          ]}>
+          <View style={styles.composerRow}>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              onSubmitEditing={() => void sendMessage()}
+              returnKeyType="send"
+              blurOnSubmit={false}
+              editable={!busy}
+              placeholder="Ask Muse about an event or vibe..."
+              placeholderTextColor={Colors.light.textSecondary}
+              style={styles.input}
             />
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              disabled={busy || !draft.trim()}
+              onPress={() => void sendMessage()}
+              style={[
+                styles.sendButton,
+                (!draft.trim() || busy) && styles.sendDisabled,
+              ]}>
+              <SymbolView
+                name={{
+                  ios: 'arrow.right',
+                  android: 'arrow_forward',
+                  web: 'arrow_forward',
+                }}
+                tintColor={Colors.light.onPrimary}
+                size={24}
+              />
+            </Pressable>
+          </View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
 
       {user?.id ? (
         <PlacesManagerModal
@@ -1167,7 +1236,7 @@ export default function MuseChatScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: Colors.light.canvas },
-  screen: { flex: 1, overflow: 'hidden', backgroundColor: Colors.light.canvas },
+  screen: { flex: 1, backgroundColor: Colors.light.canvas },
   topOrb: {
     position: 'absolute',
     width: 120,
@@ -1467,7 +1536,18 @@ const styles = StyleSheet.create({
     fontFamily: Typeface.body,
     fontSize: 14,
   },
-  suggestionStrip: { flexGrow: 0, flexShrink: 0, height: 39, marginBottom: 2 },
+  composerDock: {
+    backgroundColor: Colors.light.canvas,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.light.border,
+    paddingTop: 8,
+  },
+  suggestionStrip: {
+    flexGrow: 0,
+    flexShrink: 0,
+    height: 39,
+    marginBottom: 8,
+  },
   suggestions: { paddingHorizontal: PageGutter, paddingVertical: 0, gap: 8 },
   suggestion: {
     paddingHorizontal: 15,
@@ -1489,7 +1569,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: PageGutter,
     paddingTop: 0,
-    paddingBottom: 10,
   },
   input: {
     flex: 1,

@@ -5,7 +5,13 @@ import { supabase } from '@/lib/supabase';
 import type { BrandProductRow, BrandRow } from '@/lib/database.types';
 import type { MuseGarment } from '@/features/muse/services/museApi';
 
-import type { CatalogBrand, CatalogProduct } from './types';
+import type {
+  CatalogBrand,
+  CatalogProduct,
+  JewelryKind,
+  MeasureStatus,
+} from './types';
+import { computeTryOnEnabled, isJewelryCategory } from './types';
 
 export const BRAND_IMAGE_BUCKET = 'brand-product-images';
 
@@ -55,6 +61,23 @@ function money(value: number | string | null) {
   return Number.isFinite(amount) ? amount : null;
 }
 
+function asMeasureStatus(value: string | null | undefined): MeasureStatus | null {
+  if (
+    value === 'pending' ||
+    value === 'detected' ||
+    value === 'confirmed' ||
+    value === 'manual' ||
+    value === 'failed'
+  ) {
+    return value;
+  }
+  return null;
+}
+
+function asJewelryKind(value: string | null | undefined): JewelryKind | null {
+  return value === 'necklace' ? 'necklace' : null;
+}
+
 export function mapProduct(row: BrandProductRow, brandName: string): CatalogProduct {
   const external = row.image_url?.trim() || null;
   return {
@@ -66,6 +89,8 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
     price: money(row.price),
     category: row.category,
     imagePath: row.image_path,
+    // Shop / public UI always use display image_path (or external image_url override).
+    // Measurement photos never become the catalog thumbnail.
     imageUrl: external
       ? brandImageUrl(external)
       : brandImageUrl(row.image_path, row.updated_at),
@@ -80,8 +105,44 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
       typeof row.temperature_min_c === 'number' ? row.temperature_min_c : null,
     temperatureMaxC:
       typeof row.temperature_max_c === 'number' ? row.temperature_max_c : null,
+    jewelryKind: asJewelryKind(row.jewelry_kind),
+    necklaceLengthMm:
+      typeof row.necklace_length_mm === 'number' ? row.necklace_length_mm : null,
+    necklaceWidthMm:
+      typeof row.necklace_width_mm === 'number' ? row.necklace_width_mm : null,
+    pendantDiameterMm:
+      typeof row.pendant_diameter_mm === 'number'
+        ? row.pendant_diameter_mm
+        : null,
+    measureImagePath: row.measure_image_path ?? null,
+    tryOnAssetUrl: row.try_on_asset_url ?? null,
+    tryOnEnabled: Boolean(row.try_on_enabled),
+    measureConfidence:
+      typeof row.measure_confidence === 'number' ? row.measure_confidence : null,
+    measureStatus: asMeasureStatus(row.measure_status),
+    measureModelVersion: row.measure_model_version ?? null,
     isActive: row.is_active,
     updatedAt: row.updated_at,
+  };
+}
+
+/** Public Shop catalog: display + try-on eligibility only — no measure paths or AI metadata. */
+export function mapProductForShop(
+  row: BrandProductRow,
+  brandName: string,
+): CatalogProduct {
+  const product = mapProduct(row, brandName);
+  return {
+    ...product,
+    measureImagePath: null,
+    tryOnAssetUrl: null,
+    measureConfidence: null,
+    measureStatus: null,
+    measureModelVersion: null,
+    necklaceLengthMm: null,
+    necklaceWidthMm: null,
+    pendantDiameterMm: null,
+    // Keep jewelryKind + tryOnEnabled for Shop/AR eligibility; strip measure internals.
   };
 }
 
@@ -136,7 +197,7 @@ export async function fetchActiveBrandProducts(brandId: string) {
 
   if (error) throw error;
   const products = ((data ?? []) as unknown as JoinedProduct[]).map((row) =>
-    mapProduct(row, brandNameFromJoin(row.brands)),
+    mapProductForShop(row, brandNameFromJoin(row.brands)),
   );
   rememberProducts(products);
   return products;
@@ -152,7 +213,7 @@ export async function fetchActiveCatalog() {
 
   if (error) throw error;
   const products = ((data ?? []) as unknown as JoinedProduct[]).map((row) =>
-    mapProduct(row, brandNameFromJoin(row.brands)),
+    mapProductForShop(row, brandNameFromJoin(row.brands)),
   );
   rememberProducts(products);
   return products;
@@ -176,7 +237,13 @@ export async function fetchOwnedProducts(brandId: string, brandName: string) {
   return (data ?? []).map((row) => mapProduct(row, brandName));
 }
 
-export async function pickCatalogImage(aspect: [number, number] = [1, 1]) {
+export async function pickCatalogImage(_aspect: [number, number] = [1, 1]) {
+  return pickCatalogImageFromLibrary();
+}
+
+export async function pickCatalogImageFromLibrary(
+  _aspect: [number, number] = [1, 1],
+) {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) {
     throw new Error('Allow photo access to upload an image.');
@@ -184,8 +251,25 @@ export async function pickCatalogImage(aspect: [number, number] = [1, 1]) {
 
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
-    allowsEditing: true,
-    aspect,
+    allowsEditing: false,
+    quality: 0.7,
+  });
+
+  if (result.canceled) return null;
+  return result.assets[0]?.uri ?? null;
+}
+
+export async function pickCatalogImageFromCamera(
+  _aspect: [number, number] = [1, 1],
+) {
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permission.granted) {
+    throw new Error('Allow camera access to capture a product photo.');
+  }
+
+  const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: ['images'],
+    allowsEditing: false,
     quality: 0.7,
   });
 
@@ -206,6 +290,8 @@ export async function uploadBrandImage(input: {
   brandId: string;
   fileName: string;
   uri: string;
+  /** Optional subfolder under brandId, e.g. display | measurements */
+  folder?: 'display' | 'measurements' | 'logo' | 'cover';
   onProgress?: (value: number) => void;
 }) {
   input.onProgress?.(0.15);
@@ -213,7 +299,8 @@ export async function uploadBrandImage(input: {
     encoding: FileSystem.EncodingType.Base64,
   });
   input.onProgress?.(0.45);
-  const path = `${input.brandId}/${input.fileName}`;
+  const folder = input.folder ? `${input.folder}/` : '';
+  const path = `${input.brandId}/${folder}${input.fileName}`;
   const { error } = await supabase.storage.from(BRAND_IMAGE_BUCKET).upload(path, decodeBase64(base64), {
     contentType: 'image/jpeg',
     upsert: true,
@@ -317,6 +404,74 @@ export async function updateBrandProfile(input: {
   return mapBrand(data);
 }
 
+export type JewelryProductFields = {
+  jewelryKind: JewelryKind | null;
+  subcategory: string | null;
+  necklaceLengthMm: number | null;
+  necklaceWidthMm: number | null;
+  pendantDiameterMm: number | null;
+  measureConfidence: number | null;
+  measureStatus: MeasureStatus | null;
+  measureModelVersion: string | null;
+  /** Local URI for a dedicated measurement photo (optional). */
+  measureImageUri?: string | null;
+  /** When true and no measureImageUri, clear measure_image_path. */
+  clearMeasureImage?: boolean;
+};
+
+function jewelryPatch(
+  fields: JewelryProductFields | undefined,
+  previous?: CatalogProduct | null,
+) {
+  if (!fields) return {};
+
+  const incomingStatus = fields.measureStatus;
+  const priorConfirmed =
+    previous?.measureStatus === 'confirmed' ||
+    previous?.measureStatus === 'manual';
+  const incomingAccepted =
+    incomingStatus === 'confirmed' || incomingStatus === 'manual';
+
+  // Ticket §10: never replace confirmed/manual measurements with unconfirmed
+  // AI detection results. Brand must explicitly confirm new values.
+  if (priorConfirmed && !incomingAccepted) {
+    return {
+      jewelry_kind: previous?.jewelryKind ?? fields.jewelryKind,
+      subcategory: previous?.subcategory ?? fields.subcategory,
+      necklace_length_mm: previous?.necklaceLengthMm ?? null,
+      necklace_width_mm: previous?.necklaceWidthMm ?? null,
+      pendant_diameter_mm: previous?.pendantDiameterMm ?? null,
+      measure_confidence: previous?.measureConfidence ?? null,
+      measure_status: previous?.measureStatus ?? null,
+      measure_model_version: previous?.measureModelVersion ?? null,
+      try_on_enabled: computeTryOnEnabled({
+        jewelryKind: previous?.jewelryKind ?? fields.jewelryKind,
+        necklaceLengthMm: previous?.necklaceLengthMm ?? null,
+        necklaceWidthMm: previous?.necklaceWidthMm ?? null,
+        measureStatus: previous?.measureStatus ?? null,
+      }),
+    };
+  }
+
+  const tryOnEnabled = computeTryOnEnabled({
+    jewelryKind: fields.jewelryKind,
+    necklaceLengthMm: fields.necklaceLengthMm,
+    necklaceWidthMm: fields.necklaceWidthMm,
+    measureStatus: fields.measureStatus,
+  });
+  return {
+    jewelry_kind: fields.jewelryKind,
+    subcategory: fields.subcategory,
+    necklace_length_mm: fields.necklaceLengthMm,
+    necklace_width_mm: fields.necklaceWidthMm,
+    pendant_diameter_mm: fields.pendantDiameterMm,
+    measure_confidence: fields.measureConfidence,
+    measure_status: fields.measureStatus,
+    measure_model_version: fields.measureModelVersion,
+    try_on_enabled: tryOnEnabled,
+  };
+}
+
 export async function createProduct(input: {
   brandId: string;
   brandName: string;
@@ -325,8 +480,22 @@ export async function createProduct(input: {
   price: number | null;
   category: string | null;
   imageUri: string;
+  jewelry?: JewelryProductFields;
   onProgress?: (value: number) => void;
 }) {
+  const jewelry = isJewelryCategory(input.category)
+    ? input.jewelry
+    : {
+        jewelryKind: null,
+        subcategory: null,
+        necklaceLengthMm: null,
+        necklaceWidthMm: null,
+        pendantDiameterMm: null,
+        measureConfidence: null,
+        measureStatus: null,
+        measureModelVersion: null,
+      };
+
   const { data: created, error: insertError } = await supabase
     .from('brand_products')
     .insert({
@@ -337,22 +506,36 @@ export async function createProduct(input: {
       category: input.category,
       image_path: null,
       is_active: true,
+      ...jewelryPatch(jewelry),
     })
     .select('*')
     .single();
   if (insertError) throw insertError;
 
   let imagePath: string | null = null;
+  let measurePath: string | null = null;
   try {
     imagePath = await uploadBrandImage({
       brandId: input.brandId,
       fileName: `${created.id}.jpg`,
+      folder: 'display',
       uri: input.imageUri,
       onProgress: input.onProgress,
     });
+    if (jewelry?.measureImageUri) {
+      measurePath = await uploadBrandImage({
+        brandId: input.brandId,
+        fileName: `${created.id}.jpg`,
+        folder: 'measurements',
+        uri: jewelry.measureImageUri,
+      });
+    }
     const { data, error } = await supabase
       .from('brand_products')
-      .update({ image_path: imagePath })
+      .update({
+        image_path: imagePath,
+        measure_image_path: measurePath,
+      })
       .eq('id', created.id)
       .select('*')
       .single();
@@ -362,8 +545,9 @@ export async function createProduct(input: {
     rememberProducts([product]);
     return product;
   } catch (err) {
-    if (imagePath) {
-      await supabase.storage.from(BRAND_IMAGE_BUCKET).remove([imagePath]);
+    const cleanup = [imagePath, measurePath].filter(Boolean) as string[];
+    if (cleanup.length) {
+      await supabase.storage.from(BRAND_IMAGE_BUCKET).remove(cleanup);
     }
     await supabase.from('brand_products').delete().eq('id', created.id);
     throw err;
@@ -378,6 +562,7 @@ export async function updateProduct(input: {
   category: string | null;
   isActive: boolean;
   imageUri?: string | null;
+  jewelry?: JewelryProductFields;
   onProgress?: (value: number) => void;
 }) {
   let imagePath = input.product.imagePath;
@@ -385,9 +570,36 @@ export async function updateProduct(input: {
     imagePath = await uploadBrandImage({
       brandId: input.product.brandId,
       fileName: `${input.product.id}.jpg`,
+      folder: 'display',
       uri: input.imageUri,
       onProgress: input.onProgress,
     });
+  }
+
+  let measureImagePath = input.product.measureImagePath;
+  const jewelry = isJewelryCategory(input.category)
+    ? input.jewelry
+    : {
+        jewelryKind: null,
+        subcategory: null,
+        necklaceLengthMm: null,
+        necklaceWidthMm: null,
+        pendantDiameterMm: null,
+        measureConfidence: null,
+        measureStatus: null,
+        measureModelVersion: null,
+        clearMeasureImage: true,
+      };
+
+  if (jewelry?.measureImageUri) {
+    measureImagePath = await uploadBrandImage({
+      brandId: input.product.brandId,
+      fileName: `${input.product.id}.jpg`,
+      folder: 'measurements',
+      uri: jewelry.measureImageUri,
+    });
+  } else if (jewelry?.clearMeasureImage || !isJewelryCategory(input.category)) {
+    measureImagePath = null;
   }
 
   const { data, error } = await supabase
@@ -399,6 +611,8 @@ export async function updateProduct(input: {
       category: input.category,
       is_active: input.isActive,
       image_path: imagePath,
+      measure_image_path: measureImagePath,
+      ...jewelryPatch(jewelry, input.product),
     })
     .eq('id', input.product.id)
     .select('*')

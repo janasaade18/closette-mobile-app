@@ -1,74 +1,80 @@
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
-  Image,
+  LayoutAnimation,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  UIManager,
   View,
 } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
+import { authErrorMessage } from '@/features/auth/userProfile';
+import { ClosetCategoryRail } from '@/features/closet/components/ClosetCategoryRail';
+import { ClosetFilterStrip } from '@/features/closet/components/ClosetFilterStrip';
+import { ClosetGarmentCard } from '@/features/closet/components/ClosetGarmentCard';
+import { ClosetGarmentSheet } from '@/features/closet/components/ClosetGarmentSheet';
+import { ClosetSearchField } from '@/features/closet/components/ClosetSearchField';
+import {
+  ClosetEmptyState,
+  ClosetErrorState,
+  ClosetLoadingState,
+} from '@/features/closet/components/ClosetStates';
 import {
   deleteClosetGarment,
   fetchClosetGarments,
-  garmentCategoryLabel,
-  garmentColorHex,
-  garmentColorName,
   garmentDisplayName,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
-import { authErrorMessage } from '@/features/auth/userProfile';
+import {
+  countByBucket,
+  filterAndSortGarments,
+  uniqueColorPalette,
+  uniquePatterns,
+  type ClosetBucket,
+  type ClosetSortKey,
+} from '@/features/closet/utils/closetOrganize';
 
-type GarmentCategory = 'Top' | 'Bottom' | 'Shoes' | 'Outer' | 'Other';
-
-const categories: { label: string; value: GarmentCategory }[] = [
-  { label: 'Tops', value: 'Top' },
-  { label: 'Bottoms', value: 'Bottom' },
-  { label: 'Shoes', value: 'Shoes' },
-  { label: 'Outer', value: 'Outer' },
-];
-
-function mapCategory(raw: string | null): GarmentCategory {
-  const value = (raw ?? '').toLowerCase();
-  if (value.includes('top') || value.includes('shirt') || value.includes('tee')) {
-    return 'Top';
-  }
-  if (value.includes('bottom') || value.includes('pant') || value.includes('skirt')) {
-    return 'Bottom';
-  }
-  if (value.includes('shoe') || value.includes('sneaker') || value.includes('boot')) {
-    return 'Shoes';
-  }
-  if (value.includes('outer') || value.includes('coat') || value.includes('jacket')) {
-    return 'Outer';
-  }
-  return 'Other';
+if (
+  Platform.OS === 'android' &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
 export default function MyClosetScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [garments, setGarments] = useState<ClosetGarment[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [bucket, setBucket] = useState<ClosetBucket>('all');
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [selectedPattern, setSelectedPattern] = useState<string | null>(null);
+  const [sort, setSort] = useState<ClosetSortKey>('newest');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selectedGarment, setSelectedGarment] = useState<ClosetGarment | null>(
+    null,
+  );
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadGarments = useCallback(async () => {
     if (!user?.id) {
       setGarments([]);
       setLoading(false);
+      setRefreshing(false);
       return;
     }
     try {
@@ -90,40 +96,41 @@ export default function MyClosetScreen() {
     }, [loadGarments]),
   );
 
-  useEffect(() => {
-    void loadGarments();
-  }, [loadGarments]);
+  const counts = useMemo(() => countByBucket(garments), [garments]);
+  const palette = useMemo(() => uniqueColorPalette(garments), [garments]);
+  const patterns = useMemo(() => uniquePatterns(garments), [garments]);
 
-  const palette = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const garment of garments) {
-      const name = garmentColorName(garment);
-      const hex = garmentColorHex(garment);
-      if (!seen.has(name)) {
-        seen.set(name, hex);
-      }
-    }
-    return Array.from(seen.entries()).map(([name, color]) => ({ name, color }));
-  }, [garments]);
+  const visiblePieces = useMemo(
+    () =>
+      filterAndSortGarments({
+        garments,
+        bucket,
+        color: selectedColor,
+        pattern: selectedPattern,
+        query,
+        sort,
+      }),
+    [garments, bucket, selectedColor, selectedPattern, query, sort],
+  );
 
-  const visiblePieces = useMemo(() => {
-    return garments.filter((garment) => {
-      const category = mapCategory(garment.category ?? garment.subcategory);
-      const colorName = garmentColorName(garment);
-      return (
-        (!selectedCategory || category === selectedCategory) &&
-        (!selectedColor || colorName === selectedColor)
-      );
-    });
-  }, [garments, selectedCategory, selectedColor]);
+  const filtersActive = Boolean(
+    selectedColor || selectedPattern || query.trim() || sort !== 'newest',
+  );
+
+  const clearFilters = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setQuery('');
+    setSelectedColor(null);
+    setSelectedPattern(null);
+    setSort('newest');
+    setBucket('all');
+  };
 
   const confirmDelete = (garment: ClosetGarment) => {
-    if (!user?.id) {
-      return;
-    }
+    if (!user?.id) return;
     Alert.alert(
-      'Delete piece?',
-      `${garmentDisplayName(garment)} will be removed from your closet.`,
+      'Remove from closet?',
+      `${garmentDisplayName(garment)} will be deleted from your wardrobe.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -137,6 +144,7 @@ export default function MyClosetScreen() {
                 setGarments((current) =>
                   current.filter((item) => item.id !== garment.id),
                 );
+                setSelectedGarment(null);
               } catch (err) {
                 Alert.alert('Could not delete', authErrorMessage(err));
               } finally {
@@ -154,9 +162,11 @@ export default function MyClosetScreen() {
       <View style={styles.screen}>
         <View pointerEvents="none" style={styles.topOrb} />
         <View pointerEvents="none" style={styles.bottomOrb} />
+
         <ScrollView
           style={styles.scrollView}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.content}
           refreshControl={
             <RefreshControl
@@ -168,170 +178,133 @@ export default function MyClosetScreen() {
               tintColor={Colors.light.primary}
             />
           }>
-          <View style={styles.header}>
-            <Text style={styles.title}>My closet</Text>
+          <Animated.View entering={FadeIn.duration(280)} style={styles.header}>
+            <View style={styles.headerCopy}>
+              <Text style={styles.eyebrow}>Wardrobe</Text>
+              <Text style={styles.title}>My Closet</Text>
+              <Text style={styles.subtitle}>
+                {garments.length === 0
+                  ? 'Build a wardrobe that feels like you'
+                  : `${garments.length} piece${garments.length === 1 ? '' : 's'} · curated by you`}
+              </Text>
+            </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Filter closet"
-              onPress={() =>
-                Alert.alert(
-                  'Filter closet',
-                  'Use the colour swatches and category chips below.',
-                )
-              }
-              style={styles.filterButton}>
+              accessibilityLabel={filtersOpen ? 'Hide filters' : 'Show filters'}
+              accessibilityState={{ selected: filtersOpen || filtersActive }}
+              onPress={() => {
+                LayoutAnimation.configureNext(
+                  LayoutAnimation.Presets.easeInEaseOut,
+                );
+                setFiltersOpen((open) => !open);
+              }}
+              style={[
+                styles.filterButton,
+                (filtersOpen || filtersActive) && styles.filterButtonOn,
+              ]}>
               <SymbolView
                 name={{
                   ios: 'line.3.horizontal.decrease',
                   android: 'filter_list',
                   web: 'filter_list',
                 }}
-                tintColor={Colors.light.primary}
-                size={23}
+                tintColor={
+                  filtersOpen || filtersActive
+                    ? Colors.light.onPrimary
+                    : Colors.light.primary
+                }
+                size={20}
               />
             </Pressable>
-          </View>
+          </Animated.View>
 
-          <View style={styles.paletteHeader}>
-            <Text style={styles.label}>Your palette</Text>
-            <Text style={styles.label}>
-              {palette.length} colour{palette.length === 1 ? '' : 's'}
-            </Text>
-          </View>
-          <View style={styles.paletteBar}>
-            {(palette.length ? palette : [{ name: 'Navy', color: Colors.light.navySwatch }]).map(
-              (color, index) => (
+          {palette.length > 0 ? (
+            <View style={styles.paletteBar}>
+              {palette.slice(0, 8).map((swatch, index) => (
                 <View
-                  key={`${color.name}-${index}`}
+                  key={`${swatch.name}-${index}`}
                   style={{
-                    flex: index === 0 ? 1.65 : 1,
-                    backgroundColor: color.color,
+                    flex: index === 0 ? 1.4 : 1,
+                    backgroundColor: swatch.color,
                   }}
                 />
-              ),
-            )}
+              ))}
+            </View>
+          ) : null}
+
+          <View style={styles.searchRow}>
+            <View style={styles.searchFlex}>
+              <ClosetSearchField value={query} onChangeText={setQuery} />
+            </View>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.swatches}>
-            <Pressable
-              onPress={() => setSelectedColor(null)}
-              style={[styles.allSwatch, !selectedColor && styles.selectedAll]}>
-              <Text style={[styles.allText, !selectedColor && styles.selectedAllText]}>
-                All
-              </Text>
-            </Pressable>
-            {palette.map((swatch) => (
-              <Pressable
-                key={swatch.name}
-                accessibilityRole="button"
-                accessibilityLabel={`${swatch.name} colour`}
-                accessibilityState={{ selected: selectedColor === swatch.name }}
-                onPress={() =>
-                  setSelectedColor(selectedColor === swatch.name ? null : swatch.name)
-                }
-                style={[
-                  styles.swatch,
-                  { backgroundColor: swatch.color },
-                  selectedColor === swatch.name && styles.selectedSwatch,
-                  swatch.name.toLowerCase() === 'white' && styles.whiteSwatch,
-                ]}
-              />
-            ))}
-          </ScrollView>
+          <ClosetCategoryRail
+            selected={bucket}
+            counts={counts}
+            onSelect={(next) => {
+              LayoutAnimation.configureNext(
+                LayoutAnimation.Presets.easeInEaseOut,
+              );
+              setBucket(next);
+            }}
+          />
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.categories}>
-            {categories.map((category) => (
-              <Pressable
-                key={category.value}
-                onPress={() =>
-                  setSelectedCategory(
-                    selectedCategory === category.value ? null : category.value,
-                  )
-                }
-                style={[
-                  styles.categoryChip,
-                  selectedCategory === category.value && styles.selectedCategory,
-                ]}>
-                <Text
-                  style={[
-                    styles.categoryText,
-                    selectedCategory === category.value && styles.selectedCategoryText,
-                  ]}>
-                  {category.label}
-                </Text>
+          {filtersOpen ? (
+            <View style={styles.filtersPanel}>
+              <ClosetFilterStrip
+                palette={palette}
+                patterns={patterns}
+                selectedColor={selectedColor}
+                selectedPattern={selectedPattern}
+                sort={sort}
+                onSelectColor={setSelectedColor}
+                onSelectPattern={setSelectedPattern}
+                onSelectSort={setSort}
+              />
+            </View>
+          ) : null}
+
+          <View style={styles.resultRow}>
+            <Text style={styles.resultText}>
+              {loading
+                ? 'Updating…'
+                : `${visiblePieces.length} shown${
+                    filtersActive || bucket !== 'all' ? ' · filtered' : ''
+                  }`}
+            </Text>
+            {filtersActive || bucket !== 'all' ? (
+              <Pressable onPress={clearFilters} hitSlop={8}>
+                <Text style={styles.clearText}>Reset</Text>
               </Pressable>
-            ))}
-          </ScrollView>
+            ) : null}
+          </View>
 
           {loading ? (
-            <View style={styles.emptyState}>
-              <ActivityIndicator color={Colors.light.primary} />
-              <Text style={styles.emptyBody}>Loading your closet…</Text>
-            </View>
+            <ClosetLoadingState />
           ) : error ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>Could not load closet</Text>
-              <Text style={styles.emptyBody}>{error}</Text>
-            </View>
+            <ClosetErrorState
+              message={error}
+              onRetry={() => {
+                setLoading(true);
+                void loadGarments();
+              }}
+            />
           ) : visiblePieces.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>No pieces yet</Text>
-              <Text style={styles.emptyBody}>
-                Add a garment from Home → Add item, then confirm it for your closet.
-              </Text>
-            </View>
+            <ClosetEmptyState
+              filtered={garments.length > 0}
+              onAdd={() => router.push('/home')}
+              onClearFilters={clearFilters}
+            />
           ) : (
             <View style={styles.grid}>
-              {visiblePieces.map((garment) => {
-                const hex = garmentColorHex(garment);
-                const colorName = garmentColorName(garment);
-                const deleting = deletingId === garment.id;
-                return (
-                  <View key={garment.id} style={styles.card}>
-                    <View
-                      style={[
-                        styles.garmentTile,
-                        { backgroundColor: Colors.light.softBlue },
-                      ]}>
-                      {garment.cutout_url ? (
-                        <Image
-                          source={{ uri: garment.cutout_url }}
-                          style={styles.cutout}
-                          resizeMode="contain"
-                        />
-                      ) : (
-                        <View style={[styles.fallbackDot, { backgroundColor: hex }]} />
-                      )}
-                      <View style={[styles.colorDot, { backgroundColor: hex }]} />
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Delete ${garmentDisplayName(garment)}`}
-                        onPress={() => confirmDelete(garment)}
-                        disabled={deleting}
-                        style={styles.deleteButton}>
-                        {deleting ? (
-                          <ActivityIndicator color={Colors.light.onPrimary} size="small" />
-                        ) : (
-                          <Text style={styles.deleteText}>×</Text>
-                        )}
-                      </Pressable>
-                    </View>
-                    <Text style={styles.pieceName}>{garmentDisplayName(garment)}</Text>
-                    <View style={styles.pieceDetails}>
-                      <View style={[styles.detailDot, { backgroundColor: hex }]} />
-                      <Text style={styles.detailText}>
-                        {colorName} {'\u00B7'} {garmentCategoryLabel(garment)}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
+              {visiblePieces.map((garment, index) => (
+                <ClosetGarmentCard
+                  key={garment.id}
+                  garment={garment}
+                  index={index}
+                  onPress={() => setSelectedGarment(garment)}
+                />
+              ))}
             </View>
           )}
         </ScrollView>
@@ -343,6 +316,17 @@ export default function MyClosetScreen() {
           style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}>
           <Text style={styles.addText}>+</Text>
         </Pressable>
+
+        <ClosetGarmentSheet
+          garment={selectedGarment}
+          deleting={Boolean(
+            selectedGarment && deletingId === selectedGarment.id,
+          )}
+          onClose={() => setSelectedGarment(null)}
+          onDelete={() => {
+            if (selectedGarment) confirmDelete(selectedGarment);
+          }}
+        />
       </View>
     </SafeAreaView>
   );
@@ -352,219 +336,135 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: Colors.light.canvas },
   screen: { flex: 1, overflow: 'hidden', backgroundColor: Colors.light.canvas },
   scrollView: { flex: 1 },
-  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 148 },
+  content: {
+    paddingHorizontal: PageGutter,
+    paddingTop: 8,
+    paddingBottom: 148,
+    gap: 14,
+  },
   topOrb: {
     position: 'absolute',
-    width: 152,
-    height: 152,
-    borderRadius: 76,
-    right: -68,
-    top: -92,
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    right: -70,
+    top: -100,
     backgroundColor: Colors.light.warmOrb,
   },
   bottomOrb: {
     position: 'absolute',
-    width: 268,
-    height: 268,
-    borderRadius: 134,
-    left: -112,
-    top: 520,
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    left: -120,
+    top: 540,
     backgroundColor: Colors.light.coolOrb,
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 17,
+    gap: 12,
+  },
+  headerCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  eyebrow: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 12,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    color: Colors.light.textSecondary,
   },
   title: {
-    fontSize: 34,
+    fontSize: 36,
     lineHeight: 42,
     fontFamily: Typeface.display,
     color: Colors.light.primary,
   },
+  subtitle: {
+    fontFamily: Typeface.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.light.textSecondary,
+    marginTop: 2,
+  },
   filterButton: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: Colors.light.backgroundElement,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 6,
   },
-  paletteHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  label: {
-    color: Colors.light.textSecondary,
-    fontSize: 13,
-    fontFamily: Typeface.bodyStrong,
+  filterButtonOn: {
+    backgroundColor: Colors.light.primary,
+    borderColor: Colors.light.primary,
   },
   paletteBar: {
-    height: 13,
+    height: 8,
     overflow: 'hidden',
     flexDirection: 'row',
-    borderRadius: 8,
-    marginBottom: 15,
+    borderRadius: 999,
   },
-  swatches: {
+  searchRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingRight: 8,
-    marginBottom: 15,
   },
-  allSwatch: {
-    height: 44,
-    minWidth: 62,
-    borderWidth: 2,
-    borderColor: Colors.light.softBlue,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 17,
-  },
-  selectedAll: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
-  },
-  allText: { color: Colors.light.primary, fontFamily: Typeface.body, fontSize: 15 },
-  selectedAllText: { color: Colors.light.onPrimary },
-  swatch: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  selectedSwatch: {
-    borderColor: Colors.light.primary,
-    transform: [{ scale: 1.12 }],
-  },
-  whiteSwatch: { borderColor: Colors.light.softBlue },
-  categories: { gap: 9, paddingRight: 10, marginBottom: 15 },
-  categoryChip: {
-    height: 42,
-    paddingHorizontal: 19,
-    borderRadius: 22,
+  searchFlex: { flex: 1 },
+  filtersPanel: {
     backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 2,
-    borderColor: Colors.light.softBlue,
+    borderRadius: 20,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
+  resultRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
   },
-  selectedCategory: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
-  },
-  categoryText: {
-    color: Colors.light.primary,
+  resultText: {
     fontFamily: Typeface.body,
-    fontSize: 15,
+    fontSize: 13,
+    color: Colors.light.textSecondary,
   },
-  selectedCategoryText: { color: Colors.light.onPrimary },
+  clearText: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 13,
+    color: Colors.light.primary,
+  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     rowGap: 14,
   },
-  card: {
-    width: '48.2%',
-    backgroundColor: Colors.light.backgroundElement,
-    borderRadius: 30,
-    padding: 12,
-    paddingBottom: 13,
-  },
-  garmentTile: {
-    height: 108,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-    overflow: 'hidden',
-  },
-  cutout: { width: '86%', height: '86%' },
-  fallbackDot: { width: 48, height: 48, borderRadius: 24 },
-  colorDot: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 27,
-    height: 27,
-    borderRadius: 14,
-    borderWidth: 3,
-    borderColor: Colors.light.onPrimary,
-  },
-  deleteButton: {
-    position: 'absolute',
-    top: 6,
-    left: 6,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Colors.light.rust,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deleteText: {
-    color: Colors.light.onPrimary,
-    fontSize: 18,
-    lineHeight: 20,
-    fontFamily: Typeface.display,
-  },
-  pieceName: {
-    color: Colors.light.primary,
-    fontSize: 16,
-    lineHeight: 21,
-    fontFamily: Typeface.display,
-  },
-  pieceDetails: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  detailDot: { width: 11, height: 11, borderRadius: 6 },
-  detailText: {
-    color: Colors.light.textSecondary,
-    fontSize: 13,
-    fontFamily: Typeface.body,
-  },
-  emptyState: {
-    paddingVertical: 48,
-    alignItems: 'center',
-    gap: 10,
-  },
-  emptyTitle: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.display,
-    fontSize: 22,
-  },
-  emptyBody: {
-    color: Colors.light.textSecondary,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-    paddingHorizontal: 18,
-  },
   addButton: {
     position: 'absolute',
     right: 24,
     bottom: 104,
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: Colors.light.sand,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: Colors.light.shadow,
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
     elevation: 7,
   },
   addText: {
     color: Colors.light.primary,
-    fontSize: 40,
-    lineHeight: 44,
+    fontSize: 36,
+    lineHeight: 40,
     fontFamily: Typeface.displayMedium,
   },
-  pressed: { opacity: 0.8 },
+  pressed: { opacity: 0.82 },
 });
