@@ -1,3 +1,4 @@
+import { Image as ExpoImage } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -24,6 +25,7 @@ import {
   classifyGarment,
   displayName,
   fetchGarmentTaxonomy,
+  lightingSeverity,
   statusCopy,
   submitGarmentCorrection,
   type GarmentAlternative,
@@ -34,6 +36,8 @@ import {
 } from '@/features/garmentClassification/services/garmentClassificationApi';
 
 const LIGHTING_RED = '#D93025';
+
+const LIGHTING_INFO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7.25" stroke="${Colors.light.warningText}" stroke-width="1.5"/><path d="M9 8.2v4" stroke="${Colors.light.warningText}" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="5.6" r="0.9" fill="${Colors.light.warningText}"/></svg>`;
 
 interface GarmentClassificationScreenProps {
   onBack?: () => void;
@@ -106,8 +110,10 @@ export default function GarmentClassificationScreen({
   const [frameLayout, setFrameLayout] = useState({ width: 0, height: 320 });
   const photoToken = useRef(0);
   const appearanceGarment = appearance?.garments?.[0] ?? null;
-  const lightingOk = lighting?.ok === true;
-  const lightingBad = lighting?.ok === false;
+  const lightingLevel = lighting ? lightingSeverity(lighting) : null;
+  const lightingOk = lightingLevel === 'good' || lightingLevel === 'warn';
+  const lightingBad = lightingLevel === 'fail';
+  const lightingWarn = lightingLevel === 'warn';
 
   useEffect(() => {
     void fetchGarmentTaxonomy()
@@ -222,7 +228,7 @@ export default function GarmentClassificationScreen({
       }
       setLighting(next);
       setIsCheckingLight(false);
-      if (next.ok) {
+      if (lightingSeverity(next) !== 'fail') {
         await analyzeUri(uri, token);
       }
     } catch (err) {
@@ -489,6 +495,27 @@ export default function GarmentClassificationScreen({
             </View>
           ) : null}
         </View>
+
+        {lightingWarn && lighting ? (
+          <View style={styles.warnCard}>
+            <ExpoImage
+              source={{
+                uri: `data:image/svg+xml;utf8,${encodeURIComponent(LIGHTING_INFO_SVG)}`,
+              }}
+              style={styles.warnIcon}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
+            <Text style={styles.warnText}>{lighting.guidance}</Text>
+            <Pressable
+              onPress={takePhoto}
+              style={styles.warnRetake}
+              accessibilityRole="button"
+              accessibilityLabel="Retake photo">
+              <Text style={styles.warnRetakeText}>Retake</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <View style={styles.ctaInline}>{primaryCta}</View>
 
@@ -893,6 +920,42 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontFamily: Typeface.body,
     color: Colors.light.textSecondary,
+  },
+  warnCard: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderColor: Colors.light.warningBorder,
+    borderRadius: 16,
+    paddingLeft: 12,
+    paddingRight: 4,
+    paddingVertical: 4,
+    backgroundColor: Colors.light.warningBg,
+  },
+  warnIcon: {
+    width: 18,
+    height: 18,
+  },
+  warnText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: Typeface.body,
+    color: Colors.light.warningText,
+  },
+  warnRetake: {
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  warnRetakeText: {
+    fontSize: 14,
+    fontFamily: Typeface.bodyStrong,
+    color: Colors.light.warningText,
   },
   image: {
     width: '100%',
