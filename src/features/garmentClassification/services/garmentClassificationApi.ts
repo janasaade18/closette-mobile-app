@@ -154,13 +154,27 @@ export type GarmentAppearanceResult = {
   message?: string;
 };
 
+export type GarmentLightingSeverity = 'good' | 'warn' | 'fail';
+
 export type GarmentLightingResult = {
   ok: boolean;
   score: number;
   issues: string[];
   guidance: string;
   metrics?: Record<string, number>;
+  severity?: GarmentLightingSeverity;
+  warnings?: string[];
+  blocking?: string[];
 };
+
+export function lightingSeverity(
+  result: GarmentLightingResult,
+): GarmentLightingSeverity {
+  if (result.severity) {
+    return result.severity;
+  }
+  return result.ok ? 'good' : 'fail';
+}
 
 function classifyUrl(includeMask: boolean) {
   if (USE_NEST) {

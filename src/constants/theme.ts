@@ -59,6 +59,9 @@ export const Colors = {
     accentPlum: '#6F5B7E',
     accentRose: '#B66A73',
     accentAmber: '#C28B4A',
+    warningBg: '#FFF4DC',
+    warningText: '#6B4A00',
+    warningBorder: '#F0C96A',
   },
 
   dark: {
@@ -77,6 +80,9 @@ export const Colors = {
     onPrimaryMuted: '#D5DEEA',
     outlineOnNavy: '#8EA0B8',
     slate: '#7E93AB',
+    warningBg: '#FFF4DC',
+    warningText: '#6B4A00',
+    warningBorder: '#F0C96A',
   },
 } as const;
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
