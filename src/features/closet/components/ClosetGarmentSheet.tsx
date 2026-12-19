@@ -54,12 +54,14 @@ export function ClosetGarmentSheet({
   if (!garment) return null;
 
   const hex = garmentColorHex(garment);
+  const rawPattern = garment.pattern?.primary?.trim().toLowerCase();
   const pattern =
-    garment.pattern?.primary?.trim() === 'unknown'
+    rawPattern === 'unknown'
       ? UNKNOWN_PATTERN_COPY
       : garmentPatternLabel(garment);
+  const rawTexture = garment.texture?.primary?.trim().toLowerCase();
   const texture =
-    garment.texture?.primary?.trim() === 'unknown'
+    rawTexture === 'unknown'
       ? UNKNOWN_TEXTURE_COPY
       : garmentTextureLabel(garment);
   const confidence =

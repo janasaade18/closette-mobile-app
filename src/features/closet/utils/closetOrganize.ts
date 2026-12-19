@@ -125,7 +125,7 @@ export function bucketLabel(bucket: ClosetBucket) {
 
 export function garmentPatternLabel(garment: ClosetGarment) {
   const raw = garment.pattern?.primary?.trim();
-  if (!raw) return null;
+  if (!raw || raw.toLowerCase() === 'unknown') return null;
   return raw
     .split(/[-_\s]+/)
     .filter(Boolean)
@@ -135,7 +135,7 @@ export function garmentPatternLabel(garment: ClosetGarment) {
 
 export function garmentTextureLabel(garment: ClosetGarment) {
   const raw = garment.texture?.primary?.trim();
-  if (!raw) return null;
+  if (!raw || raw.toLowerCase() === 'unknown') return null;
   return raw
     .split(/[-_\s]+/)
     .filter(Boolean)

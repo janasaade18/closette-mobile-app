@@ -559,9 +559,11 @@ export async function analyzeGarmentAppearance(
 }
 
 export function displayName(id: string | null | undefined) {
-  if (!id) return 'Unknown';
-  return id
-    .split('-')
+  const trimmed = id?.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'unknown') return 'Garment';
+  return trimmed
+    .split(/[-_\s]+/)
+    .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');
 }

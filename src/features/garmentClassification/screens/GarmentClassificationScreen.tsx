@@ -42,13 +42,15 @@ import {
 const LIGHTING_RED = '#D93025';
 
 function lookPatternCopy(id: string | null | undefined) {
-  if (!id || id === 'unknown') return UNKNOWN_PATTERN_COPY;
-  return `Pattern ${displayName(id)}`;
+  const trimmed = id?.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'unknown') return UNKNOWN_PATTERN_COPY;
+  return `Pattern ${displayName(trimmed)}`;
 }
 
 function lookTextureCopy(id: string | null | undefined) {
-  if (!id || id === 'unknown') return UNKNOWN_TEXTURE_COPY;
-  return `Texture ${displayName(id)}`;
+  const trimmed = id?.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'unknown') return UNKNOWN_TEXTURE_COPY;
+  return `Texture ${displayName(trimmed)}`;
 }
 
 const LIGHTING_INFO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7.25" stroke="${Colors.light.warningText}" stroke-width="1.5"/><path d="M9 8.2v4" stroke="${Colors.light.warningText}" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="5.6" r="0.9" fill="${Colors.light.warningText}"/></svg>`;
