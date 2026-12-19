@@ -20,6 +20,8 @@ import {
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import {
+  UNKNOWN_PATTERN_COPY,
+  UNKNOWN_TEXTURE_COPY,
   bucketLabel,
   garmentPatternLabel,
   garmentTextureLabel,
@@ -52,8 +54,14 @@ export function ClosetGarmentSheet({
   if (!garment) return null;
 
   const hex = garmentColorHex(garment);
-  const pattern = garmentPatternLabel(garment);
-  const texture = garmentTextureLabel(garment);
+  const pattern =
+    garment.pattern?.primary?.trim() === 'unknown'
+      ? UNKNOWN_PATTERN_COPY
+      : garmentPatternLabel(garment);
+  const texture =
+    garment.texture?.primary?.trim() === 'unknown'
+      ? UNKNOWN_TEXTURE_COPY
+      : garmentTextureLabel(garment);
   const confidence =
     typeof garment.confidence === 'number'
       ? `${Math.round(garment.confidence * 100)}%`

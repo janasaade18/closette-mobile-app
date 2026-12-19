@@ -16,6 +16,10 @@ export type ClosetBucket =
 
 export type ClosetSortKey = 'newest' | 'oldest' | 'name' | 'color' | 'confidence';
 
+/** Shown instead of "Unknown" when the classifier abstains on pattern or texture. */
+export const UNKNOWN_PATTERN_COPY = 'Closette has never felt such pattern';
+export const UNKNOWN_TEXTURE_COPY = 'Closette has never felt such texture';
+
 export const CLOSET_BUCKETS: { id: ClosetBucket; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'tops', label: 'Tops' },
