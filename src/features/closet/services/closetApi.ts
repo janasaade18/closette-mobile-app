@@ -72,12 +72,32 @@ export async function deleteClosetGarment(garmentId: string, profileId: string) 
   return { deleted: true };
 }
 
-type SaveResponse = {
+type SaveResult = {
   status?: string;
   garment?: ClosetGarment;
+  /** Retake tips from the cutout: cut_off, busy_background, worn. */
+  cutout_warnings?: string[];
+  cutout_method?: string | null;
+};
+
+type SaveResponse = SaveResult & {
+  /** Nest wraps successful responses as { success, data }. */
+  data?: SaveResult;
   message?: string;
   error?: string;
 };
+
+const CUTOUT_TIPS: Record<string, string> = {
+  cut_off: 'Part of the piece was outside the photo. Keep the whole piece in frame for a cleaner cutout.',
+  busy_background: 'The background made the edges hard to read. A plain surface that contrasts with the piece works best.',
+  worn: 'Pieces laid flat or on a hanger give cleaner cutouts than photos of them being worn.',
+};
+
+/** Friendly retake tips for a saved piece, if the cutout could be cleaner. */
+export function cutoutTips(response: SaveResponse | null | undefined): string[] {
+  const warnings = response?.data?.cutout_warnings ?? response?.cutout_warnings ?? [];
+  return warnings.map((warning) => CUTOUT_TIPS[warning]).filter((tip): tip is string => Boolean(tip));
+}
 
 async function saveWithUploadAsync(uri: string, profileId: string) {
   const fileUri = uri.startsWith('file://') ? uri : `file://${uri}`;
