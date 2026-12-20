@@ -16,6 +16,10 @@ export type ClosetBucket =
 
 export type ClosetSortKey = 'newest' | 'oldest' | 'name' | 'color' | 'confidence';
 
+/** Shown instead of "Unknown" when the classifier abstains on pattern or texture. */
+export const UNKNOWN_PATTERN_COPY = 'Closette has never felt such pattern';
+export const UNKNOWN_TEXTURE_COPY = 'Closette has never felt such texture';
+
 export const CLOSET_BUCKETS: { id: ClosetBucket; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'tops', label: 'Tops' },
@@ -121,7 +125,7 @@ export function bucketLabel(bucket: ClosetBucket) {
 
 export function garmentPatternLabel(garment: ClosetGarment) {
   const raw = garment.pattern?.primary?.trim();
-  if (!raw) return null;
+  if (!raw || raw.toLowerCase() === 'unknown') return null;
   return raw
     .split(/[-_\s]+/)
     .filter(Boolean)
@@ -131,7 +135,7 @@ export function garmentPatternLabel(garment: ClosetGarment) {
 
 export function garmentTextureLabel(garment: ClosetGarment) {
   const raw = garment.texture?.primary?.trim();
-  if (!raw) return null;
+  if (!raw || raw.toLowerCase() === 'unknown') return null;
   return raw
     .split(/[-_\s]+/)
     .filter(Boolean)
