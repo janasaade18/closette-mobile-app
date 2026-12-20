@@ -40,6 +40,7 @@ import {
 } from '@/features/muse/services/museApi';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
 import { resolveAutoPlace } from '@/features/muse/services/autoLocation';
+import { encodePiece } from '@/features/tryon/slots';
 import {
   resolveLiveForecast,
   resolveLiveWeather,
@@ -372,6 +373,7 @@ export default function MuseScreen() {
 
     const seen = new Set<string>();
     const pieces: Array<{
+      id: string;
       role: string;
       garment?: ClosetGarment;
       imageUrl?: string | null;
@@ -400,6 +402,7 @@ export default function MuseScreen() {
         fromCatalog?.imageUrl ||
         null;
       pieces.push({
+        id,
         role,
         garment: garmentById.get(id),
         imageUrl,
@@ -546,6 +549,25 @@ export default function MuseScreen() {
   };
 
   const tryOn = () => {
+    // Clothing goes to See it on me as a whole outfit; shoes-only looks keep Miroir.
+    const slotByRole: Record<string, 'top' | 'bottom' | 'dress' | 'outer'> = {
+      top: 'top',
+      bottom: 'bottom',
+      one_piece: 'dress',
+      outerwear: 'outer',
+    };
+    const outfitParams: Record<string, string> = {};
+    for (const piece of featuredPieces) {
+      const slot = slotByRole[piece.role];
+      if (slot && !outfitParams[slot]) {
+        outfitParams[slot] = encodePiece({ source: piece.source, id: piece.id });
+      }
+    }
+    if (Object.keys(outfitParams).length) {
+      router.push({ pathname: '/see-it-on-me', params: outfitParams });
+      return;
+    }
+
     const footwear = featuredPieces.find((piece) => piece.role === 'footwear')?.garment;
     const product = footwear
       ? garmentDisplayName(footwear)

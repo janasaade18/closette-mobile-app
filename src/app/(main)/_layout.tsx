@@ -52,6 +52,7 @@ export default function MainLayout() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="muse-chat" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="miroir" options={{ animation: 'fade' }} />
+      <Stack.Screen name="see-it-on-me" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
   );
 }
