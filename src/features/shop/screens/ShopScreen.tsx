@@ -10,6 +10,7 @@ import { fetchActiveBrands, fetchActiveCatalog } from '@/features/catalog/api';
 import { useCatalogResource } from '@/features/catalog/useCatalogResource';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import ShopProductIllustration, { type ShopIllustration } from '@/features/shop/components/ShopProductIllustration';
+import { isTryOnCategory } from '@/features/tryon/slots';
 
 const baseCategories = ['Shoes', 'Tops', 'Bottoms', 'Bags'] as const;
 const extraCategories = ['Outerwear', 'Dresses', 'Accessories'] as const;
@@ -67,7 +68,7 @@ function toShopItem(item: CatalogProduct, index: number): ShopItem {
 }
 
 function canTryOn(category: string) {
-  return category === 'Shoes' || category === 'Bags';
+  return category === 'Shoes' || category === 'Bags' || isTryOnCategory(category);
 }
 
 function BrandMark({ mark, selected, small = false }: { mark: string; selected?: boolean; small?: boolean }) {
@@ -115,6 +116,10 @@ export default function ShopScreen() {
   const featured = products.find((item) => item.category === category) ?? null;
 
   const openTryOn = (item: ShopItem) => {
+    if (isTryOnCategory(item.category)) {
+      router.push({ pathname: '/see-it-on-me', params: { product: item.id } });
+      return;
+    }
     router.push({
       pathname: '/miroir',
       params: {

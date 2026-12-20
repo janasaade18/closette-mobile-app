@@ -33,6 +33,8 @@ type Props = {
   deleting: boolean;
   onClose: () => void;
   onDelete: () => void;
+  /** Shown for tops, bottoms, dresses and outer layers. */
+  onTryOn?: () => void;
 };
 
 function MetaRow({ label, value }: { label: string; value: string }) {
@@ -49,6 +51,7 @@ export function ClosetGarmentSheet({
   deleting,
   onClose,
   onDelete,
+  onTryOn,
 }: Props) {
   const insets = useSafeAreaInsets();
   if (!garment) return null;
@@ -172,6 +175,17 @@ export function ClosetGarmentSheet({
             ) : null}
             <MetaRow label="Added" value={added} />
           </View>
+
+          {onTryOn ? (
+            <Pressable accessibilityRole="button" onPress={onTryOn} style={styles.tryOnButton}>
+              <SymbolView
+                name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}
+                size={16}
+                tintColor={Colors.light.onPrimary}
+              />
+              <Text style={styles.tryOnText}>See it on me</Text>
+            </Pressable>
+          ) : null}
         </ScrollView>
       </View>
     </Modal>
@@ -179,6 +193,17 @@ export function ClosetGarmentSheet({
 }
 
 const styles = StyleSheet.create({
+  tryOnButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 16,
+    paddingVertical: 15,
+    borderRadius: 26,
+    backgroundColor: Colors.light.primary,
+  },
+  tryOnText: { fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.onPrimary },
   sheet: {
     flex: 1,
     backgroundColor: Colors.light.canvas,

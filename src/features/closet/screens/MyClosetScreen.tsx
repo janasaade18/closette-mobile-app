@@ -25,6 +25,7 @@ import { ClosetFilterStrip } from '@/features/closet/components/ClosetFilterStri
 import { ClosetGarmentCard } from '@/features/closet/components/ClosetGarmentCard';
 import { ClosetGarmentSheet } from '@/features/closet/components/ClosetGarmentSheet';
 import { ClosetSearchField } from '@/features/closet/components/ClosetSearchField';
+import { slotForGarment } from '@/features/tryon/slots';
 import {
   ClosetEmptyState,
   ClosetErrorState,
@@ -326,6 +327,15 @@ export default function MyClosetScreen() {
           onDelete={() => {
             if (selectedGarment) confirmDelete(selectedGarment);
           }}
+          onTryOn={
+            selectedGarment && slotForGarment(selectedGarment)
+              ? () => {
+                  const garmentId = selectedGarment.id;
+                  setSelectedGarment(null);
+                  router.push({ pathname: '/see-it-on-me', params: { garment: garmentId } });
+                }
+              : undefined
+          }
         />
       </View>
     </SafeAreaView>
