@@ -9,7 +9,7 @@ import { usePasswordGate } from '@/features/auth/usePasswordGate';
 
 export default function MainLayout() {
   const router = useRouter();
-  const { session, profile, loading, isAdmin, brandId } = useAuth();
+  const { session, profile, profileStatus, loading, isAdmin, brandId } = useAuth();
   usePasswordGate();
 
   useEffect(() => {
@@ -27,12 +27,11 @@ export default function MainLayout() {
       router.replace(roleHome(isAdmin, brandId));
       return;
     }
-    // Only bounce incomplete onboarding when we actually have a profile row.
-    // A null profile during a refresh must not kick completed users to `/` → home.
-    if (profile && !profile.onboarding_completed_at) {
-      router.replace('/');
+    // Only bounce incomplete onboarding when the profile has loaded cleanly.
+    if (profileStatus === 'ready' && profile && !profile.onboarding_completed_at) {
+      router.replace('/onboarding');
     }
-  }, [loading, session, profile, isAdmin, brandId, router]);
+  }, [loading, session, profile, profileStatus, isAdmin, brandId, router]);
 
   if (loading || !session || profile?.must_change_password || isAdmin || brandId) {
     return (

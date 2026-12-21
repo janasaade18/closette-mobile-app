@@ -11,6 +11,7 @@ import { useOnboarding } from '@/onboarding/OnboardingContext';
 interface OccasionPreferencesScreenProps {
   onContinue: () => void;
   onBack?: () => void;
+  onSignOut?: () => void;
 }
 
 const occasions = ['Work', 'Uni', 'Going out', 'Gym', 'Events', 'Travel'];
@@ -18,8 +19,9 @@ const occasions = ['Work', 'Uni', 'Going out', 'Gym', 'Events', 'Travel'];
 export default function OccasionPreferencesScreen({
   onContinue,
   onBack,
+  onSignOut,
 }: OccasionPreferencesScreenProps) {
-  const { preferences, updatePreferences } = useOnboarding();
+  const { preferences, saveStep } = useOnboarding();
   const [selectedOccasions, setSelectedOccasions] = useState<string[]>(
     preferences.commonOccasions,
   );
@@ -36,7 +38,7 @@ export default function OccasionPreferencesScreen({
   };
 
   const handleContinue = () => {
-    updatePreferences({
+    saveStep(5, {
       commonOccasions: selectedOccasions,
       weatherAware,
     });
@@ -51,6 +53,7 @@ export default function OccasionPreferencesScreen({
         title="Where do you dress for?"
         subtitle="Choose your usual occasions so suggestions match your week."
         onBack={onBack}
+        onSignOut={onSignOut}
       />
 
       <ScrollView
