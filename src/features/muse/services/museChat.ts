@@ -61,6 +61,18 @@ export type ChatContext = {
   longitude?: number;
   avoidedGarmentIds?: string[];
   lastOutfitItemIds?: string[];
+  dailyOutfit?: {
+    recommendationId: string;
+    outfitId: string;
+    pieces: {
+      id: string;
+      slot: string;
+      name: string;
+      source: 'closet' | 'shop';
+    }[];
+    reason?: string;
+  };
+  enableMarketplace?: boolean;
 };
 
 export type ChatOutfitPayload = {

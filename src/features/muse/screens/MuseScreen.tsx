@@ -39,19 +39,9 @@ import {
   type MuseWeather,
 } from '@/features/muse/services/museApi';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
-import { resolveAutoPlace } from '@/features/muse/services/autoLocation';
+import type { UserPlace } from '@/features/muse/services/userPlaces';
 import { encodePiece } from '@/features/tryon/slots';
-import {
-  resolveLiveForecast,
-  resolveLiveWeather,
-} from '@/features/muse/services/liveWeather';
-import {
-  ensureDetectedPlace,
-  getActivePlace,
-  placeChipLabel,
-  upsertUserPlace,
-  type UserPlace,
-} from '@/features/muse/services/userPlaces';
+import { useTodayWeather } from '@/features/weather/useTodayWeather';
 
 const OCCASIONS: { label: string; value: MuseOccasion }[] = [
   { label: 'Casual', value: 'casual' },
@@ -149,9 +139,11 @@ export default function MuseScreen() {
   const [travel, setTravel] = useState<MuseTravelPackResponse | null>(null);
   const [selectedOutfitId, setSelectedOutfitId] = useState<string | null>(null);
   const [occasion, setOccasion] = useState<MuseOccasion>('smart-casual');
-  const [weather, setWeather] = useState<MuseWeather>({});
-  const [weatherPlace, setWeatherPlace] = useState<string | null>(null);
-  const [activePlace, setActivePlaceState] = useState<UserPlace | null>(null);
+  const {
+    weather,
+    placeName: weatherPlace,
+    refresh: refreshWeather,
+  } = useTodayWeather({ includeForecast: true, autoFetch: false });
   const [placesManagerOpen, setPlacesManagerOpen] = useState(false);
   const [mode, setMode] = useState<MuseMode>('outfits');
   const [marketplaceOn, setMarketplaceOn] = useState(true);
@@ -183,59 +175,11 @@ export default function MuseScreen() {
 
     try {
       setError(null);
-      // Live weather via saved places (coords) or auto-detect — never invent.
-      let activeWeather: MuseWeather = {};
-      let forecastDays: Array<{ date: string; weather: MuseWeather }> = [];
-      let placeRow =
-        (await getActivePlace(user.id).catch(() => null)) ?? null;
-
-      if (!placeRow) {
-        const auto = await resolveAutoPlace(profile?.location).catch(() => null);
-        if (auto && auto.latitude && auto.longitude) {
-          placeRow = await ensureDetectedPlace({
-            userId: user.id,
-            label: auto.label,
-            latitude: auto.latitude,
-            longitude: auto.longitude,
-          }).catch(() => null);
-        } else if (auto?.label) {
-          placeRow = await upsertUserPlace({
-            userId: user.id,
-            name: auto.label,
-            makeActive: true,
-          }).catch(() => null);
-        }
-      }
-
-      setActivePlaceState(placeRow);
-      const placeName = placeRow?.query_name || placeRow?.label || profile?.location?.trim() || '';
-      const coords =
-        placeRow?.latitude != null && placeRow?.longitude != null
-          ? {
-              latitude: placeRow.latitude,
-              longitude: placeRow.longitude,
-              label: placeRow.label,
-            }
-          : null;
-
-      if (placeName || coords) {
-        const [live, forecast] = await Promise.all([
-          resolveLiveWeather(placeName, coords),
-          resolveLiveForecast(placeName, 7, coords),
-        ]);
-        if (live.source === 'live' && live.weather) {
-          activeWeather = live.weather;
-          setWeather(live.weather);
-          setWeatherPlace(placeRow ? placeChipLabel(placeRow) : live.label);
-        } else {
-          setWeather({});
-          setWeatherPlace(placeRow ? placeChipLabel(placeRow) : placeName || null);
-          setError(live.source === 'unavailable' ? live.reason : null);
-        }
-        forecastDays = forecast.days;
-      } else {
-        setWeatherPlace(null);
-        setWeather({});
+      const todayWx = await refreshWeather({ includeForecast: true });
+      const activeWeather = todayWx.weather;
+      const forecastDays = todayWx.forecastDays;
+      if (todayWx.error) {
+        setError(todayWx.error);
       }
 
       const rows = await fetchClosetGarments(user.id);
@@ -269,7 +213,7 @@ export default function MuseScreen() {
           userId: user.id,
           wardrobe: rows,
           destination: {
-            name: weatherPlace ?? profile?.location ?? 'This week',
+            name: todayWx.placeName ?? profile?.location ?? 'This week',
           },
           days: buildWeekDays(occasion, forecastDays, activeWeather),
           luggage: { max_items: 18, prefer_rewear: true, max_core_reuses: 2 },
@@ -314,9 +258,7 @@ export default function MuseScreen() {
   }, [
     user?.id,
     occasion,
-    weather.temperature_c,
-    weather.condition,
-    weatherPlace,
+    refreshWeather,
     profile?.location,
     profile?.gender,
     profile?.preferred_styles?.join('|'),
