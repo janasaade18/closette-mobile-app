@@ -306,6 +306,8 @@ export type GarmentAnalyzeResult = GarmentClassifyResult & {
   lighting: GarmentLightingResult;
   appearance: GarmentAppearanceResult;
   timing_ms?: { type: number; total: number };
+  /** [width, height] of the photo as the server read it; `bbox` is in these pixels. */
+  image_size?: [number, number];
 };
 
 /** The photo is too badly lit to read. `lighting` says why. */
