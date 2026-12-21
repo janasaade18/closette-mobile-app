@@ -102,6 +102,27 @@ export function authErrorMessage(error: unknown) {
       : 'Something went wrong. Try again.';
 
   const lower = message.toLowerCase();
+  if (
+    lower.includes('banned') ||
+    lower.includes('deactivated') ||
+    lower.includes('account has been disabled') ||
+    lower.includes('user is disabled')
+  ) {
+    return 'This account has been deactivated. Contact Closette support.';
+  }
+  if (
+    lower.includes('network request failed') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('fetch failed') ||
+    lower.includes('load failed') ||
+    lower.includes('network error') ||
+    lower.includes('econnrefused') ||
+    lower.includes('timed out') ||
+    lower.includes('timeout') ||
+    lower.includes('offline')
+  ) {
+    return "Can't reach Closette. Check your connection.";
+  }
   if (lower.includes('invalid login credentials')) {
     return 'Wrong email or password.';
   }
@@ -117,8 +138,15 @@ export function authErrorMessage(error: unknown) {
   if (lower.includes('email not confirmed')) {
     return 'Confirm your email, then sign in again.';
   }
+  if (
+    lower.includes('token has expired') ||
+    lower.includes('otp') ||
+    lower.includes('invalid token')
+  ) {
+    return 'That code is invalid or has expired. Request a new one.';
+  }
   if (lower.includes('email rate limit exceeded') || lower.includes('over_email_send_rate_limit')) {
-    return 'Too many signup emails sent. Wait about an hour, or turn off Confirm email in the Supabase Auth settings for development.';
+    return 'Too many emails sent. Wait a moment and try again.';
   }
   return message;
 }

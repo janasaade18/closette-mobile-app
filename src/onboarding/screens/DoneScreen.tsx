@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 
 import { Colors, Typeface } from '@/constants/theme';
@@ -10,11 +17,12 @@ import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 interface DoneScreenProps {
   onOpenCloset: () => void;
+  onSignOut?: () => void;
 }
 
-export default function DoneScreen({ onOpenCloset }: DoneScreenProps) {
+export default function DoneScreen({ onOpenCloset, onSignOut }: DoneScreenProps) {
   const { user, setProfile } = useAuth();
-  const { preferences } = useOnboarding();
+  const { preferences, clearDraft } = useOnboarding();
   const [saving, setSaving] = useState(false);
 
   const handleOpenCloset = async () => {
@@ -28,12 +36,13 @@ export default function DoneScreen({ onOpenCloset }: DoneScreenProps) {
       const displayName =
         preferences.name?.trim() ||
         (typeof user.user_metadata?.display_name === 'string'
-          ? user.user_metadata.display_name
+          ? user.user_metadata.display_name.trim()
           : undefined);
       const profile = await saveOnboardingProfile(user.id, {
         ...preferences,
         name: displayName,
       });
+      await clearDraft();
       setProfile(profile);
       onOpenCloset();
     } catch (error) {
@@ -49,6 +58,14 @@ export default function DoneScreen({ onOpenCloset }: DoneScreenProps) {
       <View style={[styles.blob, styles.blobTop]} />
       <View style={[styles.blob, styles.blobRight]} />
       <View style={[styles.blob, styles.blobLeft]} />
+
+      {onSignOut ? (
+        <View style={styles.topRow}>
+          <Pressable accessibilityRole="button" onPress={onSignOut} hitSlop={8}>
+            <Text style={styles.signOutText}>Sign out</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <View style={styles.hero}>
         <View style={styles.check}>
@@ -77,9 +94,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.light.primary,
     paddingHorizontal: 28,
-    paddingTop: 72,
+    paddingTop: 54,
     paddingBottom: 28,
     justifyContent: 'space-between',
+  },
+  topRow: {
+    alignItems: 'flex-end',
+  },
+  signOutText: {
+    color: Colors.light.onPrimary,
+    opacity: 0.85,
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 14,
   },
   blob: {
     position: 'absolute',
@@ -106,7 +132,7 @@ const styles = StyleSheet.create({
   },
   hero: {
     alignItems: 'center',
-    marginTop: 48,
+    marginTop: 24,
   },
   check: {
     width: 72,

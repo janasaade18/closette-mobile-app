@@ -1,8 +1,11 @@
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +17,8 @@ import {
 import { COMPATIBLE_PHOTO } from '@/lib/photoPicker';
 import { Colors, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
+import { authErrorMessage } from '@/features/auth/userProfile';
+import { avatarImageUrl, uploadAvatar } from '@/features/catalog/api';
 import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
 import PreferenceChip from '@/onboarding/components/PreferenceChip';
 import PrimaryButton from '@/onboarding/components/PrimaryButton';
@@ -25,6 +30,7 @@ const AGE_RANGES = ['16-18', '19-24', '25-34', '35-44', '45+'];
 interface BasicInfoScreenProps {
   onContinue: () => void;
   onBack?: () => void;
+  onSignOut?: () => void;
 }
 
 function resolveDisplayName(
@@ -43,9 +49,10 @@ function resolveDisplayName(
 export default function BasicInfoScreen({
   onContinue,
   onBack,
+  onSignOut,
 }: BasicInfoScreenProps) {
   const { profile, user } = useAuth();
-  const { preferences, updatePreferences } = useOnboarding();
+  const { preferences, saveStep } = useOnboarding();
   const [name, setName] = useState(
     resolveDisplayName(
       preferences.name,
@@ -54,23 +61,41 @@ export default function BasicInfoScreen({
     ),
   );
   const [location, setLocation] = useState(preferences.location ?? '');
-  const [photoUri, setPhotoUri] = useState(preferences.photoUri);
+  const [photoUri, setPhotoUri] = useState(
+    preferences.photoUri ?? avatarImageUrl(profile?.photo_url ?? null) ?? undefined,
+  );
+  const [pendingLocalUri, setPendingLocalUri] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [gender, setGender] = useState(preferences.gender ?? '');
   const [ageRange, setAgeRange] = useState(preferences.ageRange ?? '');
 
-
-  useEffect(() => {
-    const next = resolveDisplayName(
-      preferences.name,
-      profile?.display_name,
-      user?.user_metadata?.display_name,
-    );
-    if (next && !name.trim()) {
-      setName(next);
+  const performUpload = async (localUri: string) => {
+    if (!user?.id) {
+      setUploadError('Sign in again to upload your photo.');
+      return;
     }
-  }, [preferences.name, profile?.display_name, user?.user_metadata?.display_name, name]);
+    setPendingLocalUri(localUri);
+    setUploadingPhoto(true);
+    setUploadError(null);
+    try {
+      const path = await uploadAvatar({ userId: user.id, uri: localUri });
+      const publicUrl = avatarImageUrl(path);
+      if (!publicUrl) {
+        throw new Error('Could not resolve uploaded photo URL.');
+      }
+      setPhotoUri(`${publicUrl}?v=${Date.now()}`);
+      setPendingLocalUri(null);
+    } catch (error) {
+      setUploadError(authErrorMessage(error));
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const pickPhoto = async () => {
+    if (uploadingPhoto) return;
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       return;
@@ -85,14 +110,24 @@ export default function BasicInfoScreen({
     });
 
     if (!result.canceled && result.assets[0]) {
-      setPhotoUri(result.assets[0].uri);
+      await performUpload(result.assets[0].uri);
     }
   };
 
+  const trimmedName = name.trim();
+
   const handleContinue = () => {
-    updatePreferences({
-      name,
-      location,
+    if (!trimmedName) {
+      setNameError('Enter your name to continue.');
+      return;
+    }
+    if (uploadingPhoto) {
+      return;
+    }
+    setNameError(null);
+    saveStep(2, {
+      name: trimmedName,
+      location: location.trim() || undefined,
       photoUri,
       ageRange: ageRange || undefined,
       gender: gender || undefined,
@@ -101,44 +136,85 @@ export default function BasicInfoScreen({
     onContinue();
   };
 
+  const previewUri = pendingLocalUri ?? photoUri;
+
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <StatusBar style="dark" />
       <OnboardingHeader
         step={1}
         title="Let's meet you"
         subtitle="Name, gender, and city — Muse uses these from day one for weather and shop picks."
         onBack={onBack}
+        onSignOut={onSignOut}
       />
 
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View style={styles.avatarWrap}>
           <View style={styles.avatar}>
-            {photoUri ? (
-              <Image source={{ uri: photoUri }} style={styles.photo} />
+            {previewUri ? (
+              <Image source={{ uri: previewUri }} style={styles.photo} />
             ) : (
               <View style={styles.camera}>
                 <View style={styles.cameraBody} />
                 <View style={styles.cameraLens} />
               </View>
             )}
+            {uploadingPhoto ? (
+              <View style={styles.uploadOverlay}>
+                <ActivityIndicator color={Colors.light.onPrimary} />
+              </View>
+            ) : null}
           </View>
-          <Pressable style={styles.addPhoto} onPress={pickPhoto}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Choose profile photo"
+            disabled={uploadingPhoto}
+            style={styles.addPhoto}
+            onPress={() => {
+              void pickPhoto();
+            }}>
             <Text style={styles.addPhotoText}>+</Text>
           </Pressable>
         </View>
 
-        <Text style={styles.label}>Your name</Text>
+        {uploadError ? (
+          <View style={styles.uploadErrorRow}>
+            <Text style={styles.errorText}>{uploadError}</Text>
+            {pendingLocalUri ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  void performUpload(pendingLocalUri);
+                }}
+                style={styles.retryBtn}>
+                <Text style={styles.retryBtnText}>Retry upload</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        <Text style={styles.label}>Your name *</Text>
         <TextInput
           style={styles.input}
           placeholder="Layla"
           placeholderTextColor={Colors.light.textSecondary}
           value={name}
-          onChangeText={setName}
+          onChangeText={(value) => {
+            setName(value);
+            if (nameError && value.trim()) {
+              setNameError(null);
+            }
+          }}
+          autoCapitalize="words"
         />
+        {nameError ? <Text style={styles.errorText}>{nameError}</Text> : null}
 
         <Text style={styles.label}>City</Text>
         <TextInput
@@ -174,8 +250,12 @@ export default function BasicInfoScreen({
         </View>
       </ScrollView>
 
-      <PrimaryButton title="Continue" onPress={handleContinue} />
-    </View>
+      <PrimaryButton
+        title={uploadingPhoto ? 'Uploading photo…' : 'Continue'}
+        onPress={handleContinue}
+        disabled={!trimmedName || uploadingPhoto}
+      />
+    </KeyboardAvoidingView>
   );
 }
 
@@ -196,7 +276,7 @@ const styles = StyleSheet.create({
   avatarWrap: {
     alignSelf: 'center',
     marginTop: 12,
-    marginBottom: 18,
+    marginBottom: 14,
   },
   avatar: {
     width: 112,
@@ -210,6 +290,16 @@ const styles = StyleSheet.create({
   photo: {
     width: 112,
     height: 112,
+  },
+  uploadOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(27, 58, 95, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   camera: {
     width: 36,
@@ -248,6 +338,28 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: Colors.light.primary,
     fontFamily: Typeface.displayMedium,
+  },
+  uploadErrorRow: {
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  retryBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: Colors.light.primary,
+  },
+  retryBtnText: {
+    color: Colors.light.onPrimary,
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 13,
+  },
+  errorText: {
+    color: Colors.light.rust,
+    fontFamily: Typeface.body,
+    fontSize: 13,
+    marginTop: 6,
   },
   label: {
     fontSize: 13,

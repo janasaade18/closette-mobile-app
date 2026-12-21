@@ -11,6 +11,7 @@ import { useOnboarding } from '@/onboarding/OnboardingContext';
 interface StylePreferencesScreenProps {
   onContinue: () => void;
   onBack?: () => void;
+  onSignOut?: () => void;
 }
 
 const stylesList = [
@@ -58,8 +59,9 @@ const colorList = [
 export default function StylePreferencesScreen({
   onContinue,
   onBack,
+  onSignOut,
 }: StylePreferencesScreenProps) {
-  const { preferences, updatePreferences } = useOnboarding();
+  const { preferences, saveStep } = useOnboarding();
   const [selectedStyles, setSelectedStyles] = useState<string[]>(
     preferences.preferredStyles,
   );
@@ -79,7 +81,7 @@ export default function StylePreferencesScreen({
   };
 
   const handleContinue = () => {
-    updatePreferences({
+    saveStep(3, {
       preferredStyles: selectedStyles,
       preferredClothing: selectedClothing,
       preferredColors: selectedColors.length
@@ -97,6 +99,7 @@ export default function StylePreferencesScreen({
         title="What's your style?"
         subtitle="Muse remembers these tastes and leans into them for closet + shop looks."
         onBack={onBack}
+        onSignOut={onSignOut}
       />
 
       <ScrollView

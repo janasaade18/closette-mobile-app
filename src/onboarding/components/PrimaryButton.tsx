@@ -7,6 +7,7 @@ interface PrimaryButtonProps {
   onPress: () => void;
   tone?: 'navy' | 'light' | 'outline';
   bottomSpacing?: number;
+  disabled?: boolean;
 }
 
 export default function PrimaryButton({
@@ -14,6 +15,7 @@ export default function PrimaryButton({
   onPress,
   tone = 'navy',
   bottomSpacing = 16,
+  disabled = false,
 }: PrimaryButtonProps) {
   const light = tone === 'light';
   const outline = tone === 'outline';
@@ -25,8 +27,10 @@ export default function PrimaryButton({
         { marginBottom: bottomSpacing },
         light && styles.lightButton,
         outline && styles.outlineButton,
+        disabled && styles.disabledButton,
       ]}
       onPress={onPress}
+      disabled={disabled}
       activeOpacity={0.85}>
       <Text
         style={[
@@ -55,6 +59,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderWidth: 1.5,
     borderColor: Colors.light.outlineOnNavy,
+  },
+  disabledButton: {
+    opacity: 0.5,
   },
   text: {
     color: Colors.light.onPrimary,
