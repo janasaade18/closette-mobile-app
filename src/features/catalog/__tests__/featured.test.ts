@@ -50,6 +50,7 @@ function productRow(overrides: Partial<BrandProductRow> = {}): BrandProductRow {
     is_active: true,
     is_featured: false,
     featured_at: null,
+    affiliate_url: null,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     ...overrides,

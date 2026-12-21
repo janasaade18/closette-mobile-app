@@ -80,8 +80,31 @@ export type BrandProductRow = {
   is_active: boolean;
   is_featured: boolean;
   featured_at: string | null;
+  affiliate_url: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type ProductEventSource = 'shop' | 'home' | 'featured' | 'brand_page' | 'miroir';
+
+export type ProductEventRow = {
+  id: string;
+  product_id: string;
+  brand_id: string;
+  user_id: string;
+  event_type: 'buy_click';
+  source: ProductEventSource;
+  created_at: string;
+};
+
+export type ProductEventInsert = {
+  product_id: string;
+  event_type: 'buy_click';
+  source: ProductEventSource;
+  id?: string;
+  brand_id?: string;
+  user_id?: string;
+  created_at?: string;
 };
 
 type Relationship = {
@@ -124,6 +147,7 @@ export type Database = {
           },
         ]
       >;
+      product_events: Table<ProductEventRow, ProductEventInsert, Partial<ProductEventRow>>;
     };
     Views: Record<string, never>;
     Functions: {

@@ -10,6 +10,7 @@ import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
 import { StatusBlock } from '@/components/FormKit';
 import { FEATURED_LIMIT, fetchBrand, fetchOwnedProducts, setProductFeatured } from '@/features/catalog/api';
+import { isBrandBuyUrl } from '@/features/brands/buyLink';
 import { canFeatureMore } from '@/features/catalog/featured';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import { usePortalLayout } from '@/features/portal/useLayout';
@@ -154,6 +155,9 @@ export default function BrandCatalogScreen() {
                         {product.isActive ? 'Visible' : 'Hidden'}
                         {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
                       </Text>
+                      {!isBrandBuyUrl(product.affiliateUrl) ? (
+                        <Text style={styles.noBuyLink}>No buy link</Text>
+                      ) : null}
                     </View>
                   </Pressable>
                   <Pressable
@@ -194,6 +198,9 @@ export default function BrandCatalogScreen() {
                         {product.isActive ? 'Visible' : 'Hidden'}
                         {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
                       </Text>
+                      {!isBrandBuyUrl(product.affiliateUrl) ? (
+                        <Text style={styles.noBuyLink}>No buy link</Text>
+                      ) : null}
                     </View>
                   </Pressable>
                   <Pressable
@@ -264,6 +271,7 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { flex: 1, fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
   meta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
+  noBuyLink: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary, marginTop: 2 },
   badge: {
     paddingHorizontal: 8,
     height: 22,

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
@@ -9,6 +9,7 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { fetchActiveBrands, fetchActiveCatalog, fetchFeaturedProducts } from '@/features/catalog/api';
 import { useCatalogResource } from '@/features/catalog/useCatalogResource';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
+import { isSafeBuyUrl, openBuyLink } from '@/features/shop/buy';
 import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
 import ShopProductIllustration, { type ShopIllustration } from '@/features/shop/components/ShopProductIllustration';
@@ -44,6 +45,7 @@ type ShopItem = ShopIllustration & {
   category: string;
   tile: string;
   imageUrl: string | null;
+  affiliateUrl: string | null;
 };
 
 function kindFor(category: string | null): ShopIllustration['kind'] {
@@ -66,6 +68,7 @@ function toShopItem(item: CatalogProduct, index: number): ShopItem {
     tile: look.tile,
     kind: kindFor(item.category),
     imageUrl: item.imageUrl,
+    affiliateUrl: item.affiliateUrl,
   };
 }
 
@@ -232,25 +235,26 @@ export default function ShopScreen() {
               <Text style={styles.featureName} numberOfLines={2}>
                 {featured.name}
               </Text>
-              <View style={styles.featureActions}>
-                {canTryOn(featured.category) ? (
-                  <Pressable
-                    style={styles.featureTry}
-                    onPress={() => openTryOn(featured)}>
-                    <Text style={styles.featureTryText}>Try on</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable
-                  style={styles.featureBuy}
-                  onPress={() =>
-                    Alert.alert(
-                      featured.name,
-                      'Partner checkout is coming soon.',
-                    )
-                  }>
-                  <Text style={styles.featureBuyText}>Buy</Text>
-                </Pressable>
-              </View>
+              {canTryOn(featured.category) || isSafeBuyUrl(featured.affiliateUrl) ? (
+                <View style={styles.featureActions}>
+                  {canTryOn(featured.category) ? (
+                    <Pressable
+                      style={styles.featureTry}
+                      onPress={() => openTryOn(featured)}>
+                      <Text style={styles.featureTryText}>Try on</Text>
+                    </Pressable>
+                  ) : null}
+                  {isSafeBuyUrl(featured.affiliateUrl) ? (
+                    <Pressable
+                      style={[styles.featureBuy, !canTryOn(featured.category) && styles.featureBuyWide]}
+                      onPress={() =>
+                        void openBuyLink({ id: featured.id, affiliateUrl: featured.affiliateUrl }, 'shop')
+                      }>
+                      <Text style={styles.featureBuyText}>Buy</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -258,7 +262,12 @@ export default function ShopScreen() {
           {visibleProducts.length ? (
             <View style={styles.productGrid}>
               {visibleProducts.map((item) => (
-                <ProductCard key={item.id} item={item} onTryOn={() => openTryOn(item)} />
+                <ProductCard
+                  key={item.id}
+                  item={item}
+                  onTryOn={() => openTryOn(item)}
+                  onBuy={() => void openBuyLink({ id: item.id, affiliateUrl: item.affiliateUrl }, 'shop')}
+                />
               ))}
             </View>
           ) : (
@@ -273,14 +282,24 @@ export default function ShopScreen() {
       <FeaturedProductSheet
         product={featuredProduct}
         returnTo="/shop"
+        buySource="featured"
         onClose={() => setFeaturedProduct(null)}
       />
     </SafeAreaView>
   );
 }
 
-function ProductCard({ item, onTryOn }: { item: ShopItem; onTryOn: () => void }) {
+function ProductCard({
+  item,
+  onTryOn,
+  onBuy,
+}: {
+  item: ShopItem;
+  onTryOn: () => void;
+  onBuy: () => void;
+}) {
   const tryOn = canTryOn(item.category);
+  const buy = isSafeBuyUrl(item.affiliateUrl);
   return (
     <View style={styles.productCard}>
       <View style={[styles.productArt, { backgroundColor: item.tile }]}>
@@ -303,18 +322,20 @@ function ProductCard({ item, onTryOn }: { item: ShopItem; onTryOn: () => void })
         <Text style={styles.productPrice}>{formatPrice(item.price)}</Text>
       </View>
       <Text style={styles.brandName}>{item.brand}</Text>
-      <View style={styles.cardActions}>
-        {tryOn ? (
-          <Pressable style={styles.trySmall} onPress={onTryOn}>
-            <Text style={styles.trySmallText}>Try on</Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          style={[styles.buySmall, !tryOn && styles.buyWide]}
-          onPress={() => Alert.alert(item.name, 'Partner checkout is coming soon.')}>
-          <Text style={styles.buySmallText}>Buy</Text>
-        </Pressable>
-      </View>
+      {tryOn || buy ? (
+        <View style={styles.cardActions}>
+          {tryOn ? (
+            <Pressable style={styles.trySmall} onPress={onTryOn}>
+              <Text style={styles.trySmallText}>Try on</Text>
+            </Pressable>
+          ) : null}
+          {buy ? (
+            <Pressable style={[styles.buySmall, !tryOn && styles.buyWide]} onPress={onBuy}>
+              <Text style={styles.buySmallText}>Buy</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -444,6 +465,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  featureBuyWide: { flexGrow: 1 },
   featureBuyText: { color: Colors.light.onPrimary, fontFamily: Typeface.body, fontSize: 14 },
   sectionTitle: { color: Colors.light.primary, fontFamily: Typeface.display, fontSize: 19, marginTop: 18, marginBottom: 10 },
   productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },

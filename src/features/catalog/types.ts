@@ -73,6 +73,7 @@ export type CatalogProduct = {
   isActive: boolean;
   isFeatured: boolean;
   featuredAt: string | null;
+  affiliateUrl: string | null;
   updatedAt: string;
 };
 
