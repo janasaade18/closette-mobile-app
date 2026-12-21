@@ -4,18 +4,22 @@ import { useRouter } from 'expo-router';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
+import { isSafeBuyUrl, openBuyLink } from '@/features/shop/buy';
 
 export function FeaturedProductSheet({
   product,
   returnTo,
+  buySource,
   onClose,
 }: {
   product: CatalogProduct | null;
   returnTo: '/shop' | '/home';
+  buySource: 'featured' | 'home';
   onClose: () => void;
 }) {
   const router = useRouter();
   const canTryOn = product?.category === 'Shoes' || product?.category === 'Bags';
+  const canBuy = Boolean(product && isSafeBuyUrl(product.affiliateUrl));
 
   return (
     <Modal
@@ -36,6 +40,14 @@ export function FeaturedProductSheet({
             <Text style={styles.brand}>{product?.brandName}</Text>
             <Text style={styles.price}>{formatPrice(product?.price)}</Text>
             {product?.description ? <Text style={styles.description}>{product.description}</Text> : null}
+            {canBuy && product ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void openBuyLink(product, buySource)}
+                style={styles.primary}>
+                <Text style={styles.primaryText}>Buy</Text>
+              </Pressable>
+            ) : null}
             {canTryOn && product ? (
               <Pressable
                 accessibilityRole="button"

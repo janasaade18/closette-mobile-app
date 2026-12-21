@@ -382,6 +382,7 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
         <FeaturedProductSheet
           product={featuredProduct}
           returnTo="/home"
+          buySource="home"
           onClose={() => setFeaturedProduct(null)}
         />
       </View>

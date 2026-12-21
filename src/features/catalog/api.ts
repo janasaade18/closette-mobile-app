@@ -127,6 +127,7 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
     isActive: row.is_active,
     isFeatured: Boolean(row.is_featured),
     featuredAt: row.featured_at ?? null,
+    affiliateUrl: row.affiliate_url ?? null,
     updatedAt: row.updated_at,
   };
 }
@@ -147,6 +148,7 @@ export function mapProductForShop(
     necklaceLengthMm: null,
     necklaceWidthMm: null,
     pendantDiameterMm: null,
+    affiliateUrl: product.affiliateUrl,
     // Keep jewelryKind + tryOnEnabled for Shop/AR eligibility; strip measure internals.
   };
 }
@@ -569,6 +571,7 @@ export async function createProduct(input: {
   description: string | null;
   price: number | null;
   category: string | null;
+  affiliateUrl?: string | null;
   imageUri: string;
   jewelry?: JewelryProductFields;
   onProgress?: (value: number) => void;
@@ -596,6 +599,7 @@ export async function createProduct(input: {
       category: input.category,
       image_path: null,
       is_active: true,
+      affiliate_url: input.affiliateUrl?.trim() || null,
       ...jewelryPatch(jewelry),
     })
     .select('*')
@@ -651,6 +655,7 @@ export async function updateProduct(input: {
   price: number | null;
   category: string | null;
   isActive: boolean;
+  affiliateUrl?: string | null;
   imageUri?: string | null;
   jewelry?: JewelryProductFields;
   onProgress?: (value: number) => void;
@@ -702,6 +707,9 @@ export async function updateProduct(input: {
       is_active: input.isActive,
       image_path: imagePath,
       measure_image_path: measureImagePath,
+      ...(input.affiliateUrl !== undefined
+        ? { affiliate_url: input.affiliateUrl?.trim() || null }
+        : {}),
       ...jewelryPatch(jewelry, input.product),
     })
     .eq('id', input.product.id)
