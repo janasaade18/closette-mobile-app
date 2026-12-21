@@ -99,7 +99,22 @@ export function cutoutTips(response: SaveResponse | null | undefined): string[] 
   return warnings.map((warning) => CUTOUT_TIPS[warning]).filter((tip): tip is string => Boolean(tip));
 }
 
-async function saveWithUploadAsync(uri: string, profileId: string) {
+/**
+ * What the user confirmed on the upload screen. Sent with the save so the
+ * server stores these as they are instead of re-detecting them (faster, and
+ * the user's edits stick).
+ */
+export type ConfirmedGarment = {
+  category: string;
+  subcategory: string;
+  confidence?: number | null;
+  box?: number[] | null;
+  color?: unknown;
+  pattern?: { primary: string; confidence?: number } | null;
+  texture?: { primary: string; confidence?: number } | null;
+};
+
+async function saveWithUploadAsync(uri: string, profileId: string, analysis?: string) {
   const fileUri = uri.startsWith('file://') ? uri : `file://${uri}`;
   const result = await FileSystem.uploadAsync(
     `${nestBaseUrl()}/garments/save`,
@@ -109,7 +124,7 @@ async function saveWithUploadAsync(uri: string, profileId: string) {
       uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
       mimeType: mimeForName(guessName(uri)),
-      parameters: { profileId },
+      parameters: analysis ? { profileId, analysis } : { profileId },
     },
   );
   const json = JSON.parse(result.body) as SaveResponse;
@@ -119,12 +134,15 @@ async function saveWithUploadAsync(uri: string, profileId: string) {
   return json;
 }
 
-async function saveWithFetch(uri: string, profileId: string) {
+async function saveWithFetch(uri: string, profileId: string, analysis?: string) {
   const name = guessName(uri);
   const form = new FormData();
   const blob = await (await fetch(uri)).blob();
   form.append('file', blob, name);
   form.append('profileId', profileId);
+  if (analysis) {
+    form.append('analysis', analysis);
+  }
 
   const response = await fetch(`${nestBaseUrl()}/garments/save`, {
     method: 'POST',
@@ -137,15 +155,20 @@ async function saveWithFetch(uri: string, profileId: string) {
   return json;
 }
 
-export async function saveGarmentToCloset(uri: string, profileId: string) {
+export async function saveGarmentToCloset(
+  uri: string,
+  profileId: string,
+  confirmed?: ConfirmedGarment,
+) {
+  const analysis = confirmed ? JSON.stringify(confirmed) : undefined;
   if (Platform.OS === 'web') {
-    return saveWithFetch(uri, profileId);
+    return saveWithFetch(uri, profileId, analysis);
   }
   try {
-    return await saveWithUploadAsync(uri, profileId);
+    return await saveWithUploadAsync(uri, profileId, analysis);
   } catch (uploadError) {
     try {
-      return await saveWithFetch(uri, profileId);
+      return await saveWithFetch(uri, profileId, analysis);
     } catch {
       const message =
         uploadError instanceof Error ? uploadError.message : String(uploadError);

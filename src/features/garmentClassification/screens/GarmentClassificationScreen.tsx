@@ -41,6 +41,28 @@ import {
 
 const LIGHTING_RED = '#D93025';
 
+type DetectedColor = NonNullable<GarmentAppearanceResult['garments'][number]['color']>;
+
+/** The detected color, renamed if the user picked another one. The server adds the swatch. */
+function confirmedColor(detected: DetectedColor | null, edited: string | null) {
+  if (!edited || edited === detected?.primary?.name) {
+    return detected;
+  }
+  const proportion = detected?.primary?.proportion ?? 1;
+  return { ...(detected ?? {}), primary: { name: edited, proportion } };
+}
+
+/** The detected pattern or texture, replaced (with full confidence) if the user changed it. */
+function confirmedLabel(
+  detected: { primary: string; confidence: number } | null,
+  edited: string | null,
+) {
+  if (!edited || edited === detected?.primary) {
+    return detected;
+  }
+  return { primary: edited, confidence: 1 };
+}
+
 function lookPatternCopy(id: string | null | undefined) {
   const trimmed = id?.trim();
   if (!trimmed || trimmed.toLowerCase() === 'unknown') return UNKNOWN_PATTERN_COPY;
@@ -173,6 +195,10 @@ export default function GarmentClassificationScreen({
       }
       setLighting(next.lighting);
       setResult(next);
+      // Draw the box in the same pixels the server measured it in.
+      if (next.image_size) {
+        setImageSize({ width: next.image_size[0], height: next.image_size[1] });
+      }
       if (next.category && next.subcategory) {
         setSelected({
           category: next.category,
@@ -327,7 +353,16 @@ export default function GarmentClassificationScreen({
         });
       }
 
-      const saved = await saveGarmentToCloset(imageUri, user.id);
+      const saved = await saveGarmentToCloset(imageUri, user.id, {
+        category: selected.category,
+        subcategory: selected.subcategory,
+        // A type the user picked by hand is certain.
+        confidence: typeChanged ? 1 : result.confidence,
+        box: result.bbox,
+        color: confirmedColor(appearanceGarment?.color ?? null, editedColor),
+        pattern: confirmedLabel(appearanceGarment?.pattern ?? null, editedPattern),
+        texture: confirmedLabel(appearanceGarment?.texture ?? null, editedTexture),
+      });
       const tips = cutoutTips(saved);
       Alert.alert(
         'Saved to closet',
