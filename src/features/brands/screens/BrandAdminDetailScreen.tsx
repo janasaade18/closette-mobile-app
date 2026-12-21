@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -16,6 +16,7 @@ import {
   updateBrandProfile,
 } from '@/features/catalog/api';
 import { formatPrice, type CatalogBrand, type CatalogProduct } from '@/features/catalog/types';
+import { confirmAsync, notify } from '@/features/portal/dialog';
 import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 
 export default function BrandAdminDetailScreen() {
@@ -81,26 +82,21 @@ export default function BrandAdminDetailScreen() {
   const toggleActive = () => {
     if (!brand) return;
     const next = !brand.isActive;
-    Alert.alert(
+    void confirmAsync(
       next ? 'Activate brand?' : 'Deactivate brand?',
       next
         ? 'This brand and its visible products return to the shop.'
         : 'The brand stays in the database, but its products leave the shop and the owner is blocked.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: next ? 'Activate' : 'Deactivate',
-          style: next ? 'default' : 'destructive',
-          onPress: () => {
-            setBusy(true);
-            void setBrandActive(brand.id, next)
-              .then(() => load())
-              .catch((err) => setError(authErrorMessage(err)))
-              .finally(() => setBusy(false));
-          },
-        },
-      ],
-    );
+      next ? 'Activate' : 'Deactivate',
+      !next,
+    ).then((ok) => {
+      if (!ok) return;
+      setBusy(true);
+      void setBrandActive(brand.id, next)
+        .then(() => load())
+        .catch((err) => setError(authErrorMessage(err)))
+        .finally(() => setBusy(false));
+    });
   };
 
   const resetPassword = async () => {
@@ -114,7 +110,7 @@ export default function BrandAdminDetailScreen() {
     try {
       const result = await resetBrandPassword(brand.id, password);
       setPassword('');
-      Alert.alert(
+      notify(
         'Password updated',
         `${result.ownerEmail ?? 'Brand login'} can sign in with the password you typed. They will be asked to choose a new one.`,
       );
@@ -126,18 +122,12 @@ export default function BrandAdminDetailScreen() {
   };
 
   const removeProduct = (product: CatalogProduct) => {
-    Alert.alert('Remove product?', `${product.name} will be deleted.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => {
-          void deleteProduct(product)
-            .then(() => load())
-            .catch((err) => setError(authErrorMessage(err)));
-        },
-      },
-    ]);
+    void confirmAsync('Remove product?', `${product.name} will be deleted.`, 'Remove', true).then((ok) => {
+      if (!ok) return;
+      void deleteProduct(product)
+        .then(() => load())
+        .catch((err) => setError(authErrorMessage(err)));
+    });
   };
 
   return (

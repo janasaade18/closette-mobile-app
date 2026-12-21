@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -8,6 +8,7 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { createClientAccount } from '@/features/admin/api';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { Field, PasswordField, PrimaryButton } from '@/components/FormKit';
+import { notify } from '@/features/portal/dialog';
 import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 
 export default function AddUserScreen() {
@@ -36,11 +37,11 @@ export default function AddUserScreen() {
     setError(null);
     try {
       const created = await createClientAccount({ name: name.trim(), email, password });
-      Alert.alert(
+      notify(
         'User ready',
         `${created.user.email} can sign in with the password you typed. They will be asked to choose a new one. It is not stored in the app.`,
-        [{ text: 'Done', onPress: () => router.back() }],
       );
+      router.back();
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {

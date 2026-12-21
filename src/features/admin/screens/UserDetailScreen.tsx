@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -9,6 +9,7 @@ import { fetchClients, resetClientPassword, setClientActive, type ClientRow } fr
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { PasswordField, PrimaryButton, StatusBlock } from '@/components/FormKit';
+import { confirmAsync, notify } from '@/features/portal/dialog';
 import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 
 export default function UserDetailScreen() {
@@ -52,7 +53,7 @@ export default function UserDetailScreen() {
     try {
       const result = await resetClientPassword(person.id, password);
       setPassword('');
-      Alert.alert(
+      notify(
         'Password updated',
         `${result.ownerEmail ?? person.email} can sign in with the password you typed. They will be asked to choose a new one.`,
       );
@@ -70,24 +71,19 @@ export default function UserDetailScreen() {
       return;
     }
     const active = Boolean(person.disabled_at);
-    Alert.alert(
+    void confirmAsync(
       active ? 'Activate user?' : 'Deactivate user?',
       active ? 'This person can sign in again.' : 'This person stays in the database but cannot sign in.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: active ? 'Activate' : 'Deactivate',
-          style: active ? 'default' : 'destructive',
-          onPress: () => {
-            setBusy(true);
-            void setClientActive(person.id, active)
-              .then(() => load())
-              .catch((err) => setError(authErrorMessage(err)))
-              .finally(() => setBusy(false));
-          },
-        },
-      ],
-    );
+      active ? 'Activate' : 'Deactivate',
+      !active,
+    ).then((ok) => {
+      if (!ok) return;
+      setBusy(true);
+      void setClientActive(person.id, active)
+        .then(() => load())
+        .catch((err) => setError(authErrorMessage(err)))
+        .finally(() => setBusy(false));
+    });
   };
 
   return (
