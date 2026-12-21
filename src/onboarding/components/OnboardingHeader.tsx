@@ -8,6 +8,7 @@ interface OnboardingHeaderProps {
   title?: string;
   subtitle?: string;
   onBack?: () => void;
+  onSignOut?: () => void;
 }
 
 export default function OnboardingHeader({
@@ -16,6 +17,7 @@ export default function OnboardingHeader({
   title,
   subtitle,
   onBack,
+  onSignOut,
 }: OnboardingHeaderProps) {
   const progress = Math.min(1, Math.max(0, step / total));
 
@@ -23,6 +25,8 @@ export default function OnboardingHeader({
     <View style={styles.container}>
       <View style={styles.topBar}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           onPress={onBack}
           disabled={!onBack}
           style={styles.back}
@@ -36,6 +40,15 @@ export default function OnboardingHeader({
         <Text style={styles.count}>
           {step}/{total}
         </Text>
+        {onSignOut ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onSignOut}
+            hitSlop={8}
+            style={styles.signOutBtn}>
+            <Text style={styles.signOutText}>Sign out</Text>
+          </Pressable>
+        ) : null}
       </View>
       {title ? <Text style={styles.title}>{title}</Text> : null}
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
@@ -51,13 +64,13 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     marginBottom: 22,
   },
   back: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: Colors.light.backgroundElement,
     alignItems: 'center',
     justifyContent: 'center',
@@ -71,13 +84,13 @@ const styles = StyleSheet.create({
   track: {
     flex: 1,
     flexDirection: 'row',
-    height: 12,
+    height: 10,
     borderRadius: 99,
     backgroundColor: Colors.light.bubble,
     overflow: 'hidden',
   },
   fill: {
-    height: 12,
+    height: 10,
     borderRadius: 99,
     backgroundColor: Colors.light.primary,
   },
@@ -92,8 +105,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.light.textSecondary,
     fontFamily: Typeface.body,
-    minWidth: 28,
+    minWidth: 26,
     textAlign: 'right',
+  },
+  signOutBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  signOutText: {
+    fontSize: 13,
+    color: Colors.light.textSecondary,
+    fontFamily: Typeface.bodyStrong,
   },
   title: {
     fontSize: 28,

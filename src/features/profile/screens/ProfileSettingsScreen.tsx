@@ -1,6 +1,11 @@
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -10,8 +15,6 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { SymbolView } from 'expo-symbols';
-import { useRouter } from 'expo-router';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -19,6 +22,7 @@ import {
   authErrorMessage,
   saveMorningReminderPreferences,
 } from '@/features/auth/userProfile';
+import { avatarImageUrl, removeAvatar, uploadAvatar } from '@/features/catalog/api';
 import {
   DEFAULT_MORNING_REMINDER_TIME,
   MORNING_REMINDER_PRESETS,
@@ -28,6 +32,7 @@ import {
   hasNotificationPermission,
   syncReminders,
 } from '@/features/notifications';
+import { supabase } from '@/lib/supabase';
 
 const accentOptions = [Colors.light.navySwatch, Colors.light.blueSlate, Colors.light.sand];
 
@@ -37,13 +42,17 @@ function chipLabel(time: string) {
 
 export default function ProfileSettingsScreen() {
   const router = useRouter();
-  const { user, profile, setProfile, signOut } = useAuth();
+  const { user, profile, setProfile, refreshProfile, signOut } = useAuth();
   const [accent, setAccent] = useState(profile?.accent_color || accentOptions[0]);
   const [weatherEnabled, setWeatherEnabled] = useState(profile?.weather_aware ?? true);
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [pendingReminderTime, setPendingReminderTime] = useState<string | null>(null);
   const [savingReminder, setSavingReminder] = useState(false);
   const [customTimeOpen, setCustomTimeOpen] = useState(false);
+  const [pendingPhotoUri, setPendingPhotoUri] = useState<string | null>(null);
+  const [updatingPhoto, setUpdatingPhoto] = useState(false);
+
+  const photoUrl = pendingPhotoUri ?? avatarImageUrl(profile?.photo_url ?? null);
 
   const reminderTime =
     pendingReminderTime ??
@@ -115,6 +124,74 @@ export default function ProfileSettingsScreen() {
     await persistReminder(reminderEnabled, nextTime);
   };
 
+  const pickNewPhoto = async () => {
+    if (!user?.id || updatingPhoto) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return;
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets[0]) return;
+
+    const localUri = result.assets[0].uri;
+    setPendingPhotoUri(localUri);
+    setUpdatingPhoto(true);
+    try {
+      const path = await uploadAvatar({ userId: user.id, uri: localUri });
+      const publicUrl = avatarImageUrl(path);
+      if (!publicUrl) throw new Error('Could not resolve uploaded photo URL.');
+      const versionedUrl = `${publicUrl}?v=${Date.now()}`;
+      const { error } = await supabase
+        .from('users')
+        .update({ photo_url: versionedUrl, updated_at: new Date().toISOString() })
+        .eq('id', user.id);
+      if (error) throw error;
+      await refreshProfile();
+      setPendingPhotoUri(null);
+    } catch (error) {
+      setPendingPhotoUri(null);
+      Alert.alert('Could not update photo', authErrorMessage(error));
+    } finally {
+      setUpdatingPhoto(false);
+    }
+  };
+
+  const clearPhoto = async () => {
+    if (!user?.id || updatingPhoto) return;
+    setUpdatingPhoto(true);
+    try {
+      await removeAvatar(user.id);
+      const { error } = await supabase
+        .from('users')
+        .update({ photo_url: null, updated_at: new Date().toISOString() })
+        .eq('id', user.id);
+      if (error) throw error;
+      setPendingPhotoUri(null);
+      await refreshProfile();
+    } catch (error) {
+      Alert.alert('Could not remove photo', authErrorMessage(error));
+    } finally {
+      setUpdatingPhoto(false);
+    }
+  };
+
+  const handleProfileCardPress = () => {
+    if (updatingPhoto) return;
+    if (photoUrl) {
+      Alert.alert('Profile photo', 'Update your profile photo.', [
+        { text: 'Choose new photo', onPress: () => void pickNewPhoto() },
+        { text: 'Remove photo', style: 'destructive', onPress: () => void clearPhoto() },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+      return;
+    }
+    void pickNewPhoto();
+  };
+
   const confirmLogout = () =>
     Alert.alert('Log out?', 'You can sign in again whenever you want.', [
       { text: 'Cancel', style: 'cancel' },
@@ -140,9 +217,31 @@ export default function ProfileSettingsScreen() {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           <Text style={styles.title}>Settings</Text>
 
-          <Pressable accessibilityRole="button" onPress={() => Alert.alert('Profile', 'Profile editing is coming soon.')} style={styles.profileCard}>
-            <View style={styles.avatar}><SymbolView name={{ ios: 'person.fill', android: 'person', web: 'person' }} tintColor={Colors.light.onPrimary} size={31} /></View>
-            <View><Text style={styles.profileName}>{profile?.display_name || 'Closette member'}</Text><Text style={styles.profileSubtitle}>{profile?.email || 'Signed in'}</Text></View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Update profile photo"
+            onPress={handleProfileCardPress}
+            style={styles.profileCard}>
+            <View style={styles.avatar}>
+              {photoUrl ? (
+                <Image source={{ uri: photoUrl }} style={styles.avatarImage} />
+              ) : (
+                <SymbolView
+                  name={{ ios: 'person.fill', android: 'person', web: 'person' }}
+                  tintColor={Colors.light.onPrimary}
+                  size={31}
+                />
+              )}
+              {updatingPhoto ? (
+                <View style={styles.avatarOverlay}>
+                  <ActivityIndicator color={Colors.light.onPrimary} />
+                </View>
+              ) : null}
+            </View>
+            <View style={styles.profileCopy}>
+              <Text style={styles.profileName}>{profile?.display_name || 'Closette member'}</Text>
+              <Text style={styles.profileSubtitle}>{profile?.email || 'Signed in'}</Text>
+            </View>
           </Pressable>
 
           <View style={styles.settingCard}>
@@ -264,7 +363,19 @@ const styles = StyleSheet.create({
   bottomOrb: { position: 'absolute', width: 270, height: 270, borderRadius: 135, left: -118, top: '62%', backgroundColor: Colors.light.coolOrb },
   title: { color: Colors.light.primary, fontFamily: Typeface.display, fontSize: 34, lineHeight: 44, marginBottom: 7 },
   profileCard: { minHeight: 99, borderRadius: 30, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 15, backgroundColor: Colors.light.primary, marginBottom: 9 },
-  avatar: { width: 65, height: 65, borderRadius: 33, backgroundColor: Colors.light.softBlue, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 65, height: 65, borderRadius: 33, backgroundColor: Colors.light.softBlue, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatarImage: { width: 65, height: 65 },
+  avatarOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(27, 58, 95, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileCopy: { flex: 1 },
   profileName: { color: Colors.light.onPrimary, fontFamily: Typeface.display, fontSize: 22 },
   profileSubtitle: { color: Colors.light.onPrimary, fontFamily: Typeface.body, fontSize: 13 },
   settingCard: { minHeight: 72, borderRadius: 27, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: Colors.light.backgroundElement },

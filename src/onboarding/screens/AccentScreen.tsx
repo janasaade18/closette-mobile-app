@@ -10,6 +10,7 @@ import { useOnboarding } from '@/onboarding/OnboardingContext';
 interface AccentScreenProps {
   onContinue: () => void;
   onBack?: () => void;
+  onSignOut?: () => void;
 }
 
 const accents = [
@@ -28,17 +29,23 @@ const extras = [
   Colors.light.accentAmber,
 ];
 
-export default function AccentScreen({ onContinue, onBack }: AccentScreenProps) {
-  const { preferences, updatePreferences } = useOnboarding();
+export default function AccentScreen({
+  onContinue,
+  onBack,
+  onSignOut,
+}: AccentScreenProps) {
+  const { preferences, saveStep } = useOnboarding();
   const [accentColor, setAccentColor] = useState(
     preferences.accentColor ?? Colors.light.primary,
   );
   const [showCustomColors, setShowCustomColors] = useState(false);
 
   const handleContinue = () => {
-    updatePreferences({
+    saveStep(6, {
       accentColor,
-      preferredColors: [accentColor],
+      preferredColors: preferences.preferredColors.length
+        ? preferences.preferredColors
+        : [accentColor],
     });
     onContinue();
   };
@@ -61,6 +68,7 @@ export default function AccentScreen({ onContinue, onBack }: AccentScreenProps) 
         title="Make it yours"
         subtitle="Choose an accent colour. You can change it anytime in settings."
         onBack={onBack}
+        onSignOut={onSignOut}
       />
 
       <ScrollView

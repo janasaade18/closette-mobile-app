@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 
+import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
 import { supabase } from '@/lib/supabase';
 import type { BrandProductRow, BrandRow } from '@/lib/database.types';
 import type { MuseGarment } from '@/features/muse/services/museApi';
@@ -253,10 +254,13 @@ export async function pickCatalogImageFromLibrary(
     mediaTypes: ['images'],
     allowsEditing: false,
     quality: 0.7,
+    ...COMPATIBLE_PHOTO,
   });
 
-  if (result.canceled) return null;
-  return result.assets[0]?.uri ?? null;
+  if (result.canceled || !result.assets[0]) return null;
+  const problem = unreadablePhotoMessage(result.assets[0]);
+  if (problem) throw new Error(problem);
+  return result.assets[0].uri;
 }
 
 export async function pickCatalogImageFromCamera(

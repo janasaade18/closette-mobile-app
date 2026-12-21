@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
@@ -12,13 +13,48 @@ import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { cancelAllReminders, syncReminders } from '@/features/notifications';
 
+import { roleHome } from './roleHome';
 import type { ClosetteUserProfile } from './types';
 import { authErrorMessage, fetchOwnedBrand, fetchUserProfile } from './userProfile';
+
+export type ProfileStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
+
+export type PostAuthRoute =
+  | '/change-password'
+  | '/onboarding'
+  | '/home'
+  | '/admin/brands'
+  | '/brand/catalog'
+  | '/';
+
+export type LoadedProfileResult = {
+  profile: ClosetteUserProfile | null;
+  status: ProfileStatus;
+  isAdmin: boolean;
+  brandId: string | null;
+};
+
+export function resolvePostAuthRoute(result: LoadedProfileResult): PostAuthRoute {
+  if (result.status !== 'ready' || !result.profile) {
+    return '/';
+  }
+  if (result.profile.must_change_password) {
+    return '/change-password';
+  }
+  if (result.isAdmin || result.brandId) {
+    return roleHome(result.isAdmin, result.brandId);
+  }
+  if (!result.profile.onboarding_completed_at) {
+    return '/onboarding';
+  }
+  return '/home';
+}
 
 type AuthContextValue = {
   session: Session | null;
   user: User | null;
   profile: ClosetteUserProfile | null;
+  profileStatus: ProfileStatus;
   role: 'admin' | 'user';
   isAdmin: boolean;
   brandId: string | null;
@@ -28,10 +64,10 @@ type AuthContextValue = {
     email: string;
     password: string;
     displayName: string;
-  }) => Promise<{ needsEmailConfirmation: boolean }>;
-  signIn: (input: { email: string; password: string }) => Promise<void>;
+  }) => Promise<{ needsEmailConfirmation: boolean; nextRoute: PostAuthRoute }>;
+  signIn: (input: { email: string; password: string }) => Promise<PostAuthRoute>;
   signOut: () => Promise<void>;
-  refreshProfile: () => Promise<ClosetteUserProfile | null>;
+  refreshProfile: () => Promise<LoadedProfileResult>;
   setProfile: (profile: ClosetteUserProfile | null) => void;
 };
 
@@ -40,28 +76,106 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<ClosetteUserProfile | null>(null);
+  const [profile, setProfileState] = useState<ClosetteUserProfile | null>(null);
+  const [profileStatus, setProfileStatus] = useState<ProfileStatus>('idle');
   const [brandId, setBrandId] = useState<string | null>(null);
   const [brandActive, setBrandActive] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const loadProfile = useCallback(async (userId: string) => {
-    try {
-      const next = await fetchUserProfile(userId);
-      setProfile(next);
-      void syncReminders(next);
-      const owned = await fetchOwnedBrand(userId);
-      setBrandId(owned?.id ?? null);
-      setBrandActive(owned?.isActive ?? false);
-      return next;
-    } catch (error) {
-      console.warn('Failed to load Closette profile', authErrorMessage(error));
-      setProfile(null);
-      setBrandId(null);
-      setBrandActive(false);
-      return null;
-    }
+  const inFlightRef = useRef<{
+    userId: string;
+    promise: Promise<LoadedProfileResult>;
+  } | null>(null);
+  const lastAuthUserIdRef = useRef<string | null>(null);
+
+  const setProfile = useCallback((next: ClosetteUserProfile | null) => {
+    setProfileState(next);
+    setProfileStatus(next ? 'ready' : 'idle');
   }, []);
+
+  const loadProfile = useCallback(
+    async (
+      userId: string,
+      options?: { force?: boolean },
+    ): Promise<LoadedProfileResult> => {
+      if (!options?.force && inFlightRef.current?.userId === userId) {
+        return inFlightRef.current.promise;
+      }
+
+      setProfileStatus('loading');
+
+      const promise = (async (): Promise<LoadedProfileResult> => {
+        try {
+          const next = await fetchUserProfile(userId);
+          if (!next) {
+            setProfileState(null);
+            setBrandId(null);
+            setBrandActive(false);
+            setProfileStatus('missing');
+            return {
+              profile: null,
+              status: 'missing',
+              isAdmin: false,
+              brandId: null,
+            };
+          }
+
+          if (next.disabled_at) {
+            await supabase.auth.signOut().catch(() => undefined);
+            setSession(null);
+            setUser(null);
+            setProfileState(null);
+            setBrandId(null);
+            setBrandActive(false);
+            setProfileStatus('idle');
+            throw new Error(
+              'This account has been deactivated. Contact Closette support.',
+            );
+          }
+
+          const owned = await fetchOwnedBrand(userId);
+          const nextBrandId = owned?.id ?? null;
+          setProfileState(next);
+          void syncReminders(next);
+          setBrandId(nextBrandId);
+          setBrandActive(owned?.isActive ?? false);
+          setProfileStatus('ready');
+          return {
+            profile: next,
+            status: 'ready',
+            isAdmin: next.role === 'admin',
+            brandId: nextBrandId,
+          };
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            error.message.toLowerCase().includes('deactivated')
+          ) {
+            throw error;
+          }
+          console.warn('Failed to load Closette profile', authErrorMessage(error));
+          setProfileState(null);
+          setBrandId(null);
+          setBrandActive(false);
+          setProfileStatus('error');
+          return {
+            profile: null,
+            status: 'error',
+            isAdmin: false,
+            brandId: null,
+          };
+        } finally {
+          if (inFlightRef.current?.userId === userId) {
+            inFlightRef.current = null;
+          }
+        }
+      })();
+
+      inFlightRef.current = { userId, promise };
+      return promise;
+    },
+    [],
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -70,13 +184,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .getSession()
       .then(({ data }) => {
         if (!mounted) return;
-        setSession(data.session);
-        setUser(data.session?.user ?? null);
-        if (data.session?.user) {
-          void loadProfile(data.session.user.id).finally(() => {
+        const nextSession = data.session;
+        const nextUser = nextSession?.user ?? null;
+        setSession(nextSession);
+        setUser(nextUser);
+        lastAuthUserIdRef.current = nextUser?.id ?? null;
+        if (nextUser) {
+          void loadProfile(nextUser.id).finally(() => {
             if (mounted) setLoading(false);
           });
         } else {
+          setProfileStatus('idle');
           setLoading(false);
         }
       })
@@ -86,15 +204,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
     const { data: subscription } = supabase.auth.onAuthStateChange(
-      (_event, nextSession) => {
+      (event, nextSession) => {
+        if (event === 'INITIAL_SESSION') {
+          return;
+        }
+        const nextUser = nextSession?.user ?? null;
         setSession(nextSession);
-        setUser(nextSession?.user ?? null);
-        if (nextSession?.user) {
-          void loadProfile(nextSession.user.id);
+        setUser(nextUser);
+
+        if (nextUser) {
+          const isNewUser = lastAuthUserIdRef.current !== nextUser.id;
+          lastAuthUserIdRef.current = nextUser.id;
+          if (isNewUser || event === 'USER_UPDATED') {
+            void loadProfile(nextUser.id);
+          }
         } else {
-          setProfile(null);
+          lastAuthUserIdRef.current = null;
+          setProfileState(null);
           setBrandId(null);
           setBrandActive(false);
+          setProfileStatus('idle');
           void cancelAllReminders();
         }
       },
@@ -130,13 +259,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (data.session?.user) {
-        // Trigger creates the public.users row; give it a beat then load.
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        await loadProfile(data.session.user.id);
-        return { needsEmailConfirmation: false };
+        lastAuthUserIdRef.current = data.session.user.id;
+        setSession(data.session);
+        setUser(data.session.user);
+        const loaded = await loadProfile(data.session.user.id, { force: true });
+        return {
+          needsEmailConfirmation: false,
+          nextRoute: resolvePostAuthRoute(loaded),
+        };
       }
 
-      return { needsEmailConfirmation: true };
+      return {
+        needsEmailConfirmation: true,
+        nextRoute: '/' as PostAuthRoute,
+      };
     },
     [loadProfile],
   );
@@ -153,8 +289,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (data.user) {
-        await loadProfile(data.user.id);
+        lastAuthUserIdRef.current = data.user.id;
+        setSession(data.session);
+        setUser(data.user);
+        const loaded = await loadProfile(data.user.id, { force: true });
+        return resolvePostAuthRoute(loaded);
       }
+
+      return '/' as PostAuthRoute;
     },
     [loadProfile],
   );
@@ -165,24 +307,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw error;
     }
     await cancelAllReminders();
-    setProfile(null);
+    lastAuthUserIdRef.current = null;
+    setSession(null);
+    setUser(null);
+    setProfileState(null);
     setBrandId(null);
     setBrandActive(false);
+    setProfileStatus('idle');
   }, []);
 
-  const refreshProfile = useCallback(async () => {
-    if (!user?.id) {
-      setProfile(null);
-      return null;
+  const refreshProfile = useCallback(async (): Promise<LoadedProfileResult> => {
+    const currentUserId = user?.id;
+    if (!currentUserId) {
+      setProfileState(null);
+      setProfileStatus('idle');
+      return {
+        profile: null,
+        status: 'idle',
+        isAdmin: false,
+        brandId: null,
+      };
     }
-    return loadProfile(user.id);
-  }, [loadProfile, user?.id]);
+    return loadProfile(currentUserId, { force: true });
+  }, [loadProfile, user]);
 
   const value = useMemo(
     () => ({
       session,
       user,
       profile,
+      profileStatus,
       role: (profile?.role === 'admin' ? 'admin' : 'user') as 'admin' | 'user',
       isAdmin: profile?.role === 'admin',
       brandId,
@@ -194,7 +348,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshProfile,
       setProfile,
     }),
-    [session, user, profile, brandId, brandActive, loading, signUp, signIn, signOut, refreshProfile],
+    [
+      session,
+      user,
+      profile,
+      profileStatus,
+      brandId,
+      brandActive,
+      loading,
+      signUp,
+      signIn,
+      signOut,
+      refreshProfile,
+      setProfile,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

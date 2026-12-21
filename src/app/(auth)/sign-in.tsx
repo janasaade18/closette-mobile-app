@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 
 import SignInScreen from '@/features/auth/screens/SignInScreen';
 
@@ -6,8 +6,14 @@ export default function SignInRoute() {
   const router = useRouter();
   return (
     <SignInScreen
-      onComplete={() => router.replace('/')}
+      onComplete={(nextRoute) => router.replace(nextRoute as Href)}
       onSignUp={() => router.replace('/sign-up')}
+      onForgotPassword={(email) =>
+        router.push({
+          pathname: '/forgot-password',
+          params: email ? { email } : undefined,
+        } as Href)
+      }
     />
   );
 }

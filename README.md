@@ -55,6 +55,15 @@ where email = 'you@example.com';
 
 Sign out and back in. Profile then shows **Manage brands**. Create a brand with an email and temporary password, and share those credentials once. That person signs in and opens **My catalog** to upload products. Everyone else browses them from the Shop tab. A brand only sees and edits its own products. A regular user cannot change their role or call the admin routes.
 
+## Auth email templates (6-digit OTP codes)
+
+Password reset (**Forgot password?**) and email confirmation on sign-up use 6-digit OTP codes instead of deep links so they work reliably in Expo Go and on mobile devices.
+
+In the Supabase Dashboard, open **Authentication → Emails → Templates** and update both templates to include `{{ .Token }}`:
+
+1. **Reset password**: show `{{ .Token }}` clearly as the 6-digit reset code (for example: `Your Closette password reset code is {{ .Token }}.`).
+2. **Confirm signup**: show `{{ .Token }}` clearly as the 6-digit verification code (for example: `Your Closette verification code is {{ .Token }}.`).
+
 ## Learn more
 
 To learn more about developing your project with Expo, look at the following resources:
