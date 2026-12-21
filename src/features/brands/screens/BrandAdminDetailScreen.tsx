@@ -13,6 +13,7 @@ import {
   fetchBrand,
   fetchOwnedProducts,
   pickCatalogImage,
+  setProductFeatured,
   updateBrandProfile,
 } from '@/features/catalog/api';
 import { formatPrice, type CatalogBrand, type CatalogProduct } from '@/features/catalog/types';
@@ -121,6 +122,20 @@ export default function BrandAdminDetailScreen() {
     }
   };
 
+  const unfeatureProduct = (product: CatalogProduct) => {
+    void setProductFeatured(product.id, false)
+      .then((updated) => {
+        setProducts((current) =>
+          current.map((item) =>
+            item.id === updated.id
+              ? { ...item, isFeatured: updated.isFeatured, featuredAt: updated.featuredAt }
+              : item,
+          ),
+        );
+      })
+      .catch((err) => setError(authErrorMessage(err)));
+  };
+
   const removeProduct = (product: CatalogProduct) => {
     void confirmAsync('Remove product?', `${product.name} will be deleted.`, 'Remove', true).then((ok) => {
       if (!ok) return;
@@ -173,14 +188,26 @@ export default function BrandAdminDetailScreen() {
             {products.map((product) => (
               <View key={product.id} style={styles.product}>
                 <View style={styles.productCopy}>
-                  <Text style={styles.productName} numberOfLines={1}>
-                    {product.name}
-                  </Text>
+                  <View style={styles.productNameRow}>
+                    <Text style={styles.productName} numberOfLines={1}>
+                      {product.name}
+                    </Text>
+                    {product.isFeatured ? (
+                      <View style={styles.badge}>
+                        <Text style={styles.badgeText}>Featured</Text>
+                      </View>
+                    ) : null}
+                  </View>
                   <Text style={styles.meta}>
                     {product.isActive ? 'Visible' : 'Hidden'}
                     {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
                   </Text>
                 </View>
+                {product.isFeatured ? (
+                  <Pressable accessibilityRole="button" onPress={() => unfeatureProduct(product)}>
+                    <Text style={styles.unfeature}>Unfeature</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable accessibilityRole="button" onPress={() => removeProduct(product)}>
                   <Text style={styles.remove}>Remove</Text>
                 </Pressable>
@@ -221,8 +248,19 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.backgroundElement,
   },
   productCopy: { flex: 1, minWidth: 0 },
-  productName: { fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
+  productNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  productName: { flex: 1, fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
   meta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
+  badge: {
+    paddingHorizontal: 8,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.light.softBlue,
+  },
+  badgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: Colors.light.primary },
+  unfeature: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary, fontSize: 14 },
   remove: { fontFamily: Typeface.bodyStrong, color: Colors.light.rust, fontSize: 14 },
   error: { color: Colors.light.rust, fontFamily: Typeface.body, fontSize: 14 },
 });

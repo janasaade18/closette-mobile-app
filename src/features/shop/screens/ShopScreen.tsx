@@ -6,9 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
-import { fetchActiveBrands, fetchActiveCatalog } from '@/features/catalog/api';
+import { fetchActiveBrands, fetchActiveCatalog, fetchFeaturedProducts } from '@/features/catalog/api';
 import { useCatalogResource } from '@/features/catalog/useCatalogResource';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
+import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
+import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
 import ShopProductIllustration, { type ShopIllustration } from '@/features/shop/components/ShopProductIllustration';
 import { isTryOnCategory } from '@/features/tryon/slots';
 
@@ -82,11 +84,13 @@ function BrandMark({ mark, selected, small = false }: { mark: string; selected?:
 export default function ShopScreen() {
   const router = useRouter();
   const catalog = useCatalogResource(fetchActiveCatalog);
+  const featuredCatalog = useCatalogResource(fetchFeaturedProducts);
   const brandList = useCatalogResource(fetchActiveBrands);
   const [pickedCategory, setPickedCategory] = useState<ShopCategory | null>(null);
   const [brand, setBrand] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [featuredProduct, setFeaturedProduct] = useState<CatalogProduct | null>(null);
 
   const products = useMemo(
     () => catalog.data.map((item, index) => toShopItem(item, index)),
@@ -169,6 +173,17 @@ export default function ShopScreen() {
               />
             </Pressable>
           </View>
+
+          {!featuredCatalog.loading && !featuredCatalog.error && featuredCatalog.data.length > 0 ? (
+            <View style={styles.featuredSection}>
+              <Text style={styles.sectionTitle}>Featured</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.featuredList}>
+                {featuredCatalog.data.map((item) => (
+                  <FeaturedProductCard key={item.id} product={item} onPress={() => setFeaturedProduct(item)} />
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
             {categories.map((item) => (
@@ -255,6 +270,11 @@ export default function ShopScreen() {
           )}
         </ScrollView>
       </View>
+      <FeaturedProductSheet
+        product={featuredProduct}
+        returnTo="/shop"
+        onClose={() => setFeaturedProduct(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -332,6 +352,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Colors.light.primary,
   },
+  featuredSection: { marginBottom: 8 },
+  featuredList: { gap: 12, paddingBottom: 8 },
   categoryList: { gap: 8, paddingBottom: 12 },
   categoryChip: {
     paddingHorizontal: 13,

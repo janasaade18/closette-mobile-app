@@ -125,6 +125,8 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
     measureStatus: asMeasureStatus(row.measure_status),
     measureModelVersion: row.measure_model_version ?? null,
     isActive: row.is_active,
+    isFeatured: Boolean(row.is_featured),
+    featuredAt: row.featured_at ?? null,
     updatedAt: row.updated_at,
   };
 }
@@ -220,6 +222,44 @@ export async function fetchActiveCatalog() {
   );
   rememberProducts(products);
   return products;
+}
+
+export const FEATURED_LIMIT = 4;
+
+export async function setProductFeatured(productId: string, featured: boolean) {
+  const { data, error } = await supabase
+    .from('brand_products')
+    .update({ is_featured: featured })
+    .eq('id', productId)
+    .select('*, brands(name)')
+    .single();
+
+  if (error) {
+    if ((error.message ?? '').includes('featured_limit_reached')) {
+      throw new Error('Unfeature one to feature this.');
+    }
+    throw error;
+  }
+
+  const row = data as unknown as JoinedProduct;
+  return mapProduct(row, brandNameFromJoin(row.brands));
+}
+
+export async function fetchFeaturedProducts(limit = 12) {
+  const { data, error } = await supabase
+    .from('brand_products')
+    .select('*, brands!inner(name, is_active)')
+    .eq('is_featured', true)
+    .eq('is_active', true)
+    .eq('brands.is_active', true)
+    .or('image_path.not.is.null,image_url.not.is.null')
+    .order('featured_at', { ascending: false, nullsFirst: false })
+    .limit(limit);
+
+  if (error) throw error;
+  return ((data ?? []) as unknown as JoinedProduct[])
+    .map((row) => mapProductForShop(row, brandNameFromJoin(row.brands)))
+    .filter((product) => product.imageUrl != null);
 }
 
 export async function fetchBrandStats(brandId: string) {

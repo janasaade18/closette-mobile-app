@@ -78,6 +78,8 @@ export type BrandProductRow = {
   measure_status: string | null;
   measure_model_version: string | null;
   is_active: boolean;
+  is_featured: boolean;
+  featured_at: string | null;
   created_at: string;
   updated_at: string;
 };
