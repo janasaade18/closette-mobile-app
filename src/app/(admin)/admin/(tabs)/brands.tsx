@@ -1,3 +1,1 @@
-import AdminBrandsScreen from '@/features/brands/screens/AdminBrandsScreen';
-
-export default AdminBrandsScreen;
+export { default } from '@/features/auth/PortalOnlyRedirect';

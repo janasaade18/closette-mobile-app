@@ -1,8 +1,10 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 
 import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
 import { supabase } from '@/lib/supabase';
+import { notify } from '@/features/portal/dialog';
 import type { BrandProductRow, BrandRow } from '@/lib/database.types';
 import type { MuseGarment } from '@/features/muse/services/museApi';
 
@@ -123,6 +125,8 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
     measureStatus: asMeasureStatus(row.measure_status),
     measureModelVersion: row.measure_model_version ?? null,
     isActive: row.is_active,
+    isFeatured: Boolean(row.is_featured),
+    featuredAt: row.featured_at ?? null,
     updatedAt: row.updated_at,
   };
 }
@@ -220,6 +224,44 @@ export async function fetchActiveCatalog() {
   return products;
 }
 
+export const FEATURED_LIMIT = 4;
+
+export async function setProductFeatured(productId: string, featured: boolean) {
+  const { data, error } = await supabase
+    .from('brand_products')
+    .update({ is_featured: featured })
+    .eq('id', productId)
+    .select('*, brands(name)')
+    .single();
+
+  if (error) {
+    if ((error.message ?? '').includes('featured_limit_reached')) {
+      throw new Error('Unfeature one to feature this.');
+    }
+    throw error;
+  }
+
+  const row = data as unknown as JoinedProduct;
+  return mapProduct(row, brandNameFromJoin(row.brands));
+}
+
+export async function fetchFeaturedProducts(limit = 12) {
+  const { data, error } = await supabase
+    .from('brand_products')
+    .select('*, brands!inner(name, is_active)')
+    .eq('is_featured', true)
+    .eq('is_active', true)
+    .eq('brands.is_active', true)
+    .or('image_path.not.is.null,image_url.not.is.null')
+    .order('featured_at', { ascending: false, nullsFirst: false })
+    .limit(limit);
+
+  if (error) throw error;
+  return ((data ?? []) as unknown as JoinedProduct[])
+    .map((row) => mapProductForShop(row, brandNameFromJoin(row.brands)))
+    .filter((product) => product.imageUrl != null);
+}
+
 export async function fetchBrandStats(brandId: string) {
   const { data, error } = await supabase.from('brand_products').select('is_active').eq('brand_id', brandId);
   if (error) throw error;
@@ -242,12 +284,43 @@ export async function pickCatalogImage(_aspect: [number, number] = [1, 1]) {
   return pickCatalogImageFromLibrary();
 }
 
+const MAX_WEB_PHOTO_BYTES = 10 * 1024 * 1024;
+
+async function acceptPickedImage(asset: ImagePicker.ImagePickerAsset | undefined) {
+  const uri = asset?.uri ?? null;
+  if (!uri) return null;
+  if (Platform.OS !== 'web') return uri;
+
+  const mime = asset?.mimeType ?? '';
+  if (mime && !mime.startsWith('image/')) return null;
+
+  let size = asset?.fileSize;
+  let blobType = mime;
+  if (size == null || !blobType) {
+    try {
+      const blob = await (await fetch(uri)).blob();
+      size = size ?? blob.size;
+      blobType = blobType || blob.type;
+    } catch {
+      size = size ?? 0;
+    }
+  }
+  if (blobType && !blobType.startsWith('image/')) return null;
+  if ((size ?? 0) > MAX_WEB_PHOTO_BYTES) {
+    notify('Photo too large', 'Choose a photo under 10 MB.');
+    return null;
+  }
+  return uri;
+}
+
 export async function pickCatalogImageFromLibrary(
   _aspect: [number, number] = [1, 1],
 ) {
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
-    throw new Error('Allow photo access to upload an image.');
+  if (Platform.OS !== 'web') {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      throw new Error('Allow photo access to upload an image.');
+    }
   }
 
   const result = await ImagePicker.launchImageLibraryAsync({
@@ -260,15 +333,17 @@ export async function pickCatalogImageFromLibrary(
   if (result.canceled || !result.assets[0]) return null;
   const problem = unreadablePhotoMessage(result.assets[0]);
   if (problem) throw new Error(problem);
-  return result.assets[0].uri;
+  return acceptPickedImage(result.assets[0]);
 }
 
 export async function pickCatalogImageFromCamera(
   _aspect: [number, number] = [1, 1],
 ) {
-  const permission = await ImagePicker.requestCameraPermissionsAsync();
-  if (!permission.granted) {
-    throw new Error('Allow camera access to capture a product photo.');
+  if (Platform.OS !== 'web') {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      throw new Error('Allow camera access to capture a product photo.');
+    }
   }
 
   const result = await ImagePicker.launchCameraAsync({
@@ -277,8 +352,10 @@ export async function pickCatalogImageFromCamera(
     quality: 0.7,
   });
 
-  if (result.canceled) return null;
-  return result.assets[0]?.uri ?? null;
+  if (result.canceled || !result.assets[0]) return null;
+  const problem = unreadablePhotoMessage(result.assets[0]);
+  if (problem) throw new Error(problem);
+  return acceptPickedImage(result.assets[0]);
 }
 
 function decodeBase64(value: string) {
@@ -290,6 +367,17 @@ function decodeBase64(value: string) {
   return bytes;
 }
 
+async function readUploadBody(uri: string) {
+  if (Platform.OS === 'web') {
+    const blob = await (await fetch(uri)).blob();
+    return { body: blob, contentType: blob.type || 'image/jpeg' };
+  }
+  const base64 = await FileSystem.readAsStringAsync(uri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  return { body: decodeBase64(base64), contentType: 'image/jpeg' };
+}
+
 export async function uploadBrandImage(input: {
   brandId: string;
   fileName: string;
@@ -299,14 +387,12 @@ export async function uploadBrandImage(input: {
   onProgress?: (value: number) => void;
 }) {
   input.onProgress?.(0.15);
-  const base64 = await FileSystem.readAsStringAsync(input.uri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
+  const upload = await readUploadBody(input.uri);
   input.onProgress?.(0.45);
   const folder = input.folder ? `${input.folder}/` : '';
   const path = `${input.brandId}/${folder}${input.fileName}`;
-  const { error } = await supabase.storage.from(BRAND_IMAGE_BUCKET).upload(path, decodeBase64(base64), {
-    contentType: 'image/jpeg',
+  const { error } = await supabase.storage.from(BRAND_IMAGE_BUCKET).upload(path, upload.body, {
+    contentType: upload.contentType,
     upsert: true,
   });
   if (error) throw error;
@@ -324,11 +410,11 @@ export function avatarImageUrl(path: string | null) {
 
 export async function uploadAvatar(input: { userId: string; uri: string; onProgress?: (value: number) => void }) {
   input.onProgress?.(0.15);
-  const base64 = await FileSystem.readAsStringAsync(input.uri, { encoding: FileSystem.EncodingType.Base64 });
+  const upload = await readUploadBody(input.uri);
   input.onProgress?.(0.45);
   const path = `${input.userId}/avatar.jpg`;
-  const { error } = await supabase.storage.from(AVATAR_BUCKET).upload(path, decodeBase64(base64), {
-    contentType: 'image/jpeg',
+  const { error } = await supabase.storage.from(AVATAR_BUCKET).upload(path, upload.body, {
+    contentType: upload.contentType,
     upsert: true,
   });
   if (error) throw error;

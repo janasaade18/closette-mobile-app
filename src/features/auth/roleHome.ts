@@ -1,5 +1,11 @@
+import { isPortal } from '@/features/auth/surface';
+
 export function roleHome(isAdmin: boolean, brandId: string | null) {
-  if (isAdmin) return '/admin/brands' as const;
-  if (brandId) return '/brand/catalog' as const;
+  if (isPortal) {
+    if (isAdmin) return '/admin/brands' as const;
+    if (brandId) return '/brand/catalog' as const;
+    return '/get-the-app' as const;
+  }
+  if (isAdmin || brandId) return '/portal-only' as const;
   return '/home' as const;
 }

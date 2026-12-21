@@ -1,3 +1,1 @@
-import UserDetailScreen from '@/features/admin/screens/UserDetailScreen';
-
-export default UserDetailScreen;
+export { default } from '@/features/auth/PortalOnlyRedirect';

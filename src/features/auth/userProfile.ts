@@ -91,6 +91,32 @@ export async function saveUserHomeLocation(userId: string, location: string) {
   return data as ClosetteUserProfile;
 }
 
+/** Persist daily morning outfit reminder preferences on public.users. */
+export async function saveMorningReminderPreferences(
+  userId: string,
+  input: {
+    morning_reminder_enabled: boolean;
+    morning_reminder_time: string;
+  },
+) {
+  const { data, error } = await supabase
+    .from('users')
+    .update({
+      morning_reminder_enabled: input.morning_reminder_enabled,
+      morning_reminder_time: input.morning_reminder_time,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', userId)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return data as ClosetteUserProfile;
+}
+
 export function authErrorMessage(error: unknown) {
   if (!error || typeof error !== 'object') {
     return 'Something went wrong. Try again.';

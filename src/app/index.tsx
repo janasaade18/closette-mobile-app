@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { roleHome } from '@/features/auth/roleHome';
+import { isPortal } from '@/features/auth/surface';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import IntroCarouselScreen from '@/onboarding/screens/IntroCarouselScreen';
 import SplashScreen from '@/onboarding/screens/SplashScreen';
@@ -42,6 +43,11 @@ export default function IndexRoute() {
       return;
     }
     if (profileStatus !== 'ready' || !profile) {
+      return;
+    }
+
+    if (!isPortal && (isAdmin || brandId)) {
+      router.replace('/portal-only');
       return;
     }
 

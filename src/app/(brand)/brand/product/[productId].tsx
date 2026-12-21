@@ -1,3 +1,1 @@
-import ProductFormScreen from '@/features/brands/screens/ProductFormScreen';
-
-export default ProductFormScreen;
+export { default } from '@/features/auth/PortalOnlyRedirect';

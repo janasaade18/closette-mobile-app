@@ -301,6 +301,84 @@ export async function classifyGarment(
   }
 }
 
+/** Type plus lighting and appearance, from one request. */
+export type GarmentAnalyzeResult = GarmentClassifyResult & {
+  lighting: GarmentLightingResult;
+  appearance: GarmentAppearanceResult;
+  timing_ms?: { type: number; total: number };
+  /** [width, height] of the photo as the server read it; `bbox` is in these pixels. */
+  image_size?: [number, number];
+};
+
+/** The photo is too badly lit to read. `lighting` says why. */
+export class GarmentBadLightingError extends Error {
+  readonly lighting: GarmentLightingResult;
+
+  constructor(message: string, lighting: GarmentLightingResult) {
+    super(message);
+    this.name = 'GarmentBadLightingError';
+    this.lighting = lighting;
+  }
+}
+
+function analyzeUrl() {
+  return `${mlBaseUrl()}/v1/garments/analyze`;
+}
+
+async function postAnalyze(uri: string): Promise<{ status: number; body: string }> {
+  if (Platform.OS !== 'web') {
+    try {
+      const fileUri = uri.startsWith('file://') ? uri : `file://${uri}`;
+      const result = await FileSystem.uploadAsync(analyzeUrl(), fileUri, {
+        httpMethod: 'POST',
+        uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+        fieldName: 'image',
+        mimeType: mimeForName(guessName(uri)),
+      });
+      return { status: result.status, body: result.body };
+    } catch {
+      // Fall through to fetch, as classifyGarment does.
+    }
+  }
+  const form = new FormData();
+  // A real Blob: RN FormData { uri, name, type } throws on current Expo Go builds.
+  const blob = await (await fetch(uri)).blob();
+  form.append('image', blob, guessName(uri));
+  const response = await fetch(analyzeUrl(), { method: 'POST', body: form });
+  return { status: response.status, body: await response.text() };
+}
+
+/**
+ * Lighting, type, color, pattern and texture in one request to the garment
+ * ML service. Throws GarmentBadLightingError when the photo needs a retake.
+ */
+export async function analyzeGarmentPhoto(uri: string): Promise<GarmentAnalyzeResult> {
+  let reply: { status: number; body: string };
+  try {
+    reply = await postAnalyze(uri);
+  } catch (error) {
+    throw new Error(networkHint(error));
+  }
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(reply.body) as Record<string, unknown>;
+  } catch {
+    throw new Error(`The garment service returned an unexpected response (${reply.status}).`);
+  }
+  if (reply.status === 422 && json.error === 'bad_lighting' && json.lighting) {
+    throw new GarmentBadLightingError(
+      typeof json.message === 'string' ? json.message : 'Retake the photo in better light.',
+      json.lighting as GarmentLightingResult,
+    );
+  }
+  if (reply.status < 200 || reply.status >= 300) {
+    const message = typeof json.message === 'string' ? json.message : null;
+    const error = typeof json.error === 'string' ? json.error : null;
+    throw new Error(message ?? error ?? `Request failed: ${reply.status}`);
+  }
+  return json as unknown as GarmentAnalyzeResult;
+}
+
 export async function submitGarmentCorrection(
   body: GarmentCorrectionInput,
 ): Promise<{ ok: boolean }> {

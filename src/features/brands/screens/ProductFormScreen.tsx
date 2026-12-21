@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import {
   Alert,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -17,7 +19,9 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
-import { Field, PrimaryButton, ProgressLabel } from '@/features/brands/components/FormKit';
+import { Field, PrimaryButton, ProgressLabel } from '@/components/FormKit';
+import { confirmAsync, notify } from '@/features/portal/dialog';
+import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 import {
   confidenceBandLabel,
   detectNecklaceMeasurements,
@@ -29,6 +33,7 @@ import {
   fetchOwnedProducts,
   pickCatalogImageFromCamera,
   pickCatalogImageFromLibrary,
+  setProductFeatured,
   updateProduct,
   brandImageUrl,
 } from '@/features/catalog/api';
@@ -41,6 +46,10 @@ import {
 } from '@/features/catalog/types';
 
 function pickPhoto(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return pickCatalogImageFromLibrary();
+  }
+
   return new Promise((resolve, reject) => {
     Alert.alert('Add photo', 'Choose a source', [
       {
@@ -65,6 +74,7 @@ function pickPhoto(): Promise<string | null> {
 }
 
 export default function ProductFormScreen() {
+  const { isWide } = usePortalLayout();
   const router = useRouter();
   const { brandId, brandActive } = useAuth();
   const { productId } = useLocalSearchParams<{ productId?: string }>();
@@ -95,6 +105,9 @@ export default function ProductFormScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [featured, setFeatured] = useState(false);
+  const [featuredBusy, setFeaturedBusy] = useState(false);
+  const [featuredError, setFeaturedError] = useState<string | null>(null);
 
   const jewelry = isJewelryCategory(category);
 
@@ -135,6 +148,7 @@ export default function ProductFormScreen() {
           setMeasureStatus(product.measureStatus);
           setMeasureModelVersion(product.measureModelVersion);
           setUseDisplayForMeasure(!product.measureImagePath);
+          setFeatured(product.isFeatured);
         }
       } catch (err) {
         if (active) setError(authErrorMessage(err));
@@ -292,14 +306,14 @@ export default function ProductFormScreen() {
     if (!source) {
       const msg = 'Add a display or measurement photo before detecting.';
       setError(msg);
-      Alert.alert('Detect measurements', msg);
+      notify('Detect measurements', msg);
       return;
     }
     if (/^https?:\/\//i.test(source) && !imageUri && !measureUri) {
       const msg =
         'Re-select a local photo to run AI measurement (camera or gallery).';
       setError(msg);
-      Alert.alert('Detect measurements', msg);
+      notify('Detect measurements', msg);
       return;
     }
     setDetecting(true);
@@ -315,7 +329,7 @@ export default function ProductFormScreen() {
           const msg =
             result.notes || 'Detection failed. Enter measurements manually.';
           setError(msg);
-          Alert.alert('Detection failed', msg);
+          notify('Detection failed', msg);
           return;
         }
         setLengthMm(
@@ -341,7 +355,7 @@ export default function ProductFormScreen() {
         setMeasureStatus('failed');
         setMeasureNotes(null);
         setError(msg);
-        Alert.alert('Detect measurements', msg);
+        notify('Detect measurements', msg);
       })
       .finally(() => setDetecting(false));
   };
@@ -367,22 +381,18 @@ export default function ProductFormScreen() {
 
   const remove = () => {
     if (!existing) return;
-    Alert.alert('Delete product?', 'This removes the product and its photo.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          setBusy(true);
-          void deleteProduct(existing)
-            .then(() => router.back())
-            .catch((err) => {
-              setError(authErrorMessage(err));
-              setBusy(false);
-            });
-        },
+    void confirmAsync('Delete product?', 'This removes the product and its photo.', 'Delete', true).then(
+      (ok) => {
+        if (!ok) return;
+        setBusy(true);
+        void deleteProduct(existing)
+          .then(() => router.back())
+          .catch((err) => {
+            setError(authErrorMessage(err));
+            setBusy(false);
+          });
       },
-    ]);
+    );
   };
 
   const tryOnPreview = computeTryOnEnabled({
@@ -396,7 +406,9 @@ export default function ProductFormScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}
+        keyboardShouldPersistTaps="handled">
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
@@ -427,6 +439,9 @@ export default function ProductFormScreen() {
             <Text style={styles.photoText}>Add display photo</Text>
           )}
         </Pressable>
+        <Text style={styles.photoTip}>
+          Front-on, plain background, the whole piece in frame. These photos are used for See it on me.
+        </Text>
 
         <Field label="Name" value={name} onChangeText={setName} />
         <Field label="Description" value={description} onChangeText={setDescription} multiline />
@@ -454,6 +469,35 @@ export default function ProductFormScreen() {
               <Text style={[styles.chipText, category === item && styles.chipTextOn]}>{item}</Text>
             </Pressable>
           ))}
+        </View>
+
+        <View style={styles.featuredRow}>
+          <View style={styles.featuredCopy}>
+            <Text style={styles.sectionLabel}>Featured</Text>
+            <Text style={styles.featuredLabel}>Feature in the Closette app</Text>
+            <Text style={styles.helper}>Up to 4 featured products.</Text>
+            {!editing ? <Text style={styles.helper}>Save the product first.</Text> : null}
+            {featuredError ? <Text style={styles.error}>{featuredError}</Text> : null}
+          </View>
+          <Switch
+            accessibilityLabel="Feature in the Closette app"
+            value={featured}
+            disabled={!editing || featuredBusy}
+            onValueChange={(next) => {
+              if (!existing) return;
+              setFeaturedBusy(true);
+              setFeaturedError(null);
+              void setProductFeatured(existing.id, next)
+                .then((product) => {
+                  setFeatured(product.isFeatured);
+                  setExisting(product);
+                })
+                .catch((err) => setFeaturedError(authErrorMessage(err)))
+                .finally(() => setFeaturedBusy(false));
+            }}
+            trackColor={{ false: Colors.light.border, true: Colors.light.primary }}
+            thumbColor={Colors.light.onPrimary}
+          />
         </View>
 
         {jewelry ? (
@@ -586,6 +630,8 @@ export default function ProductFormScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.light.canvas },
   content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 48, gap: 14 },
+  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center' },
+  narrowForm: { paddingBottom: 56 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 15 },
   title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
@@ -599,6 +645,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.light.textSecondary,
     marginTop: -6,
+  },
+  photoTip: {
+    fontFamily: Typeface.body,
+    fontSize: 13,
+    color: Colors.light.textSecondary,
   },
   notes: {
     fontFamily: Typeface.body,
@@ -616,6 +667,16 @@ const styles = StyleSheet.create({
   photo: { width: '100%', height: '100%' },
   photoText: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
   categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  featuredRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 20,
+    backgroundColor: Colors.light.backgroundElement,
+  },
+  featuredCopy: { flex: 1, minWidth: 0, gap: 4 },
+  featuredLabel: { fontFamily: Typeface.body, fontSize: 15, color: Colors.light.primary },
   chip: {
     paddingHorizontal: 12,
     height: 36,

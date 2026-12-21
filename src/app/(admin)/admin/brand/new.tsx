@@ -1,3 +1,1 @@
-import AddBrandScreen from '@/features/brands/screens/AddBrandScreen';
-
-export default AddBrandScreen;
+export { default } from '@/features/auth/PortalOnlyRedirect';

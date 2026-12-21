@@ -18,11 +18,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
-import { avatarImageUrl } from '@/features/catalog/api';
+import { avatarImageUrl, fetchFeaturedProducts } from '@/features/catalog/api';
+import type { CatalogProduct } from '@/features/catalog/types';
+import { useCatalogResource } from '@/features/catalog/useCatalogResource';
 import { garmentDisplayName } from '@/features/closet/services/closetApi';
 import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 import { useDailyOutfit } from '@/features/daily/useDailyOutfit';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
+import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
+import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 interface ClosetHomeScreenProps {
@@ -80,6 +84,8 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
   const daily = useDailyOutfit();
   const [placesOpen, setPlacesOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const featured = useCatalogResource(fetchFeaturedProducts);
+  const [featuredProduct, setFeaturedProduct] = useState<CatalogProduct | null>(null);
 
   const name =
     profile?.display_name?.trim() ||
@@ -322,6 +328,24 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
             />
           </View>
 
+          {!featured.loading && !featured.error && featured.data.length > 0 ? (
+            <View style={styles.featuredSection}>
+              <Text style={styles.sectionTitle}>Featured in the shop</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.recentItems}>
+                {featured.data.map((item) => (
+                  <FeaturedProductCard
+                    key={item.id}
+                    product={item}
+                    onPress={() => setFeaturedProduct(item)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
           {recentGarments.length > 0 ? (
             <View style={styles.recentSection}>
               <Text style={styles.sectionTitle}>Recently added</Text>
@@ -355,6 +379,11 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
             </View>
           ) : null}
         </ScrollView>
+        <FeaturedProductSheet
+          product={featuredProduct}
+          returnTo="/home"
+          onClose={() => setFeaturedProduct(null)}
+        />
       </View>
 
       {user?.id ? (
@@ -614,6 +643,8 @@ const styles = StyleSheet.create({
     color: Colors.light.primary,
     fontSize: 14,
   },
+  // The content column already spaces sections 16 apart.
+  featuredSection: {},
   recentSection: {
     marginTop: 2,
   },
