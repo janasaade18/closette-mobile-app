@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
+import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
 import { supabase } from '@/lib/supabase';
 import { notify } from '@/features/portal/dialog';
 import type { BrandProductRow, BrandRow } from '@/lib/database.types';
@@ -286,9 +287,12 @@ export async function pickCatalogImageFromLibrary(
     mediaTypes: ['images'],
     allowsEditing: false,
     quality: 0.7,
+    ...COMPATIBLE_PHOTO,
   });
 
-  if (result.canceled) return null;
+  if (result.canceled || !result.assets[0]) return null;
+  const problem = unreadablePhotoMessage(result.assets[0]);
+  if (problem) throw new Error(problem);
   return acceptPickedImage(result.assets[0]);
 }
 
@@ -308,7 +312,9 @@ export async function pickCatalogImageFromCamera(
     quality: 0.7,
   });
 
-  if (result.canceled) return null;
+  if (result.canceled || !result.assets[0]) return null;
+  const problem = unreadablePhotoMessage(result.assets[0]);
+  if (problem) throw new Error(problem);
   return acceptPickedImage(result.assets[0]);
 }
 

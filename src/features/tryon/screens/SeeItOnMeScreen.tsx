@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { fetchActiveCatalog } from '@/features/catalog/api';
@@ -68,9 +69,11 @@ async function pickPhoto(fromCamera: boolean) {
   const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: false, quality: 0.85 };
   const result = fromCamera
     ? await ImagePicker.launchCameraAsync(options)
-    : await ImagePicker.launchImageLibraryAsync(options);
-  if (result.canceled) return null;
-  return result.assets[0]?.uri ?? null;
+    : await ImagePicker.launchImageLibraryAsync({ ...options, ...COMPATIBLE_PHOTO });
+  if (result.canceled || !result.assets[0]) return null;
+  const problem = unreadablePhotoMessage(result.assets[0]);
+  if (problem) throw new Error(problem);
+  return result.assets[0].uri;
 }
 
 export default function SeeItOnMeScreen() {

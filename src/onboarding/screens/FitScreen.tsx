@@ -1,6 +1,14 @@
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { Colors, Typeface } from '@/constants/theme';
 import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
@@ -11,34 +19,74 @@ import { useOnboarding } from '@/onboarding/OnboardingContext';
 interface FitScreenProps {
   onContinue: () => void;
   onBack?: () => void;
+  onSignOut?: () => void;
 }
 
 const sizes = ['XS', 'S', 'M', 'L', 'XL'];
 
-export default function FitScreen({ onContinue, onBack }: FitScreenProps) {
-  const { preferences, updatePreferences } = useOnboarding();
+function validateHeight(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+    return 'Enter a height between 100 and 250 cm.';
+  }
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 100 || value > 250) {
+    return 'Enter a height between 100 and 250 cm.';
+  }
+  return null;
+}
+
+export default function FitScreen({
+  onContinue,
+  onBack,
+  onSignOut,
+}: FitScreenProps) {
+  const { preferences, saveStep } = useOnboarding();
   const [heightCm, setHeightCm] = useState(preferences.heightCm ?? '');
   const [topSize, setTopSize] = useState(preferences.topSize ?? '');
   const [bottomSize, setBottomSize] = useState(preferences.bottomSize ?? '');
+  const [heightError, setHeightError] = useState<string | null>(null);
+
+  const handleHeightChange = (value: string) => {
+    setHeightCm(value);
+    if (heightError) {
+      setHeightError(validateHeight(value));
+    }
+  };
 
   const handleContinue = () => {
-    updatePreferences({ heightCm, topSize, bottomSize });
+    const err = validateHeight(heightCm);
+    if (err) {
+      setHeightError(err);
+      return;
+    }
+    setHeightError(null);
+    saveStep(4, {
+      heightCm: heightCm.trim() || undefined,
+      topSize: topSize || undefined,
+      bottomSize: bottomSize || undefined,
+    });
     onContinue();
   };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <StatusBar style="dark" />
       <OnboardingHeader
         step={3}
         title="Your fit"
-        subtitle="This sizes your AR try-on so clothes sit on you the way they would in real life."
+        subtitle="Helps Muse and See it on me suggest the right sizes."
         onBack={onBack}
+        onSignOut={onSignOut}
       />
 
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <Text style={styles.label}>Height (cm)</Text>
         <TextInput
@@ -47,8 +95,10 @@ export default function FitScreen({ onContinue, onBack }: FitScreenProps) {
           placeholderTextColor={Colors.light.textSecondary}
           keyboardType="number-pad"
           value={heightCm}
-          onChangeText={setHeightCm}
+          onChangeText={handleHeightChange}
+          onBlur={() => setHeightError(validateHeight(heightCm))}
         />
+        {heightError ? <Text style={styles.errorText}>{heightError}</Text> : null}
 
         <Text style={styles.label}>Top size</Text>
         <View style={styles.row}>
@@ -78,7 +128,7 @@ export default function FitScreen({ onContinue, onBack }: FitScreenProps) {
       </ScrollView>
 
       <PrimaryButton title="Continue" onPress={handleContinue} />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -110,6 +160,12 @@ const styles = StyleSheet.create({
     fontFamily: Typeface.body,
     color: Colors.light.text,
     backgroundColor: Colors.light.backgroundElement,
+  },
+  errorText: {
+    marginTop: 6,
+    fontSize: 13,
+    fontFamily: Typeface.body,
+    color: Colors.light.rust,
   },
   row: {
     flexDirection: 'row',

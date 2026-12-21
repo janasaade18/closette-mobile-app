@@ -1,116 +1,238 @@
 import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { roleHome } from '@/features/auth/roleHome';
 import { isPortal } from '@/features/auth/surface';
-import AccentScreen from '@/onboarding/screens/AccentScreen';
-import BasicInfoScreen from '@/onboarding/screens/BasicInfoScreen';
-import DoneScreen from '@/onboarding/screens/DoneScreen';
-import FitScreen from '@/onboarding/screens/FitScreen';
+import { authErrorMessage } from '@/features/auth/userProfile';
 import IntroCarouselScreen from '@/onboarding/screens/IntroCarouselScreen';
-import OccasionPreferencesScreen from '@/onboarding/screens/OccasionPreferencesScreen';
-import StylePreferencesScreen from '@/onboarding/screens/StylePreferencesScreen';
 import SplashScreen from '@/onboarding/screens/SplashScreen';
 import WelcomeScreen from '@/onboarding/screens/WelcomeScreen';
 
+/** Module-level flag so the launch splash only plays once per app launch. */
+let hasShownLaunchSplash = false;
+
 export default function IndexRoute() {
   const router = useRouter();
-  const { session, profile, loading, isAdmin, brandId } = useAuth();
-  const [step, setStep] = useState(0);
-  const [splashDone, setSplashDone] = useState(false);
+  const {
+    session,
+    profile,
+    profileStatus,
+    loading,
+    isAdmin,
+    brandId,
+    refreshProfile,
+    signOut,
+  } = useAuth();
 
-  const needsOnboarding = Boolean(session && !profile?.onboarding_completed_at);
+  const [splashDone, setSplashDone] = useState(hasShownLaunchSplash);
+  const [showingIntro, setShowingIntro] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
-    if (loading || !splashDone) {
+    if (!splashDone || loading || !session) {
+      return;
+    }
+    if (profileStatus !== 'ready' || !profile) {
       return;
     }
 
-    if (!isPortal && session && (isAdmin || brandId)) {
+    if (!isPortal && (isAdmin || brandId)) {
       router.replace('/portal-only');
       return;
     }
 
-    if (session && profile?.must_change_password) {
+    if (profile.must_change_password) {
       router.replace('/change-password');
       return;
     }
 
-    if (session && profile?.onboarding_completed_at) {
+    if (isAdmin || brandId) {
       router.replace(roleHome(isAdmin, brandId));
       return;
     }
 
-    if (session && !profile?.onboarding_completed_at && step < 2) {
-      // Authenticated users who never finished onboarding skip welcome/auth.
-      setStep(2);
+    if (!profile.onboarding_completed_at) {
+      router.replace('/onboarding');
+      return;
     }
-  }, [loading, splashDone, session, profile, isAdmin, brandId, step, router]);
 
-  if (!splashDone || loading) {
+    router.replace('/home');
+  }, [
+    splashDone,
+    loading,
+    session,
+    profile,
+    profileStatus,
+    isAdmin,
+    brandId,
+    router,
+  ]);
+
+  const handleSplashFinish = () => {
+    hasShownLaunchSplash = true;
+    setSplashDone(true);
+  };
+
+  const handleIntroDone = () => {
+    router.push('/sign-up');
+    setTimeout(() => {
+      setShowingIntro(false);
+    }, 400);
+  };
+
+  const handleRetryProfile = async () => {
+    setRetrying(true);
+    try {
+      await refreshProfile();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+    } catch (error) {
+      Alert.alert('Could not sign out', authErrorMessage(error));
+    }
+  };
+
+  if (!splashDone) {
+    return <SplashScreen onFinish={handleSplashFinish} />;
+  }
+
+  if (loading) {
     return (
-      <SplashScreen
-        onFinish={() => {
-          setSplashDone(true);
-          setStep(1);
-        }}
-      />
+      <View style={styles.centered}>
+        <ActivityIndicator color={Colors.light.primary} />
+      </View>
     );
   }
 
   if (!session) {
+    if (showingIntro) {
+      return (
+        <IntroCarouselScreen
+          onDone={handleIntroDone}
+          onExit={() => setShowingIntro(false)}
+        />
+      );
+    }
     return (
       <WelcomeScreen
-        onGetStarted={() => router.push('/sign-up')}
+        onGetStarted={() => setShowingIntro(true)}
         onSignIn={() => router.push('/sign-in')}
       />
     );
   }
 
-  if (!needsOnboarding) {
+  if (profileStatus === 'error' || profileStatus === 'missing') {
     return (
-      <SplashScreen
-        onFinish={() => {
-          if (!isPortal && (isAdmin || brandId)) {
-            router.replace('/portal-only');
-            return;
-          }
-          router.replace(profile?.must_change_password ? '/change-password' : roleHome(isAdmin, brandId));
-        }}
-      />
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorTitle}>Couldn&apos;t load your profile</Text>
+        <Text style={styles.errorBody}>
+          Check your connection and try again, or sign out to switch accounts.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={retrying}
+          onPress={() => {
+            void handleRetryProfile();
+          }}
+          style={[styles.primaryBtn, retrying && styles.btnDisabled]}>
+          {retrying ? (
+            <ActivityIndicator color={Colors.light.onPrimary} />
+          ) : (
+            <Text style={styles.primaryBtnText}>Try again</Text>
+          )}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          disabled={retrying}
+          onPress={() => {
+            void handleSignOut();
+          }}
+          style={styles.secondaryBtn}>
+          <Text style={styles.secondaryBtnText}>Sign out</Text>
+        </Pressable>
+      </View>
     );
   }
 
   return (
-    <>
-      {step === 2 && (
-        <IntroCarouselScreen onBack={() => setStep(2)} onDone={() => setStep(3)} />
-      )}
-      {step === 3 && (
-        <BasicInfoScreen onBack={() => setStep(2)} onContinue={() => setStep(4)} />
-      )}
-      {step === 4 && (
-        <StylePreferencesScreen
-          onBack={() => setStep(3)}
-          onContinue={() => setStep(5)}
-        />
-      )}
-      {step === 5 && (
-        <FitScreen onBack={() => setStep(4)} onContinue={() => setStep(6)} />
-      )}
-      {step === 6 && (
-        <OccasionPreferencesScreen
-          onBack={() => setStep(5)}
-          onContinue={() => setStep(7)}
-        />
-      )}
-      {step === 7 && (
-        <AccentScreen onBack={() => setStep(6)} onContinue={() => setStep(8)} />
-      )}
-      {step === 8 && (
-        <DoneScreen onOpenCloset={() => router.replace('/home')} />
-      )}
-    </>
+    <View style={styles.centered}>
+      <ActivityIndicator color={Colors.light.primary} />
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.light.canvas,
+  },
+  errorContainer: {
+    flex: 1,
+    backgroundColor: Colors.light.canvas,
+    paddingHorizontal: PageGutter,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  errorTitle: {
+    fontFamily: Typeface.display,
+    fontSize: 24,
+    color: Colors.light.primary,
+    textAlign: 'center',
+  },
+  errorBody: {
+    fontFamily: Typeface.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: Colors.light.textSecondary,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  primaryBtn: {
+    width: '100%',
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: Colors.light.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnDisabled: {
+    opacity: 0.7,
+  },
+  primaryBtnText: {
+    fontFamily: Typeface.display,
+    fontSize: 16,
+    color: Colors.light.onPrimary,
+  },
+  secondaryBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnText: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 15,
+    color: Colors.light.primary,
+  },
+});

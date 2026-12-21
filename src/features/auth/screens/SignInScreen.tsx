@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,15 +12,16 @@ import {
 } from 'react-native';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
-import { useAuth } from '@/features/auth/AuthContext';
+import { type PostAuthRoute, useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 
 interface SignInScreenProps {
   title?: string;
   subtitle?: string;
   variant?: 'app' | 'portal';
-  onComplete?: () => void;
+  onComplete?: (nextRoute: PostAuthRoute) => void;
   onSignUp?: () => void;
+  onForgotPassword?: (email: string) => void;
 }
 
 function isValidEmail(value: string) {
@@ -31,8 +34,10 @@ export default function SignInScreen({
   variant = 'app',
   onComplete,
   onSignUp,
+  onForgotPassword,
 }: SignInScreenProps) {
   const { signIn } = useAuth();
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -41,6 +46,7 @@ export default function SignInScreen({
   const portal = variant === 'portal';
 
   const handleSignIn = async () => {
+    if (loading) return;
     setError(null);
 
     if (!isValidEmail(email)) {
@@ -54,8 +60,8 @@ export default function SignInScreen({
 
     setLoading(true);
     try {
-      await signIn({ email, password });
-      onComplete?.();
+      const nextRoute = await signIn({ email, password });
+      onComplete?.(nextRoute);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -83,12 +89,18 @@ export default function SignInScreen({
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => passwordRef.current?.focus()}
           editable={!loading}
         />
 
         <Text style={[styles.label, portal && styles.portalLabel]}>Password</Text>
         <View style={styles.passwordRow}>
           <TextInput
+            ref={passwordRef}
             style={[styles.input, styles.passwordInput]}
             placeholder="Your password"
             placeholderTextColor={Colors.light.textSecondary}
@@ -98,6 +110,11 @@ export default function SignInScreen({
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="password"
+            textContentType="password"
+            returnKeyType="done"
+            onSubmitEditing={() => {
+              void handleSignIn();
+            }}
             editable={!loading}
           />
           <TouchableOpacity
@@ -109,11 +126,23 @@ export default function SignInScreen({
           </TouchableOpacity>
         </View>
 
+        {onForgotPassword ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.forgotButton}
+            onPress={() => onForgotPassword(email.trim())}
+            disabled={loading}>
+            <Text style={styles.forgotText}>Forgot password?</Text>
+          </TouchableOpacity>
+        ) : null}
+
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
         <TouchableOpacity
           style={[styles.button, loading && styles.buttonDisabled]}
-          onPress={handleSignIn}
+          onPress={() => {
+            void handleSignIn();
+          }}
           activeOpacity={0.8}
           disabled={loading}>
           {loading ? (
@@ -150,19 +179,34 @@ export default function SignInScreen({
     );
   }
 
-  return <View style={styles.container}>{form}</View>;
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        {form}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.light.background,
+  },
+  scrollContent: {
+    flexGrow: 1,
     paddingHorizontal: PageGutter,
     paddingTop: 54,
+    paddingBottom: 32,
   },
   header: {
     alignItems: 'center',
-    marginBottom: 44,
+    marginBottom: 36,
   },
   brand: {
     fontSize: 18,
@@ -215,19 +259,29 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontFamily: Typeface.body,
     color: Colors.light.textSecondary,
-    marginBottom: 30,
+    marginBottom: 24,
   },
   label: {
     fontSize: 14,
     fontFamily: Typeface.body,
     color: Colors.light.text,
     marginBottom: 10,
-    marginTop: 18,
+    marginTop: 16,
   },
   passwordRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   passwordInput: { flex: 1 },
   eye: { minWidth: 44, alignItems: 'center' },
   eyeText: { fontFamily: Typeface.bodyStrong, color: Colors.light.text, fontSize: 13 },
+  forgotButton: {
+    alignSelf: 'flex-end',
+    marginTop: 10,
+    paddingVertical: 4,
+  },
+  forgotText: {
+    fontSize: 13,
+    fontFamily: Typeface.bodyStrong,
+    color: Colors.light.primary,
+  },
   input: {
     height: 54,
     borderWidth: 1,
@@ -240,7 +294,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.backgroundElement,
   },
   errorText: {
-    marginTop: 16,
+    marginTop: 14,
     fontSize: 14,
     lineHeight: 20,
     fontFamily: Typeface.body,
@@ -252,7 +306,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 24,
+    marginTop: 22,
   },
   buttonDisabled: {
     opacity: 0.7,
