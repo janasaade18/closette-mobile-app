@@ -6,7 +6,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
-import { StatusBlock } from '@/features/brands/components/FormKit';
+import { StatusBlock } from '@/components/FormKit';
 import { fetchActiveBrandProducts, fetchBrand } from '@/features/catalog/api';
 import { formatPrice, type CatalogBrand, type CatalogProduct } from '@/features/catalog/types';
 import { useAuth } from '@/features/auth/AuthContext';

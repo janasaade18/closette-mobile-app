@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { Colors, Typeface } from '@/constants/theme';
-import { PasswordField, PrimaryButton } from '@/features/brands/components/FormKit';
+import { PasswordField, PrimaryButton } from '@/components/FormKit';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { useAuth } from '@/features/auth/AuthContext';
 

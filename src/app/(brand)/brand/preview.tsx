@@ -1,3 +1,1 @@
-import PublicBrandScreen from '@/features/shop/screens/PublicBrandScreen';
-
-export default PublicBrandScreen;
+export { default } from '@/features/auth/PortalOnlyRedirect';

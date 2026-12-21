@@ -25,6 +25,8 @@ export type PostAuthRoute =
   | '/home'
   | '/admin/brands'
   | '/brand/catalog'
+  | '/portal-only'
+  | '/get-the-app'
   | '/';
 
 export type LoadedProfileResult = {

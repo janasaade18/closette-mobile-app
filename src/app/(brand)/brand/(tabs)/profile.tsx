@@ -1,3 +1,1 @@
-import BrandProfileScreen from '@/features/brands/screens/BrandProfileScreen';
-
-export default BrandProfileScreen;
+export { default } from '@/features/auth/PortalOnlyRedirect';

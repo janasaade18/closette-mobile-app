@@ -1,3 +1,1 @@
-import AddUserScreen from '@/features/admin/screens/AddUserScreen';
-
-export default AddUserScreen;
+export { default } from '@/features/auth/PortalOnlyRedirect';

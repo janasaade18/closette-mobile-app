@@ -1,13 +1,15 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
+import { confirmLogout } from '@/features/auth/confirmLogout';
 import { PasswordChangeForm } from '@/features/auth/components/PasswordChangeForm';
 import { authErrorMessage } from '@/features/auth/userProfile';
-import { Field, PrimaryButton, ProgressLabel, StatusBlock } from '@/features/brands/components/FormKit';
+import { Field, PrimaryButton, ProgressLabel, StatusBlock } from '@/components/FormKit';
+import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 import {
   optionalEmail,
   optionalInstagram,
@@ -26,6 +28,7 @@ import { BRAND_CATEGORIES, type CatalogBrand } from '@/features/catalog/types';
 export default function BrandProfileScreen() {
   const router = useRouter();
   const { brandId, brandActive, profile, signOut } = useAuth();
+  const { isWide } = usePortalLayout();
   const [brand, setBrand] = useState<CatalogBrand | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -145,16 +148,9 @@ export default function BrandProfileScreen() {
   };
 
   const logout = () => {
-    Alert.alert('Log out?', 'You can sign in again whenever you want.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Log out',
-        style: 'destructive',
-        onPress: () => {
-          void signOut().then(() => router.replace('/sign-in'));
-        },
-      },
-    ]);
+    confirmLogout(() => {
+      void signOut().then(() => router.replace('/sign-in'));
+    });
   };
 
   const logoPreview = removeLogo ? null : logoUri || brand?.logoUrl;
@@ -162,7 +158,9 @@ export default function BrandProfileScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}
+        keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Brand profile</Text>
         {loading ? <StatusBlock title="Loading profile" /> : null}
         {!loading && error && !brand ? (
@@ -246,7 +244,9 @@ export default function BrandProfileScreen() {
             <PrimaryButton label="Preview as users see it" onPress={() => router.push({ pathname: '/brand/preview', params: { brandId } })} />
 
             <Text style={styles.section}>Account</Text>
-            <Text style={styles.email}>{profile?.email}</Text>
+            <Text style={styles.email} numberOfLines={1}>
+              {profile?.email}
+            </Text>
             <PasswordChangeForm />
             <PrimaryButton label="Log out" onPress={logout} />
           </>
@@ -259,6 +259,8 @@ export default function BrandProfileScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.light.canvas },
   content: { paddingHorizontal: PageGutter, paddingTop: 20, paddingBottom: 120, gap: 12 },
+  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center', paddingBottom: 40 },
+  narrowForm: { paddingBottom: 140 },
   title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
   banner: { padding: 12, borderRadius: 16, backgroundColor: Colors.light.sandTile },
   bannerText: { fontFamily: Typeface.body, color: Colors.light.primary, lineHeight: 20 },

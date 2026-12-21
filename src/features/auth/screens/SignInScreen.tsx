@@ -16,6 +16,9 @@ import { type PostAuthRoute, useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 
 interface SignInScreenProps {
+  title?: string;
+  subtitle?: string;
+  variant?: 'app' | 'portal';
   onComplete?: (nextRoute: PostAuthRoute) => void;
   onSignUp?: () => void;
   onForgotPassword?: (email: string) => void;
@@ -26,6 +29,9 @@ function isValidEmail(value: string) {
 }
 
 export default function SignInScreen({
+  title = 'Welcome back',
+  subtitle = 'Sign in to continue to your Closette.',
+  variant = 'app',
   onComplete,
   onSignUp,
   onForgotPassword,
@@ -37,6 +43,7 @@ export default function SignInScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const portal = variant === 'portal';
 
   const handleSignIn = async () => {
     if (loading) return;
@@ -62,95 +69,90 @@ export default function SignInScreen({
     }
   };
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Text style={styles.brand}>CLOSETTE</Text>
-        </View>
+  const form = (
+    <>
+      <View style={[styles.header, portal && styles.portalHeader]}>
+        <Text style={styles.brand}>CLOSETTE</Text>
+      </View>
 
-        <View style={styles.content}>
-          <Text style={styles.title}>Welcome back</Text>
-          <Text style={styles.subtitle}>Sign in to continue to your Closette.</Text>
+      <View style={[styles.content, portal && styles.portalContent]}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={[styles.subtitle, portal && styles.portalSubtitle]}>{subtitle}</Text>
 
-          <Text style={styles.label}>Email</Text>
+        <Text style={[styles.label, portal && styles.portalLabel]}>Email</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Your email"
+          placeholderTextColor={Colors.light.textSecondary}
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          editable={!loading}
+        />
+
+        <Text style={[styles.label, portal && styles.portalLabel]}>Password</Text>
+        <View style={styles.passwordRow}>
           <TextInput
-            style={styles.input}
-            placeholder="Your email"
+            ref={passwordRef}
+            style={[styles.input, styles.passwordInput]}
+            placeholder="Your password"
             placeholderTextColor={Colors.light.textSecondary}
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
             autoCapitalize="none"
             autoCorrect={false}
-            autoComplete="email"
-            textContentType="emailAddress"
-            returnKeyType="next"
-            blurOnSubmit={false}
-            onSubmitEditing={() => passwordRef.current?.focus()}
-            editable={!loading}
-          />
-
-          <Text style={styles.label}>Password</Text>
-          <View style={styles.passwordRow}>
-            <TextInput
-              ref={passwordRef}
-              style={[styles.input, styles.passwordInput]}
-              placeholder="Your password"
-              placeholderTextColor={Colors.light.textSecondary}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="password"
-              textContentType="password"
-              returnKeyType="done"
-              onSubmitEditing={() => {
-                void handleSignIn();
-              }}
-              editable={!loading}
-            />
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-              onPress={() => setShowPassword((current) => !current)}
-              style={styles.eye}>
-              <Text style={styles.eyeText}>{showPassword ? 'Hide' : 'Show'}</Text>
-            </TouchableOpacity>
-          </View>
-
-          {onForgotPassword ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={styles.forgotButton}
-              onPress={() => onForgotPassword(email.trim())}
-              disabled={loading}>
-              <Text style={styles.forgotText}>Forgot password?</Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-          <TouchableOpacity
-            style={[styles.button, loading && styles.buttonDisabled]}
-            onPress={() => {
+            autoComplete="password"
+            textContentType="password"
+            returnKeyType="done"
+            onSubmitEditing={() => {
               void handleSignIn();
             }}
-            activeOpacity={0.8}
-            disabled={loading}>
-            {loading ? (
-              <ActivityIndicator color={Colors.light.background} />
-            ) : (
-              <Text style={styles.buttonText}>Sign In</Text>
-            )}
+            editable={!loading}
+          />
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+            onPress={() => setShowPassword((current) => !current)}
+            style={styles.eye}>
+            <Text style={styles.eyeText}>{showPassword ? 'Hide' : 'Show'}</Text>
           </TouchableOpacity>
+        </View>
 
+        {onForgotPassword ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.forgotButton}
+            onPress={() => onForgotPassword(email.trim())}
+            disabled={loading}>
+            <Text style={styles.forgotText}>Forgot password?</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+        <TouchableOpacity
+          style={[styles.button, loading && styles.buttonDisabled]}
+          onPress={() => {
+            void handleSignIn();
+          }}
+          activeOpacity={0.8}
+          disabled={loading}>
+          {loading ? (
+            <ActivityIndicator color={Colors.light.background} />
+          ) : (
+            <Text style={styles.buttonText}>Sign In</Text>
+          )}
+        </TouchableOpacity>
+
+        {onSignUp ? (
           <TouchableOpacity
             style={styles.signUpButton}
             onPress={onSignUp}
@@ -161,7 +163,31 @@ export default function SignInScreen({
               <Text style={styles.signUpBold}>Sign Up</Text>
             </Text>
           </TouchableOpacity>
-        </View>
+        ) : null}
+      </View>
+    </>
+  );
+
+  if (portal) {
+    return (
+      <ScrollView
+        style={styles.portalScreen}
+        contentContainerStyle={styles.portalScroll}
+        keyboardShouldPersistTaps="handled">
+        <View style={styles.portalCard}>{form}</View>
+      </ScrollView>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        {form}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -190,6 +216,36 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  portalScreen: {
+    flex: 1,
+    backgroundColor: Colors.light.background,
+  },
+  portalScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: PageGutter,
+  },
+  portalCard: {
+    width: '100%',
+    maxWidth: 420,
+    padding: 28,
+    borderRadius: 24,
+    backgroundColor: Colors.light.backgroundElement,
+  },
+  portalHeader: {
+    marginBottom: 20,
+  },
+  portalContent: {
+    flex: 0,
+  },
+  portalSubtitle: {
+    marginBottom: 20,
+  },
+  portalLabel: {
+    marginTop: 14,
   },
   title: {
     fontSize: 28,

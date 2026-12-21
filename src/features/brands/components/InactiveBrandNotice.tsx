@@ -3,7 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
-import { PrimaryButton } from '@/features/brands/components/FormKit';
+import { PrimaryButton } from '@/components/FormKit';
 
 export function InactiveBrandNotice() {
   const { signOut } = useAuth();

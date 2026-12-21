@@ -1,3 +1,1 @@
-import AdminProfileScreen from '@/features/admin/screens/AdminProfileScreen';
-
-export default AdminProfileScreen;
+export { default } from '@/features/auth/PortalOnlyRedirect';
