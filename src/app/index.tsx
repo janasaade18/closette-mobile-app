@@ -78,8 +78,10 @@ export default function IndexRoute() {
   };
 
   const handleIntroDone = () => {
-    setShowingIntro(false);
     router.push('/sign-up');
+    setTimeout(() => {
+      setShowingIntro(false);
+    }, 400);
   };
 
   const handleRetryProfile = async () => {
