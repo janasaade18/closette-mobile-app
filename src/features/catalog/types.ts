@@ -71,6 +71,8 @@ export type CatalogProduct = {
   measureStatus: MeasureStatus | null;
   measureModelVersion: string | null;
   isActive: boolean;
+  isFeatured: boolean;
+  featuredAt: string | null;
   updatedAt: string;
 };
 

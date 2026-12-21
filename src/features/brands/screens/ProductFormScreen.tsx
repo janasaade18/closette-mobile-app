@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -32,6 +33,7 @@ import {
   fetchOwnedProducts,
   pickCatalogImageFromCamera,
   pickCatalogImageFromLibrary,
+  setProductFeatured,
   updateProduct,
   brandImageUrl,
 } from '@/features/catalog/api';
@@ -103,6 +105,9 @@ export default function ProductFormScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [featured, setFeatured] = useState(false);
+  const [featuredBusy, setFeaturedBusy] = useState(false);
+  const [featuredError, setFeaturedError] = useState<string | null>(null);
 
   const jewelry = isJewelryCategory(category);
 
@@ -143,6 +148,7 @@ export default function ProductFormScreen() {
           setMeasureStatus(product.measureStatus);
           setMeasureModelVersion(product.measureModelVersion);
           setUseDisplayForMeasure(!product.measureImagePath);
+          setFeatured(product.isFeatured);
         }
       } catch (err) {
         if (active) setError(authErrorMessage(err));
@@ -465,6 +471,35 @@ export default function ProductFormScreen() {
           ))}
         </View>
 
+        <View style={styles.featuredRow}>
+          <View style={styles.featuredCopy}>
+            <Text style={styles.sectionLabel}>Featured</Text>
+            <Text style={styles.featuredLabel}>Feature in the Closette app</Text>
+            <Text style={styles.helper}>Up to 4 featured products.</Text>
+            {!editing ? <Text style={styles.helper}>Save the product first.</Text> : null}
+            {featuredError ? <Text style={styles.error}>{featuredError}</Text> : null}
+          </View>
+          <Switch
+            accessibilityLabel="Feature in the Closette app"
+            value={featured}
+            disabled={!editing || featuredBusy}
+            onValueChange={(next) => {
+              if (!existing) return;
+              setFeaturedBusy(true);
+              setFeaturedError(null);
+              void setProductFeatured(existing.id, next)
+                .then((product) => {
+                  setFeatured(product.isFeatured);
+                  setExisting(product);
+                })
+                .catch((err) => setFeaturedError(authErrorMessage(err)))
+                .finally(() => setFeaturedBusy(false));
+            }}
+            trackColor={{ false: Colors.light.border, true: Colors.light.primary }}
+            thumbColor={Colors.light.onPrimary}
+          />
+        </View>
+
         {jewelry ? (
           <View style={styles.jewelryBlock}>
             <Text style={styles.sectionLabel}>Measurement Photo</Text>
@@ -632,6 +667,16 @@ const styles = StyleSheet.create({
   photo: { width: '100%', height: '100%' },
   photoText: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
   categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  featuredRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 20,
+    backgroundColor: Colors.light.backgroundElement,
+  },
+  featuredCopy: { flex: 1, minWidth: 0, gap: 4 },
+  featuredLabel: { fontFamily: Typeface.body, fontSize: 15, color: Colors.light.primary },
   chip: {
     paddingHorizontal: 12,
     height: 36,
