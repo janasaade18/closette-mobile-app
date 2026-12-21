@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import {
   ActivityIndicator,
@@ -65,6 +65,14 @@ import {
 import { sendOutfitFeedback } from '@/features/muse/services/museApi';
 import { catalogProductById } from '@/features/catalog/api';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
+import {
+  buildDailyOutfitFromMuse,
+  loadCachedDailyOutfit,
+  replaceOutfitInDailyCache,
+  replacePieceInDailyCache,
+  setDailyUpdateNotice,
+} from '@/features/daily/dailyStore';
+import { slotFromMuseRole, type DailyPieceSlot } from '@/features/daily/types';
 
 type Message = {
   id: string | number;
@@ -99,6 +107,18 @@ function weatherLabel(
 
 export default function MuseChatScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    context?: string;
+    prompt?: string;
+    piece?: string;
+    shop?: string;
+  }>();
+  const isDailyContext = params.context === 'daily';
+  const initialPrompt = typeof params.prompt === 'string' ? params.prompt.trim() : '';
+  const swapPieceParam =
+    typeof params.piece === 'string' ? params.piece.trim().toLowerCase() : '';
+  const shopEnabledParam = params.shop === '1' || params.shop === 'true';
+
   const insets = useSafeAreaInsets();
   const { user, profile, setProfile, refreshProfile } = useAuth();
   const listRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -106,6 +126,7 @@ export default function MuseChatScreen() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const nextMessageId = useRef(2);
   const autoStarted = useRef(false);
+  const dailyPromptSent = useRef(false);
   const threadIdRef = useRef<string | null>(null);
   const memoryRef = useRef<MuseUserMemory>({ summary: '', facts: [] });
 
@@ -430,6 +451,60 @@ export default function MuseChatScreen() {
             (live?.source === 'live' ? live.longitude : undefined),
         };
 
+        if (isDailyContext) {
+          const cachedDaily = await loadCachedDailyOutfit(user.id);
+          if (cancelled) return;
+          const dailyContext: ChatContext = {
+            ...weatherBase,
+            occasion: cachedDaily?.occasion ?? 'casual',
+            occasionLabel:
+              cachedDaily?.occasion === 'formal'
+                ? 'Formal'
+                : cachedDaily?.occasion === 'smart-casual'
+                  ? 'Smart casual'
+                  : 'Casual',
+            weather: Object.keys(weatherBase.weather).length
+              ? weatherBase.weather
+              : (cachedDaily?.weather ?? {}),
+            lastOutfitItemIds: cachedDaily?.pieces.map((p) => p.id) ?? [],
+            dailyOutfit: cachedDaily
+              ? {
+                  recommendationId: cachedDaily.recommendationId,
+                  outfitId: cachedDaily.outfitId,
+                  pieces: cachedDaily.pieces.map((p) => ({
+                    id: p.id,
+                    slot: p.slot,
+                    name: p.name,
+                    source: p.source,
+                  })),
+                  reason: cachedDaily.reason,
+                }
+              : undefined,
+            enableMarketplace: shopEnabledParam,
+          };
+          setContext(dailyContext);
+          contextRef.current = dailyContext;
+          setWardrobe(rows);
+          const created = await createMuseThread(user.id, {
+            title: "Today's look",
+            context: dailyContext,
+          });
+          if (cancelled) return;
+          setThreadId(created.id);
+          threadIdRef.current = created.id;
+          autoStarted.current = true;
+          setMessages([
+            {
+              id: 1,
+              from: 'muse',
+              text: cachedDaily
+                ? `I have today's ${cachedDaily.pieces.length}-piece look pulled up. Tell me what you'd like to swap or adjust.`
+                : 'Tell me what you want to adjust for today’s outfit.',
+            },
+          ]);
+          return;
+        }
+
         const latest = existingThreads[0] ?? null;
         if (latest) {
           const stored = await loadMuseMessages(latest.id).catch(() => []);
@@ -528,7 +603,14 @@ export default function MuseChatScreen() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, profile?.location, profile?.weather_aware, setProfile]);
+  }, [
+    user?.id,
+    profile?.location,
+    profile?.weather_aware,
+    setProfile,
+    isDailyContext,
+    shopEnabledParam,
+  ]);
 
   useEffect(() => {
     if (loadingCloset || autoStarted.current || !user?.id) {
@@ -546,6 +628,49 @@ export default function MuseChatScreen() {
       },
     ]);
   }, [append, loadingCloset, user?.id, wardrobe.length]);
+
+  useEffect(() => {
+    if (
+      !isDailyContext ||
+      !initialPrompt ||
+      loadingCloset ||
+      dailyPromptSent.current ||
+      !user?.id
+    ) {
+      return;
+    }
+    dailyPromptSent.current = true;
+    void askMuse(initialPrompt);
+  }, [askMuse, initialPrompt, isDailyContext, loadingCloset, user?.id]);
+
+  const useOutfitForToday = async (payload: ChatOutfitPayload) => {
+    if (!user?.id) return;
+    const byId = new Map<string, ClosetGarment>();
+    for (const item of wardrobe) byId.set(item.id, item);
+
+    const built = buildDailyOutfitFromMuse({
+      outfit: payload.outfit,
+      recommendationId: payload.recommendationId,
+      wardrobeById: byId,
+      occasion: contextRef.current.occasion,
+      weather: contextRef.current.weather,
+    });
+
+    if (swapPieceParam) {
+      const targetSlot: DailyPieceSlot = slotFromMuseRole(swapPieceParam);
+      const replacement = built.pieces.find((p) => p.slot === targetSlot);
+      if (replacement) {
+        await replacePieceInDailyCache(user.id, targetSlot, replacement);
+        setDailyUpdateNotice("Updated today's look");
+        router.back();
+        return;
+      }
+    }
+
+    await replaceOutfitInDailyCache(user.id, built);
+    setDailyUpdateNotice("Updated today's look");
+    router.back();
+  };
 
   const sendMessage = (raw = draft) => {
     void askMuse(raw);
@@ -958,6 +1083,13 @@ export default function MuseChatScreen() {
                         )}
                       </View>
                       <View style={styles.cardActions}>
+                        {isDailyContext ? (
+                          <Pressable
+                            style={styles.tryButton}
+                            onPress={() => void useOutfitForToday(message.outfit!)}>
+                            <Text style={styles.tryText}>Use for today</Text>
+                          </Pressable>
+                        ) : null}
                         <Pressable
                           style={styles.secondaryAction}
                           onPress={() => void feedback(message.outfit!, 'save')}>
@@ -968,11 +1100,13 @@ export default function MuseChatScreen() {
                           onPress={() => void feedback(message.outfit!, 'like')}>
                           <Text style={styles.secondaryActionText}>Like</Text>
                         </Pressable>
-                        <Pressable
-                          style={styles.tryButton}
-                          onPress={() => tryOutfit(message.outfit!)}>
-                          <Text style={styles.tryText}>Try on</Text>
-                        </Pressable>
+                        {!isDailyContext ? (
+                          <Pressable
+                            style={styles.tryButton}
+                            onPress={() => tryOutfit(message.outfit!)}>
+                            <Text style={styles.tryText}>Try on</Text>
+                          </Pressable>
+                        ) : null}
                       </View>
                     </View>
                   ) : null}

@@ -17,6 +17,7 @@ export type PlaceCoords = {
 export type LiveWeatherResult =
   | {
       weather: MuseWeather;
+      rainChance?: number | null;
       source: 'live';
       label: string;
       latitude: number;
@@ -24,6 +25,7 @@ export type LiveWeatherResult =
     }
   | {
       weather: null;
+      rainChance?: null;
       source: 'unavailable';
       label?: string;
       reason: string;
@@ -135,7 +137,7 @@ async function forecastAt(
 ): Promise<LiveWeatherResult> {
   const wxUrl =
     `https://api.open-meteo.com/v1/forecast?latitude=${latitude}` +
-    `&longitude=${longitude}&current=temperature_2m,weather_code`;
+    `&longitude=${longitude}&current=temperature_2m,weather_code&daily=precipitation_probability_max&forecast_days=1&timezone=auto`;
   const wxRes = await fetch(wxUrl);
   if (!wxRes.ok) {
     return {
@@ -147,6 +149,7 @@ async function forecastAt(
   }
   const wxJson = (await wxRes.json()) as {
     current?: { temperature_2m?: number; weather_code?: number };
+    daily?: { precipitation_probability_max?: (number | null)[] };
   };
   const temp = wxJson.current?.temperature_2m;
   if (typeof temp !== 'number') {
@@ -163,12 +166,15 @@ async function forecastAt(
     temp <= 8 && condition !== 'rain' && condition !== 'snow'
       ? 'cold'
       : condition;
+  const rawRain = wxJson.daily?.precipitation_probability_max?.[0];
+  const rainChance = typeof rawRain === 'number' ? Math.round(rawRain) : null;
 
   return {
     weather: {
       temperature_c: Math.round(temp),
       ...(dressedCondition ? { condition: dressedCondition } : {}),
     },
+    rainChance,
     source: 'live',
     label,
     latitude,
