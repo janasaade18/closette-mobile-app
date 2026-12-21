@@ -41,6 +41,13 @@ import {
 
 const LIGHTING_RED = '#D93025';
 
+/**
+ * JPEG quality for garment photos. The photo is uploaded twice (to read it,
+ * then to save it), and the models work at 1024-2048 px, so 0.8 looks the same
+ * to them as 0.92 at roughly half the upload on a slow connection.
+ */
+const GARMENT_PHOTO_QUALITY = 0.8;
+
 type DetectedColor = NonNullable<GarmentAppearanceResult['garments'][number]['color']>;
 
 /** The detected color, renamed if the user picked another one. The server adds the swatch. */
@@ -250,7 +257,7 @@ export default function GarmentClassificationScreen({
 
     const photo = await ImagePicker.launchCameraAsync({
       allowsEditing: false,
-      quality: 0.92,
+      quality: GARMENT_PHOTO_QUALITY,
     });
 
     if (!photo.canceled) {
@@ -268,7 +275,7 @@ export default function GarmentClassificationScreen({
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: false,
-      quality: 0.92,
+      quality: GARMENT_PHOTO_QUALITY,
       ...COMPATIBLE_PHOTO,
     });
 
