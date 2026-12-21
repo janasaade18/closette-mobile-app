@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
-import { saveGarmentToCloset } from '@/features/closet/services/closetApi';
+import { cutoutTips, saveGarmentToCloset } from '@/features/closet/services/closetApi';
 import {
   COLOR_OPTIONS,
   PATTERN_OPTIONS,
@@ -385,10 +385,11 @@ export default function GarmentClassificationScreen({
         });
       }
 
-      await saveGarmentToCloset(imageUri, user.id);
+      const saved = await saveGarmentToCloset(imageUri, user.id);
+      const tips = cutoutTips(saved);
       Alert.alert(
         'Saved to closet',
-        `${displayName(selected.subcategory)} is now in My closet.`,
+        [`${displayName(selected.subcategory)} is now in My closet.`, ...tips].join('\n\n'),
       );
       onBack?.();
     } catch (err) {
