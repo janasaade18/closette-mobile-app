@@ -8,15 +8,17 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
-import { StatusBlock } from '@/features/brands/components/FormKit';
+import { StatusBlock } from '@/components/FormKit';
 import { fetchBrand, fetchOwnedProducts } from '@/features/catalog/api';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
+import { usePortalLayout } from '@/features/portal/useLayout';
 
 type Filter = 'all' | 'active' | 'hidden';
 
 export default function BrandCatalogScreen() {
   const router = useRouter();
   const { brandId, brandActive } = useAuth();
+  const { isWide } = usePortalLayout();
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -90,28 +92,32 @@ export default function BrandCatalogScreen() {
         {!loading && !error && visible.length === 0 ? (
           <StatusBlock title="No products yet" body="Add a product with a photo to start this catalog." />
         ) : null}
-        {visible.map((product) => (
-          <Pressable
-            key={product.id}
-            accessibilityRole="button"
-            onPress={() =>
-              router.push({ pathname: '/brand/product/[productId]', params: { productId: product.id } })
-            }
-            style={styles.card}>
-            {product.imageUrl ? (
-              <Image source={{ uri: product.imageUrl }} style={styles.photo} />
-            ) : (
-              <View style={styles.photo} />
-            )}
-            <View style={styles.copy}>
-              <Text style={styles.name}>{product.name}</Text>
-              <Text style={styles.meta}>
-                {product.isActive ? 'Visible' : 'Hidden'}
-                {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
-              </Text>
-            </View>
-          </Pressable>
-        ))}
+        <View style={isWide ? styles.grid : undefined}>
+          {visible.map((product) => (
+            <Pressable
+              key={product.id}
+              accessibilityRole="button"
+              onPress={() =>
+                router.push({ pathname: '/brand/product/[productId]', params: { productId: product.id } })
+              }
+              style={isWide ? styles.gridCard : styles.card}>
+              {product.imageUrl ? (
+                <Image source={{ uri: product.imageUrl }} style={isWide ? styles.gridPhoto : styles.photo} />
+              ) : (
+                <View style={isWide ? styles.gridPhoto : styles.photo} />
+              )}
+              <View style={styles.copy}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {product.name}
+                </Text>
+                <Text style={styles.meta} numberOfLines={1}>
+                  {product.isActive ? 'Visible' : 'Hidden'}
+                  {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -159,7 +165,24 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.backgroundElement,
   },
   photo: { width: 64, height: 64, borderRadius: 16, backgroundColor: Colors.light.softBlue },
-  copy: { flex: 1 },
+  copy: { flex: 1, minWidth: 0 },
   name: { fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
   meta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  gridCard: {
+    flexBasis: 220,
+    flexGrow: 1,
+    maxWidth: 260,
+    minWidth: 0,
+    padding: 10,
+    borderRadius: 20,
+    backgroundColor: Colors.light.backgroundElement,
+    gap: 10,
+  },
+  gridPhoto: {
+    width: '100%',
+    height: 140,
+    borderRadius: 16,
+    backgroundColor: Colors.light.softBlue,
+  },
 });

@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import MapView, { Marker } from './PlaceMap';
 import * as Location from 'expo-location';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';

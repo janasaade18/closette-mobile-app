@@ -17,7 +17,8 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
-import { Field, PrimaryButton, ProgressLabel } from '@/features/brands/components/FormKit';
+import { Field, PrimaryButton, ProgressLabel } from '@/components/FormKit';
+import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 import {
   confidenceBandLabel,
   detectNecklaceMeasurements,
@@ -65,6 +66,7 @@ function pickPhoto(): Promise<string | null> {
 }
 
 export default function ProductFormScreen() {
+  const { isWide } = usePortalLayout();
   const router = useRouter();
   const { brandId, brandActive } = useAuth();
   const { productId } = useLocalSearchParams<{ productId?: string }>();
@@ -396,7 +398,9 @@ export default function ProductFormScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}
+        keyboardShouldPersistTaps="handled">
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
@@ -586,6 +590,8 @@ export default function ProductFormScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.light.canvas },
   content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 48, gap: 14 },
+  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center' },
+  narrowForm: { paddingBottom: 56 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 15 },
   title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,6 +14,9 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 
 interface SignInScreenProps {
+  title?: string;
+  subtitle?: string;
+  variant?: 'app' | 'portal';
   onComplete?: () => void;
   onSignUp?: () => void;
 }
@@ -21,13 +25,20 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-export default function SignInScreen({ onComplete, onSignUp }: SignInScreenProps) {
+export default function SignInScreen({
+  title = 'Welcome back',
+  subtitle = 'Sign in to continue to your Closette.',
+  variant = 'app',
+  onComplete,
+  onSignUp,
+}: SignInScreenProps) {
   const { signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const portal = variant === 'portal';
 
   const handleSignIn = async () => {
     setError(null);
@@ -52,17 +63,17 @@ export default function SignInScreen({ onComplete, onSignUp }: SignInScreenProps
     }
   };
 
-  return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+  const form = (
+    <>
+      <View style={[styles.header, portal && styles.portalHeader]}>
         <Text style={styles.brand}>CLOSETTE</Text>
       </View>
 
-      <View style={styles.content}>
-        <Text style={styles.title}>Welcome back</Text>
-        <Text style={styles.subtitle}>Sign in to continue to your Closette.</Text>
+      <View style={[styles.content, portal && styles.portalContent]}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={[styles.subtitle, portal && styles.portalSubtitle]}>{subtitle}</Text>
 
-        <Text style={styles.label}>Email</Text>
+        <Text style={[styles.label, portal && styles.portalLabel]}>Email</Text>
         <TextInput
           style={styles.input}
           placeholder="Your email"
@@ -75,7 +86,7 @@ export default function SignInScreen({ onComplete, onSignUp }: SignInScreenProps
           editable={!loading}
         />
 
-        <Text style={styles.label}>Password</Text>
+        <Text style={[styles.label, portal && styles.portalLabel]}>Password</Text>
         <View style={styles.passwordRow}>
           <TextInput
             style={[styles.input, styles.passwordInput]}
@@ -112,19 +123,34 @@ export default function SignInScreen({ onComplete, onSignUp }: SignInScreenProps
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.signUpButton}
-          onPress={onSignUp}
-          activeOpacity={0.7}
-          disabled={loading}>
-          <Text style={styles.signUpText}>
-            Don&#39;t have an account?{' '}
-            <Text style={styles.signUpBold}>Sign Up</Text>
-          </Text>
-        </TouchableOpacity>
+        {onSignUp ? (
+          <TouchableOpacity
+            style={styles.signUpButton}
+            onPress={onSignUp}
+            activeOpacity={0.7}
+            disabled={loading}>
+            <Text style={styles.signUpText}>
+              Don&#39;t have an account?{' '}
+              <Text style={styles.signUpBold}>Sign Up</Text>
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
-    </View>
+    </>
   );
+
+  if (portal) {
+    return (
+      <ScrollView
+        style={styles.portalScreen}
+        contentContainerStyle={styles.portalScroll}
+        keyboardShouldPersistTaps="handled">
+        <View style={styles.portalCard}>{form}</View>
+      </ScrollView>
+    );
+  }
+
+  return <View style={styles.container}>{form}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -146,6 +172,36 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  portalScreen: {
+    flex: 1,
+    backgroundColor: Colors.light.background,
+  },
+  portalScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: PageGutter,
+  },
+  portalCard: {
+    width: '100%',
+    maxWidth: 420,
+    padding: 28,
+    borderRadius: 24,
+    backgroundColor: Colors.light.backgroundElement,
+  },
+  portalHeader: {
+    marginBottom: 20,
+  },
+  portalContent: {
+    flex: 0,
+  },
+  portalSubtitle: {
+    marginBottom: 20,
+  },
+  portalLabel: {
+    marginTop: 14,
   },
   title: {
     fontSize: 28,

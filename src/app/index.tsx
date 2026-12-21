@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 
 import { useAuth } from '@/features/auth/AuthContext';
 import { roleHome } from '@/features/auth/roleHome';
+import { isPortal } from '@/features/auth/surface';
 import AccentScreen from '@/onboarding/screens/AccentScreen';
 import BasicInfoScreen from '@/onboarding/screens/BasicInfoScreen';
 import DoneScreen from '@/onboarding/screens/DoneScreen';
@@ -23,6 +24,11 @@ export default function IndexRoute() {
 
   useEffect(() => {
     if (loading || !splashDone) {
+      return;
+    }
+
+    if (!isPortal && session && (isAdmin || brandId)) {
+      router.replace('/portal-only');
       return;
     }
 
@@ -66,6 +72,10 @@ export default function IndexRoute() {
     return (
       <SplashScreen
         onFinish={() => {
+          if (!isPortal && (isAdmin || brandId)) {
+            router.replace('/portal-only');
+            return;
+          }
           router.replace(profile?.must_change_password ? '/change-password' : roleHome(isAdmin, brandId));
         }}
       />

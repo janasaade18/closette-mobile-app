@@ -7,11 +7,13 @@ import { SymbolView } from 'expo-symbols';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { createBrandAccount } from '@/features/brands/adminApi';
-import { Field, PasswordField, PrimaryButton, ProgressLabel } from '@/features/brands/components/FormKit';
+import { Field, PasswordField, PrimaryButton, ProgressLabel } from '@/components/FormKit';
 import { pickCatalogImage, updateBrandProfile } from '@/features/catalog/api';
+import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 
 export default function AddBrandScreen() {
   const router = useRouter();
+  const { isWide } = usePortalLayout();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [email, setEmail] = useState('');
@@ -86,7 +88,9 @@ export default function AddBrandScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}
+        keyboardShouldPersistTaps="handled">
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
@@ -130,6 +134,8 @@ export default function AddBrandScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.light.canvas },
   content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 40, gap: 14 },
+  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center' },
+  narrowForm: { paddingBottom: 56 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 15 },
   title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },

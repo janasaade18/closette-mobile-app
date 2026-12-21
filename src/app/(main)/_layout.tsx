@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { roleHome } from '@/features/auth/roleHome';
+import { isPortal } from '@/features/auth/surface';
 import { usePasswordGate } from '@/features/auth/usePasswordGate';
 
 export default function MainLayout() {
@@ -14,6 +15,10 @@ export default function MainLayout() {
 
   useEffect(() => {
     if (loading) {
+      return;
+    }
+    if (isPortal) {
+      router.replace(session ? '/get-the-app' : '/sign-in');
       return;
     }
     if (!session) {
@@ -34,7 +39,7 @@ export default function MainLayout() {
     }
   }, [loading, session, profile, isAdmin, brandId, router]);
 
-  if (loading || !session || profile?.must_change_password || isAdmin || brandId) {
+  if (loading || !session || profile?.must_change_password || isAdmin || brandId || isPortal) {
     return (
       <View style={styles.waiting}>
         <ActivityIndicator color={Colors.light.primary} />

@@ -7,7 +7,7 @@ import { SymbolView } from 'expo-symbols';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { resetBrandPassword, setBrandActive } from '@/features/brands/adminApi';
-import { Field, PasswordField, PrimaryButton, StatusBlock } from '@/features/brands/components/FormKit';
+import { Field, PasswordField, PrimaryButton, StatusBlock } from '@/components/FormKit';
 import {
   deleteProduct,
   fetchBrand,
@@ -16,10 +16,12 @@ import {
   updateBrandProfile,
 } from '@/features/catalog/api';
 import { formatPrice, type CatalogBrand, type CatalogProduct } from '@/features/catalog/types';
+import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 
 export default function BrandAdminDetailScreen() {
   const router = useRouter();
   const { brandId } = useLocalSearchParams<{ brandId: string }>();
+  const { isWide } = usePortalLayout();
   const [brand, setBrand] = useState<CatalogBrand | null>(null);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [name, setName] = useState('');
@@ -140,7 +142,7 @@ export default function BrandAdminDetailScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
@@ -181,7 +183,9 @@ export default function BrandAdminDetailScreen() {
             {products.map((product) => (
               <View key={product.id} style={styles.product}>
                 <View style={styles.productCopy}>
-                  <Text style={styles.productName}>{product.name}</Text>
+                  <Text style={styles.productName} numberOfLines={1}>
+                    {product.name}
+                  </Text>
                   <Text style={styles.meta}>
                     {product.isActive ? 'Visible' : 'Hidden'}
                     {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
@@ -203,6 +207,8 @@ export default function BrandAdminDetailScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.light.canvas },
   content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 40 },
+  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center' },
+  narrowForm: { paddingBottom: 56 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 16 },
   backText: { fontFamily: Typeface.body, fontSize: 16, color: Colors.light.primary },
   body: { gap: 12 },
@@ -224,7 +230,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: Colors.light.backgroundElement,
   },
-  productCopy: { flex: 1 },
+  productCopy: { flex: 1, minWidth: 0 },
   productName: { fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
   meta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
   remove: { fontFamily: Typeface.bodyStrong, color: Colors.light.rust, fontSize: 14 },

@@ -8,12 +8,14 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { fetchClients, resetClientPassword, setClientActive, type ClientRow } from '@/features/admin/api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
-import { PasswordField, PrimaryButton, StatusBlock } from '@/features/brands/components/FormKit';
+import { PasswordField, PrimaryButton, StatusBlock } from '@/components/FormKit';
+import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 
 export default function UserDetailScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { userId } = useLocalSearchParams<{ userId: string }>();
+  const { isWide } = usePortalLayout();
   const [person, setPerson] = useState<ClientRow | null>(null);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(true);
@@ -90,7 +92,7 @@ export default function UserDetailScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
           <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={Colors.light.primary} size={20} />
           <Text style={styles.backText}>Users</Text>
@@ -99,8 +101,12 @@ export default function UserDetailScreen() {
         {!loading && !person ? <StatusBlock title="User not found" /> : null}
         {person ? (
           <View style={styles.body}>
-            <Text style={styles.title}>{person.display_name || 'Closette member'}</Text>
-            <Text style={styles.meta}>{person.email}</Text>
+            <Text style={styles.title} numberOfLines={1}>
+              {person.display_name || 'Closette member'}
+            </Text>
+            <Text style={styles.meta} numberOfLines={1}>
+              {person.email}
+            </Text>
             <Text style={styles.meta}>
               {person.role} · {person.disabled_at ? 'Inactive' : 'Active'} · joined {person.created_at.slice(0, 10)}
             </Text>
@@ -122,6 +128,8 @@ export default function UserDetailScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.light.canvas },
   content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 40, gap: 12 },
+  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center' },
+  narrowForm: { paddingBottom: 56 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { fontFamily: Typeface.body, fontSize: 16, color: Colors.light.primary },
   body: { gap: 12 },
