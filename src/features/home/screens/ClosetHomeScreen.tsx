@@ -55,7 +55,7 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
     ) : null}
     <View style={styles.recentSection}><Text style={styles.sectionTitle}>Recently added</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recentItems}><OutfitItem kind="shirt" background={Colors.light.softBlue} color={Colors.light.blueSlate} recent /><OutfitItem kind="pants" background={Colors.light.sand} recent /><OutfitItem kind="shoe" background={Colors.light.backgroundElement} recent /><OutfitItem kind="shirt" background={Colors.light.softBlue} recent /></ScrollView></View>
   </ScrollView>
-  <FeaturedProductSheet product={featuredProduct} returnTo="/home" onClose={() => setFeaturedProduct(null)} />
+  <FeaturedProductSheet product={featuredProduct} returnTo="/home" buySource="home" onClose={() => setFeaturedProduct(null)} />
   </View></SafeAreaView>;
 }
 function QuickAction({ icon, title, onPress }: { icon: QuickActionIcon; title: string; onPress: () => void }) {

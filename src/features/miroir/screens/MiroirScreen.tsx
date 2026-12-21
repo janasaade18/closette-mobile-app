@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors, Typeface } from '@/constants/theme';
 import AccessoriesIcon from '@/components/AccessoriesIcon';
 import { fetchActiveCatalog } from '@/features/catalog/api';
+import { isSafeBuyUrl, openBuyLink } from '@/features/shop/buy';
 
 type Category = 'Shoes' | 'Accessories';
 type Source = 'closet' | 'brand';
@@ -22,8 +23,9 @@ type ShopProduct = {
   tile: string;
   kind: 'shoe' | 'bag';
   imageUrl: string | null;
+  affiliateUrl: string | null;
 };
-const closetShoe: ShopProduct = { id: 'closet-sneakers', name: 'Sneakers', price: 0, brand: '', mark: 'C', category: 'Shoes', tone: '#E7D5B8', tile: '#F0E8DA', kind: 'shoe', imageUrl: null };
+const closetShoe: ShopProduct = { id: 'closet-sneakers', name: 'Sneakers', price: 0, brand: '', mark: 'C', category: 'Shoes', tone: '#E7D5B8', tile: '#F0E8DA', kind: 'shoe', imageUrl: null, affiliateUrl: null };
 const colors = ['#14213F', '#E7D5B8', '#5D7195', '#F5F7FB', '#BE5538'];
 
 export default function MiroirScreenWeb() {
@@ -56,6 +58,7 @@ export default function MiroirScreenWeb() {
             tile: Colors.light.softBlue,
             kind: accessory ? 'bag' as const : 'shoe' as const,
             imageUrl: product.imageUrl,
+            affiliateUrl: product.affiliateUrl,
           }];
         });
         setBrandItems(next);
@@ -91,7 +94,7 @@ export default function MiroirScreenWeb() {
       {browse && <Pressable onPress={() => setItem(null)} style={styles.backButton}><SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={Colors.light.primary} size={16} /><Text style={styles.backText}>Back to {source === 'closet' ? 'my closet' : 'brand pieces'}</Text></Pressable>}
       <View style={styles.productTitleRow}><View><Text style={styles.productName}>{item.name}</Text>{item.brand ? <Text style={styles.brand}>{item.brand}</Text> : null}</View>{item.price > 0 && <Text style={styles.price}>${item.price}</Text>}</View>
       <View style={styles.swatches}>{(item.kind === 'bag' ? [item.tone, '#E7D5B8', '#14213F'] : colors.slice(0, 4)).map((swatch) => <Pressable key={swatch} accessibilityRole="button" accessibilityLabel={`Select color ${swatch}`} onPress={() => setColor(swatch)} style={[styles.swatchOuter, color === swatch && styles.selectedSwatch]}><View style={[styles.swatch, { backgroundColor: swatch }]} /></Pressable>)}</View>
-      <View style={styles.actions}><Pressable accessibilityRole="button" accessibilityLabel={favorite ? 'Remove from favorites' : 'Add to favorites'} onPress={() => setFavorite(!favorite)} style={styles.favoriteButton}><SymbolView name={{ ios: favorite ? 'heart.fill' : 'heart', android: favorite ? 'favorite' : 'favorite_border', web: favorite ? 'favorite' : 'favorite_border' }} tintColor={Colors.light.primary} size={22} /></Pressable><Pressable style={styles.primaryButton} onPress={() => Alert.alert(item.name, item.brand ? 'Partner checkout is coming soon.' : 'Added to your outfit.')}><Text style={styles.primaryText}>{item.brand ? 'Buy now' : 'Add to outfit'}</Text></Pressable></View>
+      <View style={styles.actions}><Pressable accessibilityRole="button" accessibilityLabel={favorite ? 'Remove from favorites' : 'Add to favorites'} onPress={() => setFavorite(!favorite)} style={styles.favoriteButton}><SymbolView name={{ ios: favorite ? 'heart.fill' : 'heart', android: favorite ? 'favorite' : 'favorite_border', web: favorite ? 'favorite' : 'favorite_border' }} tintColor={Colors.light.primary} size={22} /></Pressable>{!item.brand || isSafeBuyUrl(item.affiliateUrl) ? <Pressable style={styles.primaryButton} onPress={() => item.brand ? void openBuyLink({ id: item.id, affiliateUrl: item.affiliateUrl }, 'miroir') : Alert.alert(item.name, 'Added to your outfit.')}><Text style={styles.primaryText}>{item.brand ? 'Buy now' : 'Add to outfit'}</Text></Pressable> : null}</View>
     </View> : <View style={styles.pickerPanel}>
       <View style={styles.pickerHeading}><Text style={styles.pickerTitle}>Choose a piece</Text><Text style={styles.pickerCaption}>Shoes and accessories from your closet and Shop</Text></View>
       <View style={styles.sourceRow}><Pressable onPress={() => setSource('closet')} style={[styles.sourceButton, source === 'closet' && styles.activeButton]}><Text style={[styles.sourceText, source === 'closet' && styles.activeText]}>My closet</Text></Pressable><Pressable onPress={() => setSource('brand')} style={[styles.sourceButton, source === 'brand' && styles.activeButton]}><Text style={[styles.sourceText, source === 'brand' && styles.activeText]}>Brand pieces</Text></Pressable></View>

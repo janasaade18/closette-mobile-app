@@ -10,11 +10,12 @@ import { Colors, Typeface } from '@/constants/theme';
 import AccessoriesIcon from '@/components/AccessoriesIcon';
 import { fetchActiveCatalog } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
+import { isSafeBuyUrl, openBuyLink } from '@/features/shop/buy';
 
 type TryOnCategory = 'Shoes' | 'Accessories';
 type TryOnSource = 'closet' | 'brand';
 type TryOnKind = 'shoe' | 'bag';
-type TryOnItem = { id: string; name: string; price?: string; brand?: string; category: TryOnCategory; kind: TryOnKind; colors: string[]; mark: string; imageUrl?: string | null };
+type TryOnItem = { id: string; name: string; price?: string; brand?: string; category: TryOnCategory; kind: TryOnKind; colors: string[]; mark: string; imageUrl?: string | null; affiliateUrl?: string | null };
 
 const closetItems: TryOnItem[] = [
   { id: 'closet-sneakers', name: 'Sneakers', category: 'Shoes', kind: 'shoe', colors: [Colors.light.navySwatch, Colors.light.sand, Colors.light.blueSlate], mark: 'C' },
@@ -34,6 +35,7 @@ function toBrandTryOnItem(product: CatalogProduct): TryOnItem | null {
     colors: palette,
     mark: product.brandName.slice(0, 1).toUpperCase(),
     imageUrl: product.imageUrl,
+    affiliateUrl: product.affiliateUrl,
   };
 }
 function getDirectItem(name: string, category: string, price: string, source: string, brandItems: TryOnItem[]): TryOnItem | null {
@@ -143,7 +145,7 @@ export default function MiroirScreen() {
         <View style={styles.bottomActions}>
           <Pressable accessibilityRole="button" accessibilityLabel={isFavorite ? 'Remove from favorites' : 'Add to favorites'} onPress={() => setIsFavorite(!isFavorite)} style={styles.favoriteButton}><SymbolView name={{ ios: isFavorite ? 'heart.fill' : 'heart', android: isFavorite ? 'favorite' : 'favorite_border', web: isFavorite ? 'favorite' : 'favorite_border' }} tintColor={Colors.light.primary} size={22} /></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Capture try-on preview" onPress={() => void capturePreview()} style={styles.captureButton}><View style={styles.captureInner} /></Pressable>
-          <Pressable style={styles.buyButton} onPress={() => isBrandItem ? Alert.alert(selectedItem.name, 'Partner checkout is coming soon.') : Alert.alert('Added to outfit', `${selectedItem.name} is ready to add to your outfit.`)}><Text style={styles.buyText}>{isBrandItem ? 'Buy now' : 'Add to outfit'}</Text>{isBrandItem && <SymbolView name={{ ios: 'arrow.up.right', android: 'north_east', web: 'north_east' }} tintColor={Colors.light.onPrimary} size={15} />}</Pressable>
+          {!isBrandItem || isSafeBuyUrl(selectedItem.affiliateUrl) ? <Pressable style={styles.buyButton} onPress={() => isBrandItem ? void openBuyLink({ id: selectedItem.id, affiliateUrl: selectedItem.affiliateUrl ?? null }, 'miroir') : Alert.alert('Added to outfit', `${selectedItem.name} is ready to add to your outfit.`)}><Text style={styles.buyText}>{isBrandItem ? 'Buy now' : 'Add to outfit'}</Text>{isBrandItem && <SymbolView name={{ ios: 'arrow.up.right', android: 'north_east', web: 'north_east' }} tintColor={Colors.light.onPrimary} size={15} />}</Pressable> : null}
         </View>
       </View> : <View style={styles.pickerPanel}>
         <View style={styles.sourceToggle}><Pressable onPress={() => { setSource('closet'); setCategory('Shoes'); }} style={[styles.sourceButton, source === 'closet' && styles.sourceActive]}><Text style={[styles.sourceText, source === 'closet' && styles.sourceActiveText]}>My closet</Text></Pressable><Pressable onPress={() => { setSource('brand'); setCategory('Shoes'); }} style={[styles.sourceButton, source === 'brand' && styles.sourceActive]}><Text style={[styles.sourceText, source === 'brand' && styles.sourceActiveText]}>Brand pieces</Text></Pressable></View>

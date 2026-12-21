@@ -18,6 +18,7 @@ import { SymbolView } from 'expo-symbols';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { isBrandBuyUrl } from '@/features/brands/buyLink';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
 import { Field, PrimaryButton, ProgressLabel } from '@/components/FormKit';
 import { confirmAsync, notify } from '@/features/portal/dialog';
@@ -84,6 +85,8 @@ export default function ProductFormScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
+  const [affiliateUrl, setAffiliateUrl] = useState('');
+  const [affiliateError, setAffiliateError] = useState<string | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [measureUri, setMeasureUri] = useState<string | null>(null);
@@ -128,6 +131,7 @@ export default function ProductFormScreen() {
           setName(product.name);
           setDescription(product.description ?? '');
           setPrice(product.price == null ? '' : String(product.price));
+          setAffiliateUrl(product.affiliateUrl ?? '');
           setCategory(product.category);
           setLengthMm(
             product.necklaceLengthMm == null
@@ -236,12 +240,19 @@ export default function ProductFormScreen() {
       );
       return;
     }
+    const trimmedLink = affiliateUrl.trim();
+    if (trimmedLink && !isBrandBuyUrl(trimmedLink)) {
+      setAffiliateError('Enter a link that starts with https://');
+      return;
+    }
     setBusy(true);
     setError(null);
+    setAffiliateError(null);
     setProgress(0);
     try {
       const amount = parsedPrice();
       const jewelryFields = jewelryPayload();
+      const nextLink = trimmedLink || null;
       if (editing && existing) {
         await updateProduct({
           product: existing,
@@ -250,6 +261,7 @@ export default function ProductFormScreen() {
           price: amount,
           category,
           isActive: existing.isActive,
+          affiliateUrl: nextLink,
           imageUri,
           jewelry: jewelryFields,
           onProgress: setProgress,
@@ -262,6 +274,7 @@ export default function ProductFormScreen() {
           description: description.trim() || null,
           price: amount,
           category,
+          affiliateUrl: nextLink,
           imageUri,
           jewelry: jewelryFields,
           onProgress: setProgress,
@@ -269,7 +282,15 @@ export default function ProductFormScreen() {
       }
       router.back();
     } catch (err) {
-      setError(authErrorMessage(err));
+      const message =
+        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : '';
+      if (message.includes('brand_products_affiliate_url_check')) {
+        setAffiliateError('Enter a link that starts with https://');
+      } else {
+        setError(authErrorMessage(err));
+      }
     } finally {
       setBusy(false);
     }
@@ -446,6 +467,20 @@ export default function ProductFormScreen() {
         <Field label="Name" value={name} onChangeText={setName} />
         <Field label="Description" value={description} onChangeText={setDescription} multiline />
         <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+        <Field
+          label="Product link"
+          value={affiliateUrl}
+          onChangeText={(value) => {
+            setAffiliateUrl(value);
+            setAffiliateError(null);
+          }}
+          placeholder="https://yourbrand.com/product"
+          keyboardType="url"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <Text style={styles.helper}>Buy in the Closette app opens this page.</Text>
+        {affiliateError ? <Text style={styles.error}>{affiliateError}</Text> : null}
         <View style={styles.categories}>
           {PRODUCT_CATEGORIES.map((item) => (
             <Pressable
