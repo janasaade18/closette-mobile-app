@@ -21,9 +21,8 @@ import {
   COLOR_OPTIONS,
   PATTERN_OPTIONS,
   TEXTURE_OPTIONS,
-  analyzeGarmentAppearance,
-  checkGarmentLighting,
-  classifyGarment,
+  GarmentBadLightingError,
+  analyzeGarmentPhoto,
   displayName,
   fetchGarmentTaxonomy,
   lightingSeverity,
@@ -103,13 +102,10 @@ export default function GarmentClassificationScreen({
     null,
   );
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [isCheckingLight, setIsCheckingLight] = useState(false);
-  const [isReadingLook, setIsReadingLook] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
   const [lighting, setLighting] = useState<GarmentLightingResult | null>(null);
-  const [lightingError, setLightingError] = useState<string | null>(null);
   const [result, setResult] = useState<GarmentClassifyResult | null>(null);
   const [appearance, setAppearance] = useState<GarmentAppearanceResult | null>(
     null,
@@ -151,53 +147,16 @@ export default function GarmentClassificationScreen({
     setEditedColor(appearanceGarment.color?.primary?.name ?? null);
   }, [appearanceGarment]);
 
-  const loadAppearance = async (
-    uri: string,
-    next: GarmentClassifyResult,
-    token: number,
-  ) => {
-    if (token !== photoToken.current) {
-      return;
-    }
-    if (!next.subcategory || !next.bbox) {
-      return;
-    }
-    setIsReadingLook(true);
-    setAppearanceError(null);
-    try {
-      const looks = await analyzeGarmentAppearance(uri, {
-        type: next.subcategory,
-        group: next.category,
-        confidence: next.confidence,
-        box: next.bbox,
-      });
-      if (token !== photoToken.current) {
-        return;
-      }
-      setAppearance(looks);
-      if (looks.status === 'failed') {
-        setAppearanceError(looks.error ?? 'Appearance could not be read.');
-      }
-    } catch (err) {
-      if (token !== photoToken.current) {
-        return;
-      }
-      setAppearanceError(
-        err instanceof Error ? err.message : 'Appearance could not be read.',
-      );
-    } finally {
-      if (token === photoToken.current) {
-        setIsReadingLook(false);
-      }
-    }
-  };
-
+  /**
+   * One request returns lighting, type, color, pattern and texture together,
+   * so the whole result appears at once.
+   */
   const analyzeUri = async (uri: string, token: number) => {
     if (token !== photoToken.current) {
       return;
     }
     setIsAnalyzing(true);
-    setIsReadingLook(false);
+    setLighting(null);
     setResult(null);
     setAppearance(null);
     setSelected(null);
@@ -208,10 +167,11 @@ export default function GarmentClassificationScreen({
     setAppearanceError(null);
 
     try {
-      const next = await classifyGarment(uri, { includeMask: false });
+      const next = await analyzeGarmentPhoto(uri);
       if (token !== photoToken.current) {
         return;
       }
+      setLighting(next.lighting);
       setResult(next);
       if (next.category && next.subcategory) {
         setSelected({
@@ -219,43 +179,23 @@ export default function GarmentClassificationScreen({
           subcategory: next.subcategory,
         });
       }
-      // Show type immediately — color/pattern can take longer on Nest.
-      setIsAnalyzing(false);
-      void loadAppearance(uri, next, token);
-    } catch (err) {
-      if (token !== photoToken.current) {
-        return;
-      }
-      setError(err instanceof Error ? err.message : 'Could not classify this photo.');
-      setIsAnalyzing(false);
-    }
-  };
-
-  const gateAndAnalyze = async (uri: string, token: number) => {
-    if (token !== photoToken.current) {
-      return;
-    }
-    setIsCheckingLight(true);
-    setLighting(null);
-    setLightingError(null);
-    try {
-      const next = await checkGarmentLighting(uri);
-      if (token !== photoToken.current) {
-        return;
-      }
-      setLighting(next);
-      setIsCheckingLight(false);
-      if (lightingSeverity(next) !== 'fail') {
-        await analyzeUri(uri, token);
+      setAppearance(next.appearance);
+      if (next.appearance?.status === 'failed') {
+        setAppearanceError(next.appearance.error ?? 'Appearance could not be read.');
       }
     } catch (err) {
       if (token !== photoToken.current) {
         return;
       }
-      setLightingError(
-        err instanceof Error ? err.message : 'Could not check the lighting.',
-      );
-      setIsCheckingLight(false);
+      if (err instanceof GarmentBadLightingError) {
+        setLighting(err.lighting);
+      } else {
+        setError(err instanceof Error ? err.message : 'Could not read this photo.');
+      }
+    } finally {
+      if (token === photoToken.current) {
+        setIsAnalyzing(false);
+      }
     }
   };
 
@@ -272,8 +212,7 @@ export default function GarmentClassificationScreen({
     setError(null);
     setAppearanceError(null);
     setIsAnalyzing(false);
-    setIsReadingLook(false);
-    await gateAndAnalyze(asset.uri, token);
+    await analyzeUri(asset.uri, token);
   };
 
   const takePhoto = async () => {
@@ -319,10 +258,6 @@ export default function GarmentClassificationScreen({
 
   const analyzeGarment = async () => {
     if (!imageUri) {
-      return;
-    }
-    if (!lightingOk) {
-      await gateAndAnalyze(imageUri, photoToken.current);
       return;
     }
     await analyzeUri(imageUri, photoToken.current);
@@ -409,19 +344,15 @@ export default function GarmentClassificationScreen({
     }
   };
 
-  const canSort = Boolean(imageUri) && !isAnalyzing && !isCheckingLight && !lightingBad;
+  const canSort = Boolean(imageUri) && !isAnalyzing && !lightingBad;
   const showConfirm = Boolean(result) && Boolean(selected) && lightingOk;
-  const sortLabel = isCheckingLight
-    ? 'Checking the light…'
-    : isAnalyzing
-      ? 'Sorting…'
-      : lightingBad
-        ? 'Retake in better light'
-        : lightingError
-          ? 'Check lighting again'
-          : imageUri
-            ? 'Sort this piece'
-            : 'Take a photo first';
+  const sortLabel = isAnalyzing
+    ? 'Sorting…'
+    : lightingBad
+      ? 'Retake in better light'
+      : imageUri
+        ? 'Sort this piece'
+        : 'Take a photo first';
 
   // When lighting fails, the button becomes a shortcut to retake the photo.
   const canPressSort = canSort || lightingBad;
@@ -510,12 +441,10 @@ export default function GarmentClassificationScreen({
               <Text style={styles.placeholderText}>Your photo will show up here</Text>
             </View>
           )}
-          {isAnalyzing || isCheckingLight ? (
+          {isAnalyzing ? (
             <View style={styles.loadingOverlay}>
               <ActivityIndicator color={Colors.light.onPrimary} size="large" />
-              <Text style={styles.loadingText}>
-                {isCheckingLight ? 'Checking the light…' : 'Reading the garment…'}
-              </Text>
+              <Text style={styles.loadingText}>Reading the garment…</Text>
             </View>
           ) : null}
         </View>
@@ -551,13 +480,6 @@ export default function GarmentClassificationScreen({
               Retake the photo or pick another one. Closette won&apos;t read a badly lit photo
               because it skews the type and color.
             </Text>
-          </View>
-        ) : null}
-
-        {lightingError ? (
-          <View style={styles.errorCard}>
-            <Text style={styles.errorTitle}>Could not check the lighting</Text>
-            <Text style={styles.errorBody}>{lightingError}</Text>
           </View>
         ) : null}
 
@@ -679,14 +601,6 @@ export default function GarmentClassificationScreen({
               </Text>
             ) : null}
 
-            {isReadingLook ? (
-              <View style={styles.lookBlock}>
-                <View style={styles.lookLoadingRow}>
-                  <ActivityIndicator color={Colors.light.primary} />
-                  <Text style={styles.lookMeta}>Reading color & pattern…</Text>
-                </View>
-              </View>
-            ) : null}
 
             {appearanceGarment ? (
               <View style={styles.lookBlock}>
@@ -1172,11 +1086,6 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.light.border,
-  },
-  lookLoadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
   },
   lookLabel: {
     fontSize: 13,
