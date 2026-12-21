@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { cutoutTips, saveGarmentToCloset } from '@/features/closet/services/closetApi';
@@ -303,9 +304,15 @@ export default function GarmentClassificationScreen({
       mediaTypes: ['images'],
       allowsEditing: false,
       quality: 0.92,
+      ...COMPATIBLE_PHOTO,
     });
 
     if (!picked.canceled) {
+      const problem = unreadablePhotoMessage(picked.assets[0]);
+      if (problem) {
+        Alert.alert('Gallery', problem);
+        return;
+      }
       await handlePickedAsset(picked.assets[0]);
     }
   };

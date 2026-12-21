@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { COMPATIBLE_PHOTO } from '@/lib/photoPicker';
 import { Colors, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
@@ -80,6 +81,7 @@ export default function BasicInfoScreen({
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.7,
+      ...COMPATIBLE_PHOTO,
     });
 
     if (!result.canceled && result.assets[0]) {
