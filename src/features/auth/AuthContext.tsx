@@ -10,6 +10,7 @@ import {
 import type { Session, User } from '@supabase/supabase-js';
 
 import { supabase } from '@/lib/supabase';
+import { cancelAllReminders, syncReminders } from '@/features/notifications';
 
 import type { ClosetteUserProfile } from './types';
 import { authErrorMessage, fetchOwnedBrand, fetchUserProfile } from './userProfile';
@@ -48,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const next = await fetchUserProfile(userId);
       setProfile(next);
+      void syncReminders(next);
       const owned = await fetchOwnedBrand(userId);
       setBrandId(owned?.id ?? null);
       setBrandActive(owned?.isActive ?? false);
@@ -93,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setProfile(null);
           setBrandId(null);
           setBrandActive(false);
+          void cancelAllReminders();
         }
       },
     );
@@ -161,6 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) {
       throw error;
     }
+    await cancelAllReminders();
     setProfile(null);
     setBrandId(null);
     setBrandActive(false);

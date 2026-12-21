@@ -1,21 +1,119 @@
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
 import { useRouter } from 'expo-router';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
-import { authErrorMessage } from '@/features/auth/userProfile';
+import {
+  authErrorMessage,
+  saveMorningReminderPreferences,
+} from '@/features/auth/userProfile';
+import {
+  DEFAULT_MORNING_REMINDER_TIME,
+  MORNING_REMINDER_PRESETS,
+  ReminderTimePickerModal,
+  ensurePermission,
+  formatReminderTime,
+  hasNotificationPermission,
+  syncReminders,
+} from '@/features/notifications';
 
 const accentOptions = [Colors.light.navySwatch, Colors.light.blueSlate, Colors.light.sand];
 
+function chipLabel(time: string) {
+  return time.replace(/^0/, '');
+}
+
 export default function ProfileSettingsScreen() {
   const router = useRouter();
-  const { profile, signOut } = useAuth();
+  const { user, profile, setProfile, signOut } = useAuth();
   const [accent, setAccent] = useState(profile?.accent_color || accentOptions[0]);
   const [weatherEnabled, setWeatherEnabled] = useState(profile?.weather_aware ?? true);
-  const [reminderEnabled, setReminderEnabled] = useState(true);
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [pendingReminderTime, setPendingReminderTime] = useState<string | null>(null);
+  const [savingReminder, setSavingReminder] = useState(false);
+  const [customTimeOpen, setCustomTimeOpen] = useState(false);
+
+  const reminderTime =
+    pendingReminderTime ??
+    profile?.morning_reminder_time ??
+    DEFAULT_MORNING_REMINDER_TIME;
+
+  const isCustomTime = !(MORNING_REMINDER_PRESETS as readonly string[]).includes(
+    reminderTime,
+  );
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      return;
+    }
+    let mounted = true;
+    const prefEnabled = profile?.morning_reminder_enabled ?? true;
+    hasNotificationPermission().then((granted) => {
+      if (mounted) {
+        setReminderEnabled(Boolean(prefEnabled && granted));
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [profile?.morning_reminder_enabled]);
+
+  const persistReminder = async (nextEnabled: boolean, nextTime: string) => {
+    if (!user?.id) {
+      return;
+    }
+    setSavingReminder(true);
+    const prevEnabled = reminderEnabled;
+    setReminderEnabled(nextEnabled);
+    setPendingReminderTime(nextTime);
+    try {
+      const updated = await saveMorningReminderPreferences(user.id, {
+        morning_reminder_enabled: nextEnabled,
+        morning_reminder_time: nextTime,
+      });
+      setProfile(updated);
+      await syncReminders(updated);
+    } catch (error) {
+      setReminderEnabled(prevEnabled);
+      Alert.alert('Could not save reminder', authErrorMessage(error));
+    } finally {
+      setPendingReminderTime(null);
+      setSavingReminder(false);
+    }
+  };
+
+  const handleToggleReminder = async (nextValue: boolean) => {
+    if (savingReminder) {
+      return;
+    }
+    if (nextValue) {
+      const granted = await ensurePermission();
+      if (!granted) {
+        setReminderEnabled(false);
+        return;
+      }
+    }
+    await persistReminder(nextValue, reminderTime);
+  };
+
+  const handleSelectReminderTime = async (nextTime: string) => {
+    if (savingReminder || nextTime === reminderTime) {
+      return;
+    }
+    await persistReminder(reminderEnabled, nextTime);
+  };
 
   const confirmLogout = () =>
     Alert.alert('Log out?', 'You can sign in again whenever you want.', [
@@ -62,10 +160,74 @@ export default function ProfileSettingsScreen() {
             <Switch value={weatherEnabled} onValueChange={setWeatherEnabled} trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }} thumbColor={Colors.light.onPrimary} ios_backgroundColor={Colors.light.outlineBlue} />
           </View>
 
-          <View style={styles.settingCard}>
-            <View style={styles.settingCopy}><Text style={styles.settingTitle}>Morning reminder</Text><Text style={styles.settingSubtitle}>8:00 AM</Text></View>
-            <Switch value={reminderEnabled} onValueChange={setReminderEnabled} trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }} thumbColor={Colors.light.onPrimary} ios_backgroundColor={Colors.light.outlineBlue} />
-          </View>
+          {Platform.OS !== 'web' ? (
+            <View style={styles.reminderCard}>
+              <View style={styles.reminderHeader}>
+                <View style={styles.settingCopy}>
+                  <Text style={styles.settingTitle}>Morning reminder</Text>
+                  <Text style={styles.settingSubtitle}>
+                    {reminderEnabled ? formatReminderTime(reminderTime) : 'Off'}
+                  </Text>
+                </View>
+                <Switch
+                  value={reminderEnabled}
+                  disabled={savingReminder}
+                  onValueChange={(value) => {
+                    void handleToggleReminder(value);
+                  }}
+                  trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }}
+                  thumbColor={Colors.light.onPrimary}
+                  ios_backgroundColor={Colors.light.outlineBlue}
+                />
+              </View>
+              <View style={[styles.timeChipsRow, !reminderEnabled && styles.timeChipsMuted]}>
+                {MORNING_REMINDER_PRESETS.map((preset) => {
+                  const selected = reminderTime === preset;
+                  return (
+                    <Pressable
+                      key={preset}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Set morning reminder to ${formatReminderTime(preset)}`}
+                      accessibilityState={{ selected }}
+                      disabled={savingReminder}
+                      onPress={() => {
+                        void handleSelectReminderTime(preset);
+                      }}
+                      style={[
+                        styles.timeChip,
+                        selected && styles.timeChipSelected,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.timeChipText,
+                          selected && styles.timeChipTextSelected,
+                        ]}>
+                        {chipLabel(preset)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Choose custom morning reminder time"
+                  accessibilityState={{ selected: isCustomTime }}
+                  disabled={savingReminder}
+                  onPress={() => setCustomTimeOpen(true)}
+                  style={[
+                    styles.timeChip,
+                    isCustomTime && styles.timeChipSelected,
+                  ]}>
+                  <Text
+                    style={[
+                      styles.timeChipText,
+                      isCustomTime && styles.timeChipTextSelected,
+                    ]}>
+                    {isCustomTime ? formatReminderTime(reminderTime) : 'Custom'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
 
           <Pressable accessibilityRole="button" onPress={() => Alert.alert('Privacy & data', 'Your closet belongs to you. You can manage your data and privacy choices here.')} style={styles.settingCard}>
             <View style={styles.settingCopy}><Text style={styles.settingTitle}>Privacy &amp; data</Text><Text style={styles.settingSubtitle}>You own your closet data</Text></View>
@@ -78,6 +240,18 @@ export default function ProfileSettingsScreen() {
           </Pressable>
         </ScrollView>
       </View>
+
+      {Platform.OS !== 'web' ? (
+        <ReminderTimePickerModal
+          visible={customTimeOpen}
+          initialTime={reminderTime}
+          onClose={() => setCustomTimeOpen(false)}
+          onConfirm={(nextTime) => {
+            setCustomTimeOpen(false);
+            void handleSelectReminderTime(nextTime);
+          }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -94,6 +268,14 @@ const styles = StyleSheet.create({
   profileName: { color: Colors.light.onPrimary, fontFamily: Typeface.display, fontSize: 22 },
   profileSubtitle: { color: Colors.light.onPrimary, fontFamily: Typeface.body, fontSize: 13 },
   settingCard: { minHeight: 72, borderRadius: 27, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: Colors.light.backgroundElement },
+  reminderCard: { borderRadius: 27, paddingHorizontal: 20, paddingVertical: 14, gap: 12, backgroundColor: Colors.light.backgroundElement },
+  reminderHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  timeChipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  timeChipsMuted: { opacity: 0.55 },
+  timeChip: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: Colors.light.outlineBlue, backgroundColor: Colors.light.canvas },
+  timeChipSelected: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
+  timeChipText: { color: Colors.light.primary, fontFamily: Typeface.bodyStrong, fontSize: 13 },
+  timeChipTextSelected: { color: Colors.light.onPrimary },
   settingCopy: { flex: 1 },
   settingTitle: { color: Colors.light.primary, fontFamily: Typeface.body, fontSize: 16 },
   settingSubtitle: { color: Colors.light.textSecondary, fontFamily: Typeface.body, fontSize: 13, marginTop: 1 },

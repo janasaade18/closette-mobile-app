@@ -12,6 +12,8 @@ export type ClosetteUserProfile = {
   accent_color: string | null;
   photo_url: string | null;
   weather_aware: boolean;
+  morning_reminder_enabled: boolean;
+  morning_reminder_time: string;
   preferred_styles: string[];
   preferred_colors: string[];
   preferred_clothing: string[];
