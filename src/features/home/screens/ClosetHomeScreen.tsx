@@ -23,7 +23,6 @@ import { useCatalogResource } from '@/features/catalog/useCatalogResource';
 import { garmentDisplayName } from '@/features/closet/services/closetApi';
 import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 import { useDailyOutfit } from '@/features/daily/useDailyOutfit';
-import { NoteForJana } from '@/features/home/components/NoteForJana';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
 import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
@@ -179,7 +178,6 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
               </Pressable>
             </View>
           </View>
-          <NoteForJana name={name} />
 
           {daily.status === 'loading' ? (
             <HomeCardSkeleton />
