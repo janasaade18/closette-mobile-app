@@ -19,11 +19,26 @@ import {
 import { isBrandBuyUrl } from '@/features/brands/buyLink';
 import { canFeatureMore } from '@/features/catalog/featured';
 import { isOnSale, isSaleScheduled } from '@/features/catalog/sale';
+import { PhotoStatus } from '@/features/catalog/components/PhotoStatus';
+import { photoSummary } from '@/features/catalog/photoCheck';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import { usePortalLayout } from '@/features/portal/useLayout';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 
-type Filter = 'all' | 'active' | 'hidden' | 'out_of_stock';
+type Filter = 'all' | 'active' | 'rejected' | 'waiting' | 'hidden' | 'out_of_stock';
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'active', label: 'On the app' },
+  { id: 'rejected', label: 'Rejected' },
+  { id: 'waiting', label: 'Waiting' },
+  { id: 'hidden', label: 'Hidden' },
+  { id: 'out_of_stock', label: 'Out of stock' },
+];
+
+/** Shoppers can see it right now. */
+const isLive = (product: CatalogProduct) =>
+  product.isActive && !product.hiddenByAdmin && product.photoStatus === 'approved';
 
 export default function BrandCatalogScreen() {
   const router = useRouter();
@@ -70,6 +85,10 @@ export default function BrandCatalogScreen() {
       setFeatureError('Unfeature one to feature this.');
       return;
     }
+    if (!product.isFeatured && product.photoStatus !== 'approved') {
+      setFeatureError('Only products with an approved photo can be featured.');
+      return;
+    }
     setFeatureError(null);
     setFeaturingId(product.id);
     void setProductFeatured(product.id, !product.isFeatured)
@@ -104,7 +123,9 @@ export default function BrandCatalogScreen() {
   const visible = useMemo(() => {
     const search = query.trim().toLowerCase();
     return products.filter((product) => {
-      if (filter === 'active' && !product.isActive) return false;
+      if (filter === 'active' && !isLive(product)) return false;
+      if (filter === 'rejected' && product.photoStatus !== 'rejected') return false;
+      if (filter === 'waiting' && product.photoStatus !== 'pending' && product.photoStatus !== 'review') return false;
       if (filter === 'hidden' && product.isActive) return false;
       if (filter === 'out_of_stock' && !product.outOfStock) return false;
       if (!search) return true;
@@ -136,6 +157,7 @@ export default function BrandCatalogScreen() {
             </Pressable>
           </View>
         </View>
+        {products.length ? <Text style={styles.featuredCount}>Photos: {photoSummary(products)}</Text> : null}
         <Text style={styles.featuredCount}>
           Featured: {featuredCount} of {FEATURED_LIMIT}
         </Text>
@@ -148,11 +170,14 @@ export default function BrandCatalogScreen() {
           style={styles.search}
         />
         <View style={styles.filters}>
-          {(['all', 'active', 'hidden', 'out_of_stock'] as const).map((item) => (
-            <Pressable key={item} onPress={() => setFilter(item)} style={[styles.chip, filter === item && styles.chipOn]}>
-              <Text style={[styles.chipText, filter === item && styles.chipTextOn]}>
-                {item === 'out_of_stock' ? 'Out of stock' : item[0].toUpperCase() + item.slice(1)}
-              </Text>
+          {FILTERS.map((item) => (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === item.id }}
+              onPress={() => setFilter(item.id)}
+              style={[styles.chip, filter === item.id && styles.chipOn]}>
+              <Text style={[styles.chipText, filter === item.id && styles.chipTextOn]}>{item.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -206,12 +231,13 @@ export default function BrandCatalogScreen() {
                         ) : null}
                       </View>
                       <Text style={styles.meta} numberOfLines={1}>
-                        {product.isActive ? 'Visible' : 'Hidden'}
+                        {isLive(product) ? 'On the app' : product.isActive ? 'Not on the app' : 'Hidden'}
                         {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
                         {isOnSale(product) && product.salePrice != null
                           ? ` → ${formatPrice(product.salePrice)}`
                           : ''}
                       </Text>
+                      <PhotoStatus product={product} compact />
                       {product.hiddenByAdmin ? (
                         <Text style={styles.hiddenByClosette}>
                           Hidden by Closette: {product.hiddenReason ?? 'Moderation review'}
@@ -285,12 +311,13 @@ export default function BrandCatalogScreen() {
                         ) : null}
                       </View>
                       <Text style={styles.meta} numberOfLines={1}>
-                        {product.isActive ? 'Visible' : 'Hidden'}
+                        {isLive(product) ? 'On the app' : product.isActive ? 'Not on the app' : 'Hidden'}
                         {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
                         {isOnSale(product) && product.salePrice != null
                           ? ` → ${formatPrice(product.salePrice)}`
                           : ''}
                       </Text>
+                      <PhotoStatus product={product} compact />
                       {product.hiddenByAdmin ? (
                         <Text style={styles.hiddenByClosette}>
                           Hidden by Closette: {product.hiddenReason ?? 'Moderation review'}

@@ -1,3 +1,5 @@
+import type { PhotoNote, PhotoStatus } from './photoCheck';
+
 export const PRODUCT_CATEGORIES = [
   'Shoes',
   'Tops',
@@ -82,6 +84,13 @@ export type CatalogProduct = {
   hiddenBy: string | null;
   hiddenAt: string | null;
   outOfStock: boolean;
+  /** Only approved products are shown to shoppers. */
+  photoStatus: PhotoStatus;
+  photoReasons: PhotoNote[];
+  photoTips: PhotoNote[];
+  photoCheckedAt: string | null;
+  /** An admin asked for another check. The product stays visible meanwhile. */
+  photoCheckRequested: boolean;
   updatedAt: string;
 };
 

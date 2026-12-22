@@ -230,7 +230,7 @@ export default function BrandImportProductsScreen() {
       const brand = await fetchBrand(brandId);
       const created = await bulkCreateProducts(brandId, brand?.name ?? '', payload);
       setImportSuccess(
-        `Successfully imported ${created.length} ${created.length === 1 ? 'product' : 'products'} into your catalog!`,
+        `Successfully imported ${created.length} ${created.length === 1 ? 'product' : 'products'} into your catalog. Each photo is checked before the product goes on the app.`,
       );
       setRows([]);
       setFileName(null);

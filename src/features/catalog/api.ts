@@ -14,6 +14,7 @@ import type {
   JewelryKind,
   MeasureStatus,
 } from './types';
+import type { PhotoNote } from './photoCheck';
 import { computeTryOnEnabled, isJewelryCategory } from './types';
 
 export const BRAND_IMAGE_BUCKET = 'brand-product-images';
@@ -136,6 +137,12 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
     hiddenBy: row.hidden_by ?? null,
     hiddenAt: row.hidden_at ?? null,
     outOfStock: Boolean(row.out_of_stock),
+    // Before the photo check existed, every product was shown.
+    photoStatus: row.photo_status ?? 'approved',
+    photoReasons: row.photo_reasons ?? [],
+    photoTips: row.photo_tips ?? [],
+    photoCheckedAt: row.photo_checked_at ?? null,
+    photoCheckRequested: Boolean(row.photo_check_requested),
     updatedAt: row.updated_at,
   };
 }
@@ -329,6 +336,45 @@ export async function setProductOutOfStock(productId: string, outOfStock: boolea
   if (error) throw error;
   const row = data as unknown as JoinedProduct;
   return mapProduct(row, brandNameFromJoin(row.brands));
+}
+
+/** An admin overrules the photo check. A rejection needs a reason for the brand. */
+export async function decideProductPhoto(
+  productId: string,
+  decision: { approve: true } | { approve: false; reason: PhotoNote },
+) {
+  const { data, error } = await supabase
+    .from('brand_products')
+    .update(
+      decision.approve
+        ? { photo_status: 'approved' as const }
+        : { photo_status: 'rejected' as const, photo_reasons: [decision.reason] },
+    )
+    .eq('id', productId)
+    .select('*, brands(name)')
+    .single();
+  if (error) throw error;
+  const row = data as unknown as JoinedProduct;
+  return mapProduct(row, brandNameFromJoin(row.brands));
+}
+
+/** Products from before the photo check. They stay visible until they are checked. */
+export async function checkOlderProductPhotos() {
+  const { error } = await supabase
+    .from('brand_products')
+    .update({ photo_check_requested: true })
+    .eq('photo_status', 'approved')
+    .is('photo_checked_at', null);
+  if (error) throw error;
+}
+
+export async function countPhotosToReview(): Promise<number> {
+  const { count, error } = await supabase
+    .from('brand_products')
+    .select('id', { count: 'exact', head: true })
+    .eq('photo_status', 'review');
+  if (error) throw error;
+  return count ?? 0;
 }
 
 export type BulkProductInput = {
@@ -733,7 +779,7 @@ export async function createProduct(input: {
   try {
     imagePath = await uploadBrandImage({
       brandId: input.brandId,
-      fileName: `${created.id}.jpg`,
+      fileName: `${created.id}-${Date.now()}.jpg`,
       folder: 'display',
       uri: input.imageUri,
       onProgress: input.onProgress,
@@ -790,7 +836,8 @@ export async function updateProduct(input: {
   if (input.imageUri) {
     imagePath = await uploadBrandImage({
       brandId: input.product.brandId,
-      fileName: `${input.product.id}.jpg`,
+      // A new name each time, so a new photo is always checked again.
+      fileName: `${input.product.id}-${Date.now()}.jpg`,
       folder: 'display',
       uri: input.imageUri,
       onProgress: input.onProgress,
@@ -832,6 +879,8 @@ export async function updateProduct(input: {
       category: input.category,
       is_active: input.isActive,
       image_path: imagePath,
+      // The link would still win over the photo that was just uploaded.
+      ...(input.imageUri ? { image_url: null } : {}),
       measure_image_path: measureImagePath,
       ...(input.affiliateUrl !== undefined
         ? { affiliate_url: input.affiliateUrl?.trim() || null }
