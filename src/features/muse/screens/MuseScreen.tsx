@@ -16,11 +16,14 @@ import { SymbolView } from 'expo-symbols';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { tellMuse } from '@/features/calendar/placeOutfit';
+import { saveOutfit, unsaveOutfit } from '@/features/calendar/services/outfitsApi';
 import {
   fetchClosetGarments,
   garmentDisplayName,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
+import { buildDailyOutfitFromMuse } from '@/features/daily/dailyStore';
 import { GarmentCutoutTile } from '@/features/muse/components/GarmentCutoutTile';
 import { MarketplaceProductTile } from '@/features/muse/components/MarketplaceProductTile';
 import { catalogProductById, fetchMuseMarketplaceProducts } from '@/features/catalog/api';
@@ -460,6 +463,31 @@ export default function MuseScreen() {
     if (!featured || !result?.recommendation_id || !user?.id) return;
     setFeedbackBusy(true);
     try {
+      if (action === 'save') {
+        // Muse only learns from a save; My Closet is where the user finds it.
+        const { pieces } = buildDailyOutfitFromMuse({
+          outfit: featured,
+          recommendationId: result.recommendation_id,
+          wardrobeById: garmentById,
+          occasion,
+        });
+        if (isSaved) {
+          await unsaveOutfit(user.id, pieces);
+          setIsSaved(false);
+        } else {
+          const look = {
+            pieces,
+            occasion,
+            recommendationId: result.recommendation_id,
+            outfitId: featured.outfit_id,
+          };
+          await saveOutfit(user.id, 'muse', look);
+          setIsSaved(true);
+          tellMuse(user.id, look, 'save');
+          Alert.alert('Saved', 'Find it in My Closet, under Outfits.');
+        }
+        return;
+      }
       const marketIds = (featured.marketplace_items ?? []).map(
         (item) => item.product_id,
       );
@@ -471,10 +499,6 @@ export default function MuseScreen() {
         source: marketIds.length ? 'marketplace' : 'wardrobe',
         productIds: marketIds.length ? marketIds : undefined,
       });
-      if (action === 'save') {
-        setIsSaved(true);
-        Alert.alert('Saved', 'Outfit saved for Muse to learn from.');
-      }
       if (action === 'like') {
         setIsLiked(true);
         Alert.alert('Liked', 'Muse will prefer looks like this.');
@@ -845,7 +869,7 @@ export default function MuseScreen() {
                 <View style={styles.actions}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Save outfit"
+                    accessibilityLabel={isSaved ? 'Remove from saved outfits' : 'Save outfit'}
                     disabled={feedbackBusy}
                     onPress={() => void sendFeedback('save')}
                     style={styles.roundAction}>

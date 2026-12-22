@@ -26,6 +26,8 @@ import {
   authErrorMessage,
   saveUserHomeLocation,
 } from '@/features/auth/userProfile';
+import { tellMuse } from '@/features/calendar/placeOutfit';
+import { saveOutfit } from '@/features/calendar/services/outfitsApi';
 import {
   fetchClosetGarments,
   garmentDisplayName,
@@ -882,6 +884,24 @@ export default function MuseChatScreen() {
   ) => {
     if (!user?.id) return;
     try {
+      if (action === 'save') {
+        const { pieces, occasion } = buildDailyOutfitFromMuse({
+          outfit: payload.outfit,
+          recommendationId: payload.recommendationId,
+          wardrobeById: new Map(wardrobe.map((garment) => [garment.id, garment])),
+          occasion: contextRef.current.occasion,
+        });
+        const look = {
+          pieces,
+          occasion,
+          recommendationId: payload.recommendationId,
+          outfitId: payload.outfit.outfit_id,
+        };
+        await saveOutfit(user.id, 'muse', look);
+        tellMuse(user.id, look, 'save');
+        Alert.alert('Saved', 'Find it in My Closet, under Outfits.');
+        return;
+      }
       await sendOutfitFeedback({
         recommendationId: payload.recommendationId,
         outfitId: payload.outfit.outfit_id,
@@ -889,7 +909,7 @@ export default function MuseChatScreen() {
         userId: user.id,
       });
       Alert.alert(
-        action === 'like' ? 'Liked' : action === 'save' ? 'Saved' : 'Dismissed',
+        action === 'like' ? 'Liked' : 'Dismissed',
         'Muse will use that signal when ranking later looks.',
       );
     } catch (error) {

@@ -53,6 +53,8 @@ export async function fetchTodayWeather(input: {
   userId: string;
   profileLocation?: string | null;
   includeForecast?: boolean;
+  /** How many days to look ahead, today included (at most 16). */
+  forecastDays?: number;
 }): Promise<TodayWeatherSnapshot> {
   let placeRow: UserPlace | null =
     (await getActivePlace(input.userId).catch(() => null)) ?? null;
@@ -100,7 +102,7 @@ export async function fetchTodayWeather(input: {
   const [live, forecast] = await Promise.all([
     resolveLiveWeather(queryName, coords),
     input.includeForecast
-      ? resolveLiveForecast(queryName, 7, coords)
+      ? resolveLiveForecast(queryName, input.forecastDays ?? 7, coords)
       : Promise.resolve({ days: [] as LiveDayForecast[] }),
   ]);
 

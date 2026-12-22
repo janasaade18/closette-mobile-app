@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { piecesKey } from '@/features/calendar/outfits';
+import { confirmReplace, tellMuse } from '@/features/calendar/placeOutfit';
+import {
+  fetchDay,
+  saveOutfit,
+  undoWorn,
+  unsaveOutfit,
+  wearOnDay,
+} from '@/features/calendar/services/outfitsApi';
 import { fetchClosetGarments } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import {
@@ -23,6 +33,7 @@ import {
   saveCachedDailyOutfit,
   subscribeDailyOutfit,
 } from './dailyStore';
+import { restoreWornToday, syncDailyFlags } from './dailySync';
 import type {
   DailyOutfitData,
   DailyOutfitPiece,
@@ -149,8 +160,19 @@ export function useDailyOutfit(): UseDailyOutfitResult {
               setOutfit(hydrated);
               setYesterdayOutfit(null);
               setStatus('ready');
+              void syncDailyFlags(userId);
               return;
             }
+          }
+
+          // New phone or reinstalled app: show what was already worn today.
+          const worn = await restoreWornToday(userId).catch(() => null);
+          if (worn?.pieces.every((piece) => piece.source !== 'closet' || byId.has(piece.id))) {
+            await saveCachedDailyOutfit(userId, worn);
+            setOutfit(worn);
+            setYesterdayOutfit(null);
+            setStatus('ready');
+            return;
           }
         }
 
@@ -198,7 +220,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
 
         await saveCachedDailyOutfit(userId, built);
         const dailyMarketIds = built.pieces
-          .filter((piece) => piece.source === 'marketplace')
+          .filter((piece) => piece.source === 'shop')
           .map((piece) => piece.id);
         if (dailyMarketIds.length) {
           void logProductEventsBatch(dailyMarketIds, 'muse_suggested', 'daily');
@@ -256,6 +278,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         await saveCachedDailyOutfit(userId, built);
         setOutfit(built);
         setStatus('ready');
+        void syncDailyFlags(userId);
         return;
       }
 
@@ -294,8 +317,13 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         return;
       }
 
+      // Nothing counts as seen after a restart, so also skip what is on screen.
+      const shownKey = skipped ? piecesKey(skipped.pieces) : null;
+      const isShown = (item: MuseOutfit) =>
+        piecesKey(item.items.map((id) => ({ id }))) === shownKey;
       const picked =
-        fresh.find((item) => !seenOutfitIdsRef.current.has(item.outfit_id)) ??
+        fresh.find((item) => !seenOutfitIdsRef.current.has(item.outfit_id) && !isShown(item)) ??
+        fresh.find((item) => !isShown(item)) ??
         fresh[0]!;
       const pickedIdx = Math.max(
         0,
@@ -318,6 +346,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
       await saveCachedDailyOutfit(userId, built);
       setOutfit(built);
       setStatus('ready');
+      void syncDailyFlags(userId);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -347,46 +376,71 @@ export function useDailyOutfit(): UseDailyOutfitResult {
     [userId],
   );
 
-  const wearToday = useCallback(async () => {
-    if (!userId || !outfit || feedbackBusy) return;
-    setFeedbackBusy(true);
-    try {
-      if (outfit.recommendationId && outfit.outfitId) {
-        await sendOutfitFeedback({
-          recommendationId: outfit.recommendationId,
-          outfitId: outfit.outfitId,
-          action: 'worn',
-          userId,
-        });
+  /**
+   * Save the account's copy first, then the phone's, and tell Muse in the
+   * background: Muse being down must not lose what the user wore or saved.
+   */
+  const runOutfitAction = useCallback(
+    async (title: string, action: (id: string, shown: DailyOutfitData) => Promise<DailyOutfitData | null>) => {
+      // When today's outfit failed to load, yesterday's is on screen.
+      const shown = outfit ?? yesterdayOutfit;
+      if (!userId || !shown || feedbackBusy) return;
+      setFeedbackBusy(true);
+      try {
+        const next = await action(userId, shown);
+        if (next?.isYesterdayFallback) {
+          setYesterdayOutfit(next);
+        } else if (next) {
+          await saveCachedDailyOutfit(userId, next);
+          setOutfit(next);
+          setYesterdayOutfit(null);
+          setStatus('ready');
+        }
+      } catch (err) {
+        Alert.alert(title, authErrorMessage(err));
+      } finally {
+        setFeedbackBusy(false);
       }
-      const next: DailyOutfitData = { ...outfit, worn: true };
-      await saveCachedDailyOutfit(userId, next);
-      setOutfit(next);
-    } finally {
-      setFeedbackBusy(false);
-    }
-  }, [userId, outfit, feedbackBusy]);
+    },
+    [userId, outfit, yesterdayOutfit, feedbackBusy],
+  );
 
-  const toggleSave = useCallback(async () => {
-    if (!userId || !outfit || feedbackBusy) return;
-    setFeedbackBusy(true);
-    try {
-      const nextSaved = !outfit.saved;
-      if (nextSaved && outfit.recommendationId && outfit.outfitId) {
-        await sendOutfitFeedback({
-          recommendationId: outfit.recommendationId,
-          outfitId: outfit.outfitId,
-          action: 'save',
-          userId,
-        });
-      }
-      const next: DailyOutfitData = { ...outfit, saved: nextSaved };
-      await saveCachedDailyOutfit(userId, next);
-      setOutfit(next);
-    } finally {
-      setFeedbackBusy(false);
-    }
-  }, [userId, outfit, feedbackBusy]);
+  const wearToday = useCallback(
+    () =>
+      runOutfitAction('Could not update today', async (id, shown) => {
+        // Read the date now: the app may have been open since before midnight.
+        const today = localDateKey();
+        const next = { ...shown, dateKey: today, isYesterdayFallback: false };
+        const existing = await fetchDay(id, today);
+        const same = existing && piecesKey(existing.pieces) === piecesKey(shown.pieces);
+
+        if (shown.worn && shown.dateKey === today) {
+          if (same && existing.status === 'worn') await undoWorn(id, existing);
+          return { ...next, worn: false };
+        }
+        if (existing?.status === 'planned' && !same && !(await confirmReplace(existing))) {
+          return null;
+        }
+        await wearOnDay(id, today, shown, existing);
+        tellMuse(id, shown, 'worn');
+        return { ...next, worn: true };
+      }),
+    [runOutfitAction],
+  );
+
+  const toggleSave = useCallback(
+    () =>
+      runOutfitAction('Could not save this outfit', async (id, shown) => {
+        if (shown.saved) {
+          await unsaveOutfit(id, shown.pieces);
+          return { ...shown, saved: false };
+        }
+        await saveOutfit(id, 'daily', shown);
+        tellMuse(id, shown, 'save');
+        return { ...shown, saved: true };
+      }),
+    [runOutfitAction],
+  );
 
   return {
     status,

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { localDateKey } from '@/features/calendar/dates';
 import {
   garmentColorName,
   garmentDisplayName,
@@ -35,12 +36,7 @@ export function consumeDailyUpdateNotice(): string | null {
   return value;
 }
 
-export function localDateKey(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+export { localDateKey };
 
 export function yesterdayDateKey(date = new Date()): string {
   const copy = new Date(date);
@@ -114,6 +110,8 @@ export async function loadYesterdayDailyOutfit(
   if (!yesterday) return null;
   return {
     ...yesterday,
+    // Worn yesterday doesn't mean worn today.
+    worn: false,
     isYesterdayFallback: true,
   };
 }
@@ -245,6 +243,7 @@ export async function replacePieceInDailyCache(
       ...current,
       pieces: sortDailyPieces(filtered),
       worn: false,
+      saved: false,
     };
     await saveCachedDailyOutfit(userId, next);
     return next;
@@ -254,6 +253,7 @@ export async function replacePieceInDailyCache(
     ...current,
     pieces: sortDailyPieces(updatedPieces),
     worn: false,
+    saved: false,
   };
   await saveCachedDailyOutfit(userId, next);
   return next;
