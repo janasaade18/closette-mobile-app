@@ -27,6 +27,7 @@ import { PiecePickerSheet } from '../components/PiecePickerSheet';
 import { SlotCard } from '../components/SlotCard';
 import { TryOnProgress } from '../components/TryOnProgress';
 import { TryOnResult } from '../components/TryOnResult';
+import { logProductEvent } from '@/features/shop/productEvents';
 import {
   createTryOnJob,
   fetchTryOnGallery,
@@ -193,7 +194,14 @@ export default function SeeItOnMeScreen() {
       polling.current = controller;
       const finished = await followTryOnJob(created, setJob, controller.signal);
       setJob(finished);
-      if (finished.status === 'succeeded') refreshGallery();
+      if (finished.status === 'succeeded') {
+        refreshGallery();
+        for (const piece of pieces) {
+          if (piece.source === 'shop') {
+            void logProductEvent(piece.id, 'try_on', 'try_on');
+          }
+        }
+      }
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : String(reason);
       if (message !== 'aborted') {

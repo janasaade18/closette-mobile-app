@@ -24,6 +24,7 @@ import type { ClosetGarment } from '@/features/closet/types';
 import { GarmentCutoutTile } from '@/features/muse/components/GarmentCutoutTile';
 import { MarketplaceProductTile } from '@/features/muse/components/MarketplaceProductTile';
 import { catalogProductById, fetchMuseMarketplaceProducts } from '@/features/catalog/api';
+import { logProductEventsBatch } from '@/features/shop/productEvents';
 import {
   museBaseUrl,
   packTravel,
@@ -226,6 +227,12 @@ export default function MuseScreen() {
         setTravel(packed);
         setResult(null);
         setSelectedOutfitId(null);
+        const travelMarketIds = (packed.marketplace_suggestions ?? []).map(
+          (item) => item.product_id,
+        );
+        if (travelMarketIds.length) {
+          void logProductEventsBatch(travelMarketIds, 'muse_suggested', 'muse');
+        }
       } else {
         const next = await recommendOutfits({
           userId: user.id,
@@ -242,6 +249,15 @@ export default function MuseScreen() {
         setResult(next);
         setTravel(null);
         setSelectedOutfitId(next.recommendations[0]?.outfit_id ?? null);
+        const recMarketIds = [
+          ...(next.recommendations ?? []).flatMap((rec) =>
+            (rec.marketplace_items ?? []).map((item) => item.product_id),
+          ),
+          ...(next.marketplace_suggestions ?? []).map((item) => item.product_id),
+        ];
+        if (recMarketIds.length) {
+          void logProductEventsBatch(recMarketIds, 'muse_suggested', 'muse');
+        }
       }
       setIsSaved(false);
       setIsLiked(false);

@@ -1,10 +1,15 @@
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { effectivePrice, isOnSale } from '@/features/catalog/sale';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
-import { isSafeBuyUrl, openBuyLink } from '@/features/shop/buy';
+import { useCart } from '@/features/orders/CartContext';
+import { formatCurrency } from '@/features/orders/ordersApi';
+import { isSafeBuyUrl, openBuyLink, type BuySource } from '@/features/shop/buy';
+import { logProductEvent } from '@/features/shop/productEvents';
 
 export function FeaturedProductSheet({
   product,
@@ -14,45 +19,127 @@ export function FeaturedProductSheet({
 }: {
   product: CatalogProduct | null;
   returnTo: '/shop' | '/home';
-  buySource: 'featured' | 'home';
+  buySource: BuySource;
   onClose: () => void;
 }) {
   const router = useRouter();
+  const { addToCart, itemCount } = useCart();
+  const isOutOfStock = Boolean(product?.outOfStock);
   const canTryOn = product?.category === 'Shoes' || product?.category === 'Bags';
-  const canBuy = Boolean(product && isSafeBuyUrl(product.affiliateUrl));
+  const canBuy = Boolean(product && !isOutOfStock && isSafeBuyUrl(product.affiliateUrl));
+
+  const [addedFeedback, setAddedFeedback] = useState(false);
+
+  const productId = product?.id ?? null;
+
+  useEffect(() => {
+    if (!productId) return;
+    void logProductEvent(productId, 'view', buySource);
+  }, [productId, buySource]);
+
+  const handleClose = () => {
+    setAddedFeedback(false);
+    onClose();
+  };
+
+  const handleAddToCart = () => {
+    if (!product || isOutOfStock) return;
+    addToCart(product, 1);
+    setAddedFeedback(true);
+  };
+
+  const unitPrice = product ? effectivePrice(product) ?? 0 : 0;
 
   return (
     <Modal
       visible={Boolean(product)}
       animationType="slide"
       transparent
-      onRequestClose={onClose}>
+      onRequestClose={handleClose}>
       <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close featured product" onPress={onClose} style={styles.dismiss} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close featured product"
+          onPress={handleClose}
+          style={styles.dismiss}
+        />
         <View style={styles.sheet}>
           <ScrollView contentContainerStyle={styles.content}>
-            {product?.imageUrl ? (
-              <Image source={{ uri: product.imageUrl }} style={styles.photo} contentFit="contain" />
-            ) : (
-              <View style={styles.photo} />
-            )}
+            <View style={styles.photoWrap}>
+              {product?.imageUrl ? (
+                <Image source={{ uri: product.imageUrl }} style={styles.photo} contentFit="contain" />
+              ) : (
+                <View style={styles.photo} />
+              )}
+              {isOutOfStock ? (
+                <View style={styles.outOfStockBanner}>
+                  <Text style={styles.outOfStockBannerText}>Out of stock</Text>
+                </View>
+              ) : null}
+            </View>
             <Text style={styles.name}>{product?.name}</Text>
             <Text style={styles.brand}>{product?.brandName}</Text>
-            <Text style={styles.price}>{formatPrice(product?.price)}</Text>
+            {product && isOnSale(product) ? (
+              <View style={styles.saleRow}>
+                <View style={styles.saleBadge}>
+                  <Text style={styles.saleBadgeText}>Sale</Text>
+                </View>
+                <Text style={styles.salePrice}>{formatPrice(product.salePrice)}</Text>
+                <Text style={styles.strikePrice}>{formatPrice(product.price)}</Text>
+              </View>
+            ) : (
+              <Text style={styles.price}>{formatPrice(product?.price)}</Text>
+            )}
             {product?.description ? <Text style={styles.description}>{product.description}</Text> : null}
+
+            {isOutOfStock ? (
+              <View style={styles.outOfStockNotice}>
+                <Text style={styles.outOfStockNoticeTitle}>Currently out of stock</Text>
+                <Text style={styles.outOfStockNoticeBody}>
+                  This item is unavailable for purchase right now. Check back soon or explore the brand.
+                </Text>
+              </View>
+            ) : null}
+
+            {addedFeedback ? (
+              <View style={styles.addedBox}>
+                <Text style={styles.addedText}>Added to your cart</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    handleClose();
+                    router.push('/cart');
+                  }}
+                  style={styles.viewCartPill}>
+                  <Text style={styles.viewCartPillText}>View cart ({itemCount})</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {!isOutOfStock && product ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={handleAddToCart}
+                style={styles.primary}>
+                <Text style={styles.primaryText}>
+                  Add to cart{unitPrice > 0 ? ` · ${formatCurrency(unitPrice)}` : ''}
+                </Text>
+              </Pressable>
+            ) : null}
+
             {canBuy && product ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void openBuyLink(product, buySource)}
-                style={styles.primary}>
-                <Text style={styles.primaryText}>Buy</Text>
+                style={styles.secondary}>
+                <Text style={styles.secondaryText}>Buy on brand store</Text>
               </Pressable>
             ) : null}
             {canTryOn && product ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
-                  onClose();
+                  handleClose();
                   router.push({
                     pathname: '/miroir',
                     params: {
@@ -64,22 +151,22 @@ export function FeaturedProductSheet({
                     },
                   });
                 }}
-                style={styles.primary}>
-                <Text style={styles.primaryText}>Try on</Text>
+                style={styles.secondary}>
+                <Text style={styles.secondaryText}>Try on</Text>
               </Pressable>
             ) : null}
             {product ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
-                  onClose();
+                  handleClose();
                   router.push({ pathname: '/brands/[brandId]', params: { brandId: product.brandId } });
                 }}
                 style={styles.secondary}>
                 <Text style={styles.secondaryText}>View brand</Text>
               </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" onPress={onClose} style={styles.close}>
+            <Pressable accessibilityRole="button" onPress={handleClose} style={styles.close}>
               <Text style={styles.closeText}>Close</Text>
             </Pressable>
           </ScrollView>
@@ -93,23 +180,79 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(18, 38, 63, 0.35)' },
   dismiss: { flex: 1 },
   sheet: {
-    maxHeight: '88%',
+    maxHeight: '90%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     backgroundColor: Colors.light.canvas,
     paddingBottom: 24,
   },
   content: { paddingHorizontal: PageGutter, paddingTop: 20, paddingBottom: 12, gap: 8 },
+  photoWrap: { position: 'relative' },
   photo: {
     width: '100%',
-    height: 280,
+    height: 260,
     borderRadius: 24,
     backgroundColor: Colors.light.softBlue,
   },
+  outOfStockBanner: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: '#B42318',
+  },
+  outOfStockBannerText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: '#FFFFFF' },
   name: { fontFamily: Typeface.display, fontSize: 28, color: Colors.light.primary, marginTop: 8 },
   brand: { fontFamily: Typeface.body, fontSize: 15, color: Colors.light.textSecondary },
   price: { fontFamily: Typeface.bodyStrong, fontSize: 18, color: Colors.light.primary },
+  saleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  saleBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: '#C87941',
+  },
+  saleBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: '#FFFFFF' },
+  salePrice: { fontFamily: Typeface.bodyStrong, fontSize: 19, color: '#B42318' },
+  strikePrice: {
+    fontFamily: Typeface.body,
+    fontSize: 15,
+    color: Colors.light.textSecondary,
+    textDecorationLine: 'line-through',
+  },
   description: { fontFamily: Typeface.body, fontSize: 15, lineHeight: 22, color: Colors.light.textSecondary },
+  outOfStockNotice: {
+    borderRadius: 18,
+    padding: 14,
+    backgroundColor: '#FEE4E2',
+    gap: 4,
+    marginTop: 6,
+  },
+  outOfStockNoticeTitle: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: '#B42318' },
+  outOfStockNoticeBody: { fontFamily: Typeface.body, fontSize: 13, color: '#7A271A', lineHeight: 18 },
+  addedBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#ECFDF3',
+    borderWidth: 1,
+    borderColor: '#ABEFC6',
+    marginTop: 4,
+  },
+  addedText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: '#067647' },
+  viewCartPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: '#067647',
+  },
+  viewCartPillText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: '#FFFFFF' },
   primary: {
     height: 52,
     borderRadius: 26,

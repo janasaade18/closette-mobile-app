@@ -44,6 +44,7 @@ export default function PortalIndexRoute() {
         title="Closette Partner Portal"
         subtitle="Sign in to manage your brand or Closette."
         onComplete={() => router.replace('/')}
+        onPartnerApply={() => router.push('/partner')}
       />
     </>
   );

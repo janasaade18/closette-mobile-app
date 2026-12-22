@@ -128,6 +128,14 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
     isFeatured: Boolean(row.is_featured),
     featuredAt: row.featured_at ?? null,
     affiliateUrl: row.affiliate_url ?? null,
+    salePrice: money(row.sale_price ?? null),
+    saleStartsAt: row.sale_starts_at ?? null,
+    saleEndsAt: row.sale_ends_at ?? null,
+    hiddenByAdmin: Boolean(row.hidden_by_admin),
+    hiddenReason: row.hidden_reason ?? null,
+    hiddenBy: row.hidden_by ?? null,
+    hiddenAt: row.hidden_at ?? null,
+    outOfStock: Boolean(row.out_of_stock),
     updatedAt: row.updated_at,
   };
 }
@@ -200,6 +208,7 @@ export async function fetchActiveBrandProducts(brandId: string) {
     .select('*, brands!inner(name)')
     .eq('brand_id', brandId)
     .eq('is_active', true)
+    .eq('hidden_by_admin', false)
     .order('created_at', { ascending: false });
 
   if (error) throw error;
@@ -215,6 +224,7 @@ export async function fetchActiveCatalog() {
     .from('brand_products')
     .select('*, brands!inner(name, is_active)')
     .eq('is_active', true)
+    .eq('hidden_by_admin', false)
     .eq('brands.is_active', true)
     .order('created_at', { ascending: false });
 
@@ -253,6 +263,7 @@ export async function fetchFeaturedProducts(limit = 12) {
     .select('*, brands!inner(name, is_active)')
     .eq('is_featured', true)
     .eq('is_active', true)
+    .eq('hidden_by_admin', false)
     .eq('brands.is_active', true)
     .or('image_path.not.is.null,image_url.not.is.null')
     .order('featured_at', { ascending: false, nullsFirst: false })
@@ -262,6 +273,109 @@ export async function fetchFeaturedProducts(limit = 12) {
   return ((data ?? []) as unknown as JoinedProduct[])
     .map((row) => mapProductForShop(row, brandNameFromJoin(row.brands)))
     .filter((product) => product.imageUrl != null);
+}
+
+export async function fetchAllProductsForAdmin() {
+  const { data, error } = await supabase
+    .from('brand_products')
+    .select('*, brands(name)')
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return ((data ?? []) as unknown as JoinedProduct[]).map((row) =>
+    mapProduct(row, brandNameFromJoin(row.brands)),
+  );
+}
+
+export async function hideProductByAdmin(productId: string, reason: string) {
+  const trimmed = reason.trim();
+  if (!trimmed) throw new Error('Enter a reason for hiding this product.');
+  const { data, error } = await supabase
+    .from('brand_products')
+    .update({
+      hidden_by_admin: true,
+      hidden_reason: trimmed,
+    })
+    .eq('id', productId)
+    .select('*, brands(name)')
+    .single();
+  if (error) throw error;
+  const row = data as unknown as JoinedProduct;
+  return mapProduct(row, brandNameFromJoin(row.brands));
+}
+
+export async function unhideProductByAdmin(productId: string) {
+  const { data, error } = await supabase
+    .from('brand_products')
+    .update({
+      hidden_by_admin: false,
+      hidden_reason: null,
+    })
+    .eq('id', productId)
+    .select('*, brands(name)')
+    .single();
+  if (error) throw error;
+  const row = data as unknown as JoinedProduct;
+  return mapProduct(row, brandNameFromJoin(row.brands));
+}
+
+export async function setProductOutOfStock(productId: string, outOfStock: boolean) {
+  const { data, error } = await supabase
+    .from('brand_products')
+    .update({ out_of_stock: outOfStock })
+    .eq('id', productId)
+    .select('*, brands(name)')
+    .single();
+  if (error) throw error;
+  const row = data as unknown as JoinedProduct;
+  return mapProduct(row, brandNameFromJoin(row.brands));
+}
+
+export type BulkProductInput = {
+  name: string;
+  description: string | null;
+  price: number | null;
+  category: string | null;
+  imageUrl: string | null;
+  affiliateUrl: string | null;
+  salePrice: number | null;
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
+  outOfStock: boolean;
+};
+
+export async function bulkCreateProducts(
+  brandId: string,
+  brandName: string,
+  rows: BulkProductInput[],
+): Promise<CatalogProduct[]> {
+  if (rows.length === 0) return [];
+  const payload = rows.map((row) => ({
+    brand_id: brandId,
+    name: row.name.trim(),
+    description: row.description?.trim() || null,
+    price: row.price,
+    category: row.category?.trim() || null,
+    image_path: null,
+    image_url: row.imageUrl?.trim() || null,
+    affiliate_url: row.affiliateUrl?.trim() || null,
+    sale_price: row.salePrice,
+    sale_starts_at: row.saleStartsAt,
+    sale_ends_at: row.saleEndsAt,
+    out_of_stock: row.outOfStock,
+    is_active: true,
+  }));
+
+  const { data, error } = await supabase
+    .from('brand_products')
+    .insert(payload)
+    .select('*');
+  if (error) throw error;
+  const created = ((data ?? []) as BrandProductRow[]).map((row) =>
+    mapProduct(row, brandName),
+  );
+  rememberProducts(created);
+  return created;
 }
 
 export async function fetchBrandStats(brandId: string) {
@@ -572,6 +686,10 @@ export async function createProduct(input: {
   price: number | null;
   category: string | null;
   affiliateUrl?: string | null;
+  salePrice?: number | null;
+  saleStartsAt?: string | null;
+  saleEndsAt?: string | null;
+  outOfStock?: boolean;
   imageUri: string;
   jewelry?: JewelryProductFields;
   onProgress?: (value: number) => void;
@@ -600,6 +718,10 @@ export async function createProduct(input: {
       image_path: null,
       is_active: true,
       affiliate_url: input.affiliateUrl?.trim() || null,
+      sale_price: input.salePrice ?? null,
+      sale_starts_at: input.saleStartsAt ?? null,
+      sale_ends_at: input.saleEndsAt ?? null,
+      out_of_stock: Boolean(input.outOfStock),
       ...jewelryPatch(jewelry),
     })
     .select('*')
@@ -656,6 +778,10 @@ export async function updateProduct(input: {
   category: string | null;
   isActive: boolean;
   affiliateUrl?: string | null;
+  salePrice?: number | null;
+  saleStartsAt?: string | null;
+  saleEndsAt?: string | null;
+  outOfStock?: boolean;
   imageUri?: string | null;
   jewelry?: JewelryProductFields;
   onProgress?: (value: number) => void;
@@ -710,6 +836,12 @@ export async function updateProduct(input: {
       ...(input.affiliateUrl !== undefined
         ? { affiliate_url: input.affiliateUrl?.trim() || null }
         : {}),
+      ...(input.salePrice !== undefined ? { sale_price: input.salePrice } : {}),
+      ...(input.saleStartsAt !== undefined
+        ? { sale_starts_at: input.saleStartsAt }
+        : {}),
+      ...(input.saleEndsAt !== undefined ? { sale_ends_at: input.saleEndsAt } : {}),
+      ...(input.outOfStock !== undefined ? { out_of_stock: input.outOfStock } : {}),
       ...jewelryPatch(jewelry, input.product),
     })
     .eq('id', input.product.id)
@@ -860,7 +992,7 @@ export function toMuseProducts(products: CatalogProduct[]): MuseGarment[] {
       price: product.price ?? undefined,
       currency: 'USD',
       brand: product.brandName,
-      in_stock: true,
+      in_stock: !product.outOfStock,
       source: 'marketplace' as const,
       gender: product.gender ?? 'unisex',
       temperature_range_c: { min_c: min, max_c: max },

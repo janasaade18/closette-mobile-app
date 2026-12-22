@@ -11,6 +11,7 @@ import { StatusBlock } from '@/components/FormKit';
 import { fetchAllBrands } from '@/features/catalog/api';
 import type { CatalogBrand } from '@/features/catalog/types';
 import { usePortalLayout } from '@/features/portal/useLayout';
+import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 
 type Filter = 'all' | 'active' | 'inactive';
 
@@ -51,6 +52,12 @@ export default function AdminBrandsScreen() {
       void load();
     }, [load]),
   );
+
+  useRealtimeRefresh({
+    channel: 'admin-brands-live',
+    tables: ['brands', 'brand_products'],
+    onChange: () => void load(),
+  });
 
   const visible = useMemo(() => {
     const search = query.trim().toLowerCase();

@@ -9,6 +9,7 @@ import { fetchClients, type ClientRow } from '@/features/admin/api';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { StatusBlock } from '@/components/FormKit';
 import { usePortalLayout } from '@/features/portal/useLayout';
+import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 
 export default function AdminUsersScreen() {
   const router = useRouter();
@@ -35,6 +36,12 @@ export default function AdminUsersScreen() {
       void load();
     }, [load]),
   );
+
+  useRealtimeRefresh({
+    channel: 'admin-users-live',
+    tables: ['brands'],
+    onChange: () => void load(),
+  });
 
   const visible = useMemo(() => {
     const search = query.trim().toLowerCase();

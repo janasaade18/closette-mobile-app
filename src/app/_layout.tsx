@@ -15,6 +15,7 @@ import { useColorScheme } from 'react-native';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { NotificationRouter } from '@/features/notifications';
+import { CartProvider } from '@/features/orders/CartContext';
 import { OnboardingProvider } from '@/onboarding/OnboardingContext';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -44,10 +45,12 @@ export default function RootLayout() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AnimatedSplashOverlay />
       <AuthProvider>
-        <OnboardingProvider>
-          <NotificationRouter />
-          <Stack screenOptions={{ headerShown: false }} />
-        </OnboardingProvider>
+        <CartProvider>
+          <OnboardingProvider>
+            <NotificationRouter />
+            <Stack screenOptions={{ headerShown: false }} />
+          </OnboardingProvider>
+        </CartProvider>
       </AuthProvider>
     </ThemeProvider>
   );
