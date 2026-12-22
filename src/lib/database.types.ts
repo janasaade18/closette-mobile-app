@@ -103,9 +103,13 @@ export type ProductOrderStatus =
 
 export type ProductOrderRow = {
   id: string;
-  product_id: string;
-  brand_id: string;
-  user_id: string;
+  /** Null once the product, brand or account has been deleted. */
+  product_id: string | null;
+  brand_id: string | null;
+  user_id: string | null;
+  /** Saved with the order, so they outlive the product and brand. */
+  product_name?: string | null;
+  brand_name?: string | null;
   quantity: number;
   unit_price: number | string;
   total_amount: number | string;
@@ -129,8 +133,6 @@ export type ProductOrderInsert = {
   customer_location: string;
   customer_email?: string | null;
   notes?: string | null;
-  brand_id?: string;
-  user_id?: string;
 };
 
 export type AdminRevenueByBrandRpcRow = {

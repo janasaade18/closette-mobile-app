@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 
+import { authHeader } from '@/lib/authHeader';
 import { nestDevBaseUrl } from '@/lib/devHost';
 import { supabase } from '@/lib/supabase';
 
@@ -123,6 +124,7 @@ export type ConfirmedGarment = {
 class SaveRejectedError extends Error {}
 
 type SaveFields = { profileId: string; saveId: string; analysis?: string };
+type AuthHeader = Awaited<ReturnType<typeof authHeader>>;
 
 /** One per photo. Every try to save that photo sends the same id. */
 export function newSaveId(): string {
@@ -145,7 +147,7 @@ function parseSaveReply(status: number, body: string): SaveResponse {
   return json;
 }
 
-async function saveWithUploadAsync(uri: string, fields: SaveFields) {
+async function saveWithUploadAsync(uri: string, fields: SaveFields, headers: AuthHeader) {
   const fileUri = uri.startsWith('file://') ? uri : `file://${uri}`;
   const result = await FileSystem.uploadAsync(
     `${nestBaseUrl()}/garments/save`,
@@ -156,6 +158,7 @@ async function saveWithUploadAsync(uri: string, fields: SaveFields) {
       fieldName: 'file',
       mimeType: mimeForName(guessName(uri)),
       parameters: { ...fields },
+      headers,
       // The default (background) session makes iOS resend the upload by itself.
       sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
     },
@@ -163,7 +166,7 @@ async function saveWithUploadAsync(uri: string, fields: SaveFields) {
   return parseSaveReply(result.status, result.body);
 }
 
-async function saveWithFetch(uri: string, fields: SaveFields) {
+async function saveWithFetch(uri: string, fields: SaveFields, headers: AuthHeader) {
   const name = guessName(uri);
   const form = new FormData();
   const blob = await (await fetch(uri)).blob();
@@ -175,6 +178,7 @@ async function saveWithFetch(uri: string, fields: SaveFields) {
   const response = await fetch(`${nestBaseUrl()}/garments/save`, {
     method: 'POST',
     body: form,
+    headers,
   });
   return parseSaveReply(response.status, await response.text());
 }
@@ -194,17 +198,18 @@ export async function saveGarmentToCloset(
   if (confirmed) {
     fields.analysis = JSON.stringify(confirmed);
   }
+  const headers = await authHeader('Sign in to save pieces to your closet.');
   if (Platform.OS === 'web') {
-    return saveWithFetch(uri, fields);
+    return saveWithFetch(uri, fields, headers);
   }
   try {
-    return await saveWithUploadAsync(uri, fields);
+    return await saveWithUploadAsync(uri, fields, headers);
   } catch (uploadError) {
     if (uploadError instanceof SaveRejectedError) {
       throw uploadError;
     }
     try {
-      return await saveWithFetch(uri, fields);
+      return await saveWithFetch(uri, fields, headers);
     } catch (fetchError) {
       if (fetchError instanceof SaveRejectedError) {
         throw fetchError;
