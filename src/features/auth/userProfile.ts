@@ -52,7 +52,6 @@ export async function saveOnboardingProfile(
     weather_aware: Boolean(preferences.weatherAware),
     preferred_styles: preferences.preferredStyles ?? [],
     preferred_colors: preferences.preferredColors ?? [],
-    preferred_clothing: preferences.preferredClothing ?? [],
     common_occasions: preferences.commonOccasions ?? [],
     onboarding_completed_at: new Date().toISOString(),
   };

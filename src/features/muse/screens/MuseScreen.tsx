@@ -282,7 +282,6 @@ export default function MuseScreen() {
     profile?.gender,
     profile?.preferred_styles?.join('|'),
     profile?.preferred_colors?.join('|'),
-    profile?.preferred_clothing?.join('|'),
     mode,
     marketplaceOn,
   ]);

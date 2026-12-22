@@ -16,7 +16,6 @@ export type ClosetteUserProfile = {
   morning_reminder_time: string;
   preferred_styles: string[];
   preferred_colors: string[];
-  preferred_clothing: string[];
   common_occasions: string[];
   onboarding_completed_at: string | null;
   role: 'admin' | 'user';
@@ -40,7 +39,6 @@ export type OnboardingProfileInput = {
   weather_aware?: boolean;
   preferred_styles?: string[];
   preferred_colors?: string[];
-  preferred_clothing?: string[];
   common_occasions?: string[];
   onboarding_completed_at?: string | null;
 };

@@ -15,7 +15,6 @@ import { UserPreferences } from './models/UserPreferences';
 const defaultPreferences: UserPreferences = {
   preferredStyles: [],
   preferredColors: [],
-  preferredClothing: [],
   commonOccasions: [],
 };
 

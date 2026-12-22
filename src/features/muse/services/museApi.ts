@@ -337,15 +337,11 @@ export function buildMuseProfile(profile: ClosetteUserProfile | null) {
   const favorite_colors = (profile.preferred_colors ?? [])
     .map(normalizeColorToken)
     .filter((value): value is string => Boolean(value));
-  const preferred_garment_types = (profile.preferred_clothing ?? [])
-    .map(normalizeStyleTag)
-    .filter(Boolean);
 
   return {
     gender: profile.gender ?? undefined,
     preferred_styles,
     favorite_colors,
-    preferred_garment_types,
   };
 }
 

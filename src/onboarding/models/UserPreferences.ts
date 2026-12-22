@@ -7,7 +7,6 @@ export interface UserPreferences {
 
   preferredStyles: string[];
   preferredColors: string[];
-  preferredClothing: string[];
   commonOccasions: string[];
 
   heightCm?: string;
