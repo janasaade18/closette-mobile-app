@@ -7,6 +7,7 @@ import { Colors, Typeface } from '@/constants/theme';
 import { formatPrice } from '@/features/catalog/types';
 import PrimaryButton from '@/onboarding/components/PrimaryButton';
 
+import { photoSource } from '../photoSource';
 import type { TryOnJob } from '../types';
 
 type Props = {
@@ -31,7 +32,15 @@ export function TryOnResult({ job, onChangePieces, onNewLook }: Props) {
     <View style={styles.wrap}>
       <View style={styles.stage}>
         {job.resultUrl ? (
-          <Image source={{ uri: job.resultUrl }} style={styles.result} contentFit="cover" transition={250} />
+          <Image
+            source={photoSource(job.resultUrl)}
+            // The gallery already has the small copy, so the look shows at once.
+            placeholder={job.thumbUrl ? photoSource(job.thumbUrl) : null}
+            placeholderContentFit="cover"
+            style={styles.result}
+            contentFit="cover"
+            transition={250}
+          />
         ) : (
           <Text style={styles.missing}>This look has expired. Make it again to see it.</Text>
         )}

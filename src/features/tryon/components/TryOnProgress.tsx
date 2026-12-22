@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Typeface } from '@/constants/theme';
 
+import { photoSource } from '../photoSource';
 import { SLOT_PROGRESS } from '../slots';
 import type { TryOnJob } from '../types';
 
@@ -23,7 +24,7 @@ export function TryOnProgress({ job, photoUrl }: Props) {
   return (
     <View style={styles.wrap}>
       <View style={styles.stage}>
-        {photoUrl ? <Image source={{ uri: photoUrl }} style={styles.photo} contentFit="cover" /> : null}
+        {photoUrl ? <Image source={photoSource(photoUrl)} style={styles.photo} contentFit="cover" /> : null}
         <View style={styles.veil}>
           <ActivityIndicator size="large" color={Colors.light.onPrimary} />
           <Text style={styles.headline}>{headline}</Text>

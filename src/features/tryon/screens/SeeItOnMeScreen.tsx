@@ -28,6 +28,7 @@ import { SlotCard } from '../components/SlotCard';
 import { TryOnProgress } from '../components/TryOnProgress';
 import { TryOnResult } from '../components/TryOnResult';
 import { logProductEvent } from '@/features/shop/productEvents';
+import { photoSource } from '../photoSource';
 import {
   createTryOnJob,
   fetchTryOnGallery,
@@ -278,7 +279,7 @@ export default function SeeItOnMeScreen() {
             ) : hasPhoto ? (
               <View style={styles.photoCard}>
                 <View style={styles.photoThumb}>
-                  {photo.photoUrl ? <Image source={{ uri: photo.photoUrl }} style={styles.fill} contentFit="cover" /> : null}
+                  {photo.photoUrl ? <Image source={photoSource(photo.photoUrl)} style={styles.fill} contentFit="cover" /> : null}
                 </View>
                 <View style={styles.photoCopy}>
                   <Text style={styles.photoTitle}>Your photo</Text>
@@ -354,7 +355,9 @@ export default function SeeItOnMeScreen() {
                       accessibilityLabel={`Open look: ${look.pieces.map((piece) => piece.name).join(', ')}`}
                       onPress={() => openFromGallery(look)}
                       style={styles.galleryItem}>
-                      {look.resultUrl ? <Image source={{ uri: look.resultUrl }} style={styles.fill} contentFit="cover" /> : null}
+                      {look.resultUrl ? (
+                        <Image source={photoSource(look.thumbUrl ?? look.resultUrl)} style={styles.fill} contentFit="cover" />
+                      ) : null}
                     </Pressable>
                   ))}
                 </ScrollView>
