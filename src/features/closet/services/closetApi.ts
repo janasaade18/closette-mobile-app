@@ -5,6 +5,7 @@ import { nestDevBaseUrl } from '@/lib/devHost';
 import { supabase } from '@/lib/supabase';
 
 import type { ClosetGarment } from '../types';
+import { colorLabel, readColor, readGarmentColors } from '../utils/colorFamilies';
 
 function nestBaseUrl() {
   return nestDevBaseUrl();
@@ -37,7 +38,11 @@ export async function fetchClosetGarments(profileId: string) {
     throw error;
   }
 
-  return (data ?? []) as ClosetGarment[];
+  return ((data ?? []) as ClosetGarment[]).map((garment) => ({
+    ...garment,
+    // Pieces saved before color families get theirs here.
+    color: readGarmentColors(garment.color),
+  }));
 }
 
 export async function deleteClosetGarment(garmentId: string, profileId: string) {
@@ -234,6 +239,12 @@ export function garmentColorHex(garment: ClosetGarment) {
 
 export function garmentColorName(garment: ClosetGarment) {
   return garment.color?.primary?.name ?? 'Color';
+}
+
+/** "Green · Lime", for showing; `garmentColorName` is the shade alone. */
+export function garmentColorLabel(garment: ClosetGarment) {
+  const color = readColor(garment.color?.primary);
+  return color ? colorLabel(color) : 'Color';
 }
 
 export function garmentCategoryLabel(garment: ClosetGarment) {

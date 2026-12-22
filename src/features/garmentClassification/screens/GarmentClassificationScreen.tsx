@@ -18,7 +18,6 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { cutoutTips, newSaveId, saveGarmentToCloset } from '@/features/closet/services/closetApi';
 import {
-  COLOR_OPTIONS,
   PATTERN_OPTIONS,
   TEXTURE_OPTIONS,
   GarmentBadLightingError,
@@ -35,6 +34,16 @@ import {
   type GarmentTaxonomyGroup,
 } from '@/features/garmentClassification/services/garmentClassificationApi';
 import {
+  FAMILY_ORDER,
+  colorLabel,
+  familySwatch,
+  readColor,
+  readGarmentColors,
+  shadeLabel,
+  withFamily,
+  type ColorFamily,
+} from '@/features/closet/utils/colorFamilies';
+import {
   UNKNOWN_PATTERN_COPY,
   UNKNOWN_TEXTURE_COPY,
 } from '@/features/closet/utils/closetOrganize';
@@ -50,13 +59,18 @@ const GARMENT_PHOTO_QUALITY = 0.8;
 
 type DetectedColor = NonNullable<GarmentAppearanceResult['garments'][number]['color']>;
 
-/** The detected color, renamed if the user picked another one. The server adds the swatch. */
-function confirmedColor(detected: DetectedColor | null, edited: string | null) {
-  if (!edited || edited === detected?.primary?.name) {
-    return detected;
+/** The detected color, moved to another family if the user picked one. */
+function confirmedColor(detected: DetectedColor | null, family: ColorFamily | null) {
+  const colors = readGarmentColors(detected);
+  if (!family) {
+    return colors;
   }
-  const proportion = detected?.primary?.proportion ?? 1;
-  return { ...(detected ?? {}), primary: { name: edited, proportion } };
+  return {
+    ...(colors ?? {}),
+    primary: withFamily(colors?.primary, family),
+    // The family can't be both the main color and an extra one.
+    secondary: (colors?.secondary ?? []).filter((color) => color.family !== family),
+  };
 }
 
 /** The detected pattern or texture, replaced (with full confidence) if the user changed it. */
@@ -145,7 +159,7 @@ export default function GarmentClassificationScreen({
   } | null>(null);
   const [editedPattern, setEditedPattern] = useState<string | null>(null);
   const [editedTexture, setEditedTexture] = useState<string | null>(null);
-  const [editedColor, setEditedColor] = useState<string | null>(null);
+  const [editedFamily, setEditedFamily] = useState<ColorFamily | null>(null);
   const [taxonomyGroups, setTaxonomyGroups] =
     useState<GarmentTaxonomyGroup[]>(FALLBACK_GROUPS);
 
@@ -156,6 +170,12 @@ export default function GarmentClassificationScreen({
   // State updates too late to stop a quick second tap.
   const savingNow = useRef(false);
   const appearanceGarment = appearance?.garments?.[0] ?? null;
+  const shownColors = confirmedColor(appearanceGarment?.color ?? null, editedFamily);
+  const shownColor = readColor(shownColors?.primary);
+  const extraColors = (shownColors?.secondary ?? []).flatMap((color) => {
+    const read = readColor(color);
+    return read ? [shadeLabel(read.name)] : [];
+  });
   const lightingLevel = lighting ? lightingSeverity(lighting) : null;
   const lightingOk = lightingLevel === 'good' || lightingLevel === 'warn';
   const lightingBad = lightingLevel === 'fail';
@@ -177,7 +197,7 @@ export default function GarmentClassificationScreen({
     }
     setEditedPattern(appearanceGarment.pattern?.primary ?? null);
     setEditedTexture(appearanceGarment.texture?.primary ?? null);
-    setEditedColor(appearanceGarment.color?.primary?.name ?? null);
+    setEditedFamily(null);
   }, [appearanceGarment]);
 
   /**
@@ -195,7 +215,7 @@ export default function GarmentClassificationScreen({
     setSelected(null);
     setEditedPattern(null);
     setEditedTexture(null);
-    setEditedColor(null);
+    setEditedFamily(null);
     setError(null);
     setAppearanceError(null);
 
@@ -336,14 +356,16 @@ export default function GarmentClassificationScreen({
 
     const predictedPattern = appearanceGarment?.pattern?.primary ?? null;
     const predictedTexture = appearanceGarment?.texture?.primary ?? null;
-    const predictedColor = appearanceGarment?.color?.primary?.name ?? null;
+    const color = confirmedColor(appearanceGarment?.color ?? null, editedFamily);
+    const predictedColor = readColor(appearanceGarment?.color?.primary)?.name ?? null;
+    const confirmedName = color?.primary?.name ?? null;
     const typeChanged =
       selected.subcategory !== result.subcategory ||
       selected.category !== result.category;
     const lookChanged =
       (editedPattern && editedPattern !== predictedPattern) ||
       (editedTexture && editedTexture !== predictedTexture) ||
-      (editedColor && editedColor !== predictedColor);
+      confirmedName !== predictedColor;
 
     if (savingNow.current) {
       return;
@@ -365,7 +387,7 @@ export default function GarmentClassificationScreen({
           predicted_texture: predictedTexture,
           corrected_texture: editedTexture,
           predicted_color: predictedColor,
-          corrected_color: editedColor,
+          corrected_color: confirmedName,
         });
       }
 
@@ -375,7 +397,7 @@ export default function GarmentClassificationScreen({
         // A type the user picked by hand is certain.
         confidence: typeChanged ? 1 : result.confidence,
         box: result.bbox,
-        color: confirmedColor(appearanceGarment?.color ?? null, editedColor),
+        color,
         pattern: confirmedLabel(appearanceGarment?.pattern ?? null, editedPattern),
         texture: confirmedLabel(appearanceGarment?.texture ?? null, editedTexture),
       });
@@ -657,19 +679,14 @@ export default function GarmentClassificationScreen({
             {appearanceGarment ? (
               <View style={styles.lookBlock}>
                 <Text style={styles.lookLabel}>Look</Text>
-                {appearanceGarment.color?.primary ? (
+                {shownColor ? (
                   <View style={styles.lookRow}>
-                    <View
-                      style={[
-                        styles.swatch,
-                        { backgroundColor: appearanceGarment.color.primary.hex },
-                      ]}
-                    />
+                    <View style={[styles.swatch, { backgroundColor: shownColor.hex }]} />
                     <View style={styles.lookCopy}>
-                      <Text style={styles.lookTitle}>
-                        {displayName(editedColor ?? appearanceGarment.color.primary.name)}
-                        {appearanceGarment.color.is_multicolor ? ' · multi' : ''}
-                      </Text>
+                      <Text style={styles.lookTitle}>{colorLabel(shownColor)}</Text>
+                      {extraColors.length > 0 ? (
+                        <Text style={styles.lookMeta}>Also {extraColors.join(', ')}</Text>
+                      ) : null}
                       <Text style={styles.lookMeta}>
                         {lookPatternCopy(editedPattern ?? appearanceGarment.pattern.primary)}
                         {' · '}
@@ -679,21 +696,30 @@ export default function GarmentClassificationScreen({
                   </View>
                 ) : null}
 
-                <Text style={styles.editLabel}>Color</Text>
+                <Text style={styles.editLabel}>Color family</Text>
                 <View style={styles.editRow}>
-                  {COLOR_OPTIONS.map((colorId) => {
-                    const active = editedColor === colorId;
+                  {FAMILY_ORDER.map((family) => {
+                    const active = shownColor?.family === family;
                     return (
                       <Pressable
-                        key={colorId}
-                        onPress={() => setEditedColor(colorId)}
-                        style={[styles.editChip, active && styles.editChipActive]}>
+                        key={family}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => setEditedFamily(family)}
+                        style={[
+                          styles.editChip,
+                          styles.familyChip,
+                          active && styles.editChipActive,
+                        ]}>
+                        <View
+                          style={[styles.familyDot, { backgroundColor: familySwatch(family) }]}
+                        />
                         <Text
                           style={[
                             styles.editChipText,
                             active && styles.editChipTextActive,
                           ]}>
-                          {displayName(colorId)}
+                          {shadeLabel(family)}
                         </Text>
                       </Pressable>
                     );
@@ -1067,6 +1093,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     backgroundColor: Colors.light.canvas,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
+  familyChip: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  familyDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     borderWidth: 1,
     borderColor: Colors.light.border,
   },

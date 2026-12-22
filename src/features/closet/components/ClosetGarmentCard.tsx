@@ -8,6 +8,7 @@ import {
   garmentDisplayName,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
+import { shadeLabel } from '@/features/closet/utils/colorFamilies';
 import {
   bucketLabel,
   resolveClosetBucket,
@@ -21,7 +22,7 @@ type Props = {
 
 export function ClosetGarmentCard({ garment, index, onPress }: Props) {
   const hex = garmentColorHex(garment);
-  const colorName = garmentColorName(garment);
+  const colorName = shadeLabel(garmentColorName(garment));
   const bucket = resolveClosetBucket(garment);
 
   return (

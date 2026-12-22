@@ -16,7 +16,7 @@ import { useWearLabel } from '@/features/calendar/useWearStats';
 import {
   garmentCategoryLabel,
   garmentColorHex,
-  garmentColorName,
+  garmentColorLabel,
   garmentDisplayName,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
@@ -140,19 +140,14 @@ export function ClosetGarmentSheet({
 
           <Text style={styles.title}>{garmentDisplayName(garment)}</Text>
           <Text style={styles.subtitle}>
-            {garmentColorName(garment)} ·{' '}
+            {garmentColorLabel(garment)} ·{' '}
             {bucketLabel(resolveClosetBucket(garment))}
           </Text>
 
           <View style={styles.chipRow}>
-            <View style={[styles.chip, { backgroundColor: hex }]}>
-              <Text
-                style={[
-                  styles.chipText,
-                  { color: Colors.light.onPrimary },
-                ]}>
-                {garmentColorName(garment)}
-              </Text>
+            <View style={[styles.chip, styles.colorChip]}>
+              <View style={[styles.colorDot, { backgroundColor: hex }]} />
+              <Text style={styles.chipText}>{garmentColorLabel(garment)}</Text>
             </View>
             {pattern ? (
               <View style={styles.chip}>
@@ -196,6 +191,14 @@ export function ClosetGarmentSheet({
 }
 
 const styles = StyleSheet.create({
+  colorChip: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  colorDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
   tryOnButton: {
     flexDirection: 'row',
     alignItems: 'center',
