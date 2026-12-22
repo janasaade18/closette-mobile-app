@@ -63,6 +63,7 @@ export function MuseDayPlanner({
       const { weather, note } = await fetchDayWeather({
         userId: input.userId,
         profileLocation: input.profile?.location,
+        weatherAware: input.profile?.weather_aware,
         day: input.day,
       });
       if (cancelled) return;

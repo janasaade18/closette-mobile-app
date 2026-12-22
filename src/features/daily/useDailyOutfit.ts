@@ -53,6 +53,7 @@ export type UseDailyOutfitResult = {
   condition: string | null;
   rainChance: number | null;
   hasLocation: boolean;
+  weatherOff: boolean;
   weatherLoading: boolean;
   shuffling: boolean;
   feedbackBusy: boolean;
@@ -155,7 +156,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
               const hydrated: DailyOutfitData = {
                 ...cached,
                 pieces: hydratedPieces,
-                weather: Object.keys(wx.weather).length ? wx.weather : cached.weather,
+                weather: wx.weatherOff || Object.keys(wx.weather).length ? wx.weather : cached.weather,
               };
               setOutfit(hydrated);
               setYesterdayOutfit(null);
@@ -454,6 +455,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
     condition: todayWeather.condition,
     rainChance: todayWeather.rainChance,
     hasLocation: todayWeather.hasLocation,
+    weatherOff: todayWeather.weatherOff,
     weatherLoading: todayWeather.loading,
     shuffling,
     feedbackBusy,

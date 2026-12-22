@@ -2,7 +2,7 @@ import { Alert, Linking } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
 
-export type BuySource = 'shop' | 'home' | 'featured' | 'brand_page' | 'miroir';
+export type BuySource = 'shop' | 'home' | 'featured' | 'brand_page' | 'muse';
 
 export function isSafeBuyUrl(url: string | null | undefined): boolean {
   if (typeof url !== 'string') return false;

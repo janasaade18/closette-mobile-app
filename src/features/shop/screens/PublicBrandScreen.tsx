@@ -230,7 +230,6 @@ export default function PublicBrandScreen() {
 
       <FeaturedProductSheet
         product={selectedProduct}
-        returnTo="/shop"
         buySource="brand_page"
         onClose={() => setSelectedProduct(null)}
       />

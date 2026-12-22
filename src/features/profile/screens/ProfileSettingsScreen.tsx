@@ -20,7 +20,7 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import {
   authErrorMessage,
-  saveMorningReminderPreferences,
+  saveMorningReminderPreferences, saveProfileSettings,
 } from '@/features/auth/userProfile';
 import { avatarImageUrl, removeAvatar, uploadAvatar } from '@/features/catalog/api';
 import { useCart } from '@/features/orders/CartContext';
@@ -80,6 +80,22 @@ export default function ProfileSettingsScreen() {
       mounted = false;
     };
   }, [profile?.morning_reminder_enabled]);
+
+  /** Shows the change at once, and puts it back if it can't be saved. */
+  const saveSetting = async (
+    patch: Parameters<typeof saveProfileSettings>[1],
+    apply: () => void,
+    undo: () => void,
+  ) => {
+    if (!user?.id) return;
+    apply();
+    try {
+      setProfile(await saveProfileSettings(user.id, patch));
+    } catch (error) {
+      undo();
+      Alert.alert('Could not save', authErrorMessage(error));
+    }
+  };
 
   const persistReminder = async (nextEnabled: boolean, nextTime: string) => {
     if (!user?.id) {
@@ -282,17 +298,17 @@ export default function ProfileSettingsScreen() {
 
           <View style={styles.settingCard}>
             <View style={styles.settingCopy}><Text style={styles.settingTitle}>Accent colour</Text><Text style={styles.settingSubtitle}>Make the app yours</Text></View>
-            <View style={styles.accentOptions}>{accentOptions.map((option) => <Pressable key={option} accessibilityRole="button" accessibilityLabel={`Set accent colour ${option}`} accessibilityState={{ selected: accent === option }} onPress={() => setAccent(option)} style={[styles.accentOuter, accent === option && { borderColor: option }]}><View style={[styles.accentDot, { backgroundColor: option }]} /></Pressable>)}</View>
+            <View style={styles.accentOptions}>{accentOptions.map((option) => <Pressable key={option} accessibilityRole="button" accessibilityLabel={`Set accent colour ${option}`} accessibilityState={{ selected: accent === option }} onPress={() => void saveSetting({ accent_color: option }, () => setAccent(option), () => setAccent(accent))} style={[styles.accentOuter, accent === option && { borderColor: option }]}><View style={[styles.accentDot, { backgroundColor: option }]} /></Pressable>)}</View>
           </View>
 
-          <Pressable accessibilityRole="button" onPress={() => Alert.alert('Style & fit', 'Your style, size, and occasion preferences will be available here.')} style={styles.settingCard}>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/style-and-fit')} style={styles.settingCard}>
             <View style={styles.settingCopy}><Text style={styles.settingTitle}>Style &amp; fit</Text><Text style={styles.settingSubtitle}>Vibes, sizes, occasions</Text></View>
             <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={Colors.light.textSecondary} size={19} />
           </Pressable>
 
           <View style={styles.settingCard}>
             <View style={styles.settingCopy}><Text style={styles.settingTitle}>Weather location</Text><Text style={styles.settingSubtitle}>Use my city for outfits</Text></View>
-            <Switch value={weatherEnabled} onValueChange={setWeatherEnabled} trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }} thumbColor={Colors.light.onPrimary} ios_backgroundColor={Colors.light.outlineBlue} />
+            <Switch value={weatherEnabled} onValueChange={(value) => void saveSetting({ weather_aware: value }, () => setWeatherEnabled(value), () => setWeatherEnabled(!value))} trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }} thumbColor={Colors.light.onPrimary} ios_backgroundColor={Colors.light.outlineBlue} />
           </View>
 
           {Platform.OS !== 'web' ? (
@@ -364,7 +380,7 @@ export default function ProfileSettingsScreen() {
             </View>
           ) : null}
 
-          <Pressable accessibilityRole="button" onPress={() => Alert.alert('Privacy & data', 'Your closet belongs to you. You can manage your data and privacy choices here.')} style={styles.settingCard}>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/privacy')} style={styles.settingCard}>
             <View style={styles.settingCopy}><Text style={styles.settingTitle}>Privacy &amp; data</Text><Text style={styles.settingSubtitle}>You own your closet data</Text></View>
             <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={Colors.light.textSecondary} size={19} />
           </Pressable>

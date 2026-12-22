@@ -6,6 +6,7 @@ import { Colors, Typeface } from '@/constants/theme';
 import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
 import PreferenceChip from '@/onboarding/components/PreferenceChip';
 import PrimaryButton from '@/onboarding/components/PrimaryButton';
+import { COLORS, STYLES } from '@/onboarding/options';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 interface StylePreferencesScreenProps {
@@ -13,31 +14,6 @@ interface StylePreferencesScreenProps {
   onBack?: () => void;
   onSignOut?: () => void;
 }
-
-const stylesList = [
-  'Minimal',
-  'Streetwear',
-  'Smart casual',
-  'Sporty',
-  'Classic',
-  'Boho',
-  'Y2K',
-  'Modest',
-  'Elegant',
-  'Vintage',
-];
-
-const colorList = [
-  'black',
-  'white',
-  'navy',
-  'beige',
-  'grey',
-  'brown',
-  'olive',
-  'blue',
-  'cream',
-];
 
 export default function StylePreferencesScreen({
   onContinue,
@@ -87,7 +63,7 @@ export default function StylePreferencesScreen({
         showsVerticalScrollIndicator={false}>
         <Text style={styles.section}>Vibes</Text>
         <View style={styles.options}>
-          {stylesList.map((style) => (
+          {STYLES.map((style) => (
             <PreferenceChip
               key={style}
               label={style}
@@ -99,7 +75,7 @@ export default function StylePreferencesScreen({
 
         <Text style={styles.section}>Favorite colors</Text>
         <View style={styles.options}>
-          {colorList.map((color) => (
+          {COLORS.map((color) => (
             <PreferenceChip
               key={color}
               label={color}

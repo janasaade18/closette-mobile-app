@@ -25,6 +25,8 @@ export type TodayWeatherSnapshot = {
   rainChance: number | null;
   forecastDays: LiveDayForecast[];
   hasLocation: boolean;
+  /** Turned off in Settings, under Weather location. */
+  weatherOff: boolean;
   error: string | null;
 };
 
@@ -42,6 +44,7 @@ const EMPTY_SNAPSHOT: TodayWeatherSnapshot = {
   rainChance: null,
   forecastDays: [],
   hasLocation: false,
+  weatherOff: false,
   error: null,
 };
 
@@ -52,10 +55,16 @@ const EMPTY_SNAPSHOT: TodayWeatherSnapshot = {
 export async function fetchTodayWeather(input: {
   userId: string;
   profileLocation?: string | null;
+  /** profile.weather_aware. False means: don't look up a city or its weather. */
+  weatherAware?: boolean | null;
   includeForecast?: boolean;
   /** How many days to look ahead, today included (at most 16). */
   forecastDays?: number;
 }): Promise<TodayWeatherSnapshot> {
+  if (input.weatherAware === false) {
+    return { ...EMPTY_SNAPSHOT, weatherOff: true };
+  }
+
   let placeRow: UserPlace | null =
     (await getActivePlace(input.userId).catch(() => null)) ?? null;
 
@@ -119,6 +128,7 @@ export async function fetchTodayWeather(input: {
       rainChance: live.rainChance ?? null,
       forecastDays: forecast.days,
       hasLocation: true,
+      weatherOff: false,
       error: null,
     };
   }
@@ -132,6 +142,7 @@ export async function fetchTodayWeather(input: {
     rainChance: null,
     forecastDays: forecast.days,
     hasLocation: Boolean(queryName || coords),
+    weatherOff: false,
     error: live.source === 'unavailable' ? live.reason : null,
   };
 }
@@ -168,6 +179,7 @@ export function useTodayWeather(options?: {
 
   const userId = user?.id ?? null;
   const profileLocation = profile?.location ?? null;
+  const weatherAware = profile?.weather_aware ?? true;
 
   const refresh = useCallback(
     async (override?: { includeForecast?: boolean }) => {
@@ -181,6 +193,7 @@ export function useTodayWeather(options?: {
         const next = await fetchTodayWeather({
           userId,
           profileLocation,
+          weatherAware,
           includeForecast: override?.includeForecast ?? includeForecast,
         });
         setSnapshot(next);
@@ -189,7 +202,7 @@ export function useTodayWeather(options?: {
         setLoading(false);
       }
     },
-    [userId, profileLocation, includeForecast],
+    [userId, profileLocation, weatherAware, includeForecast],
   );
 
   useEffect(() => {
@@ -200,6 +213,7 @@ export function useTodayWeather(options?: {
     fetchTodayWeather({
       userId,
       profileLocation,
+      weatherAware,
       includeForecast,
     })
       .then((next) => {
@@ -216,7 +230,7 @@ export function useTodayWeather(options?: {
     return () => {
       cancelled = true;
     };
-  }, [autoFetch, userId, profileLocation, includeForecast]);
+  }, [autoFetch, userId, profileLocation, weatherAware, includeForecast]);
 
   return {
     ...snapshot,

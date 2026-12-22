@@ -1,5 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
+import { useAuth } from '@/features/auth/AuthContext';
+import { fetchActiveCatalog } from '@/features/catalog/api';
 import { effectivePrice } from '@/features/catalog/sale';
 import type { CatalogProduct } from '@/features/catalog/types';
 
@@ -28,8 +31,58 @@ const CartContext = createContext<CartContextValue>({
   clearCart: () => undefined,
 });
 
+/** Each account has its own cart on this phone. */
+const cartKey = (userId: string) => `closette:cart:${userId}`;
+
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const [items, setItems] = useState<CartItem[]>([]);
+  /** Whose saved cart is in `items`. Nothing is saved before it has been read. */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+
+  useEffect(() => {
+    setItems([]);
+    setLoadedFor(null);
+    if (!userId) return;
+    let cancelled = false;
+    void (async () => {
+      const raw = await AsyncStorage.getItem(cartKey(userId)).catch(() => null);
+      if (cancelled) return;
+      const saved = readCart(raw);
+      // Keep anything added while the saved cart was loading.
+      setItems((added) => [
+        ...saved.filter((entry) => !added.some((item) => item.product.id === entry.product.id)),
+        ...added,
+      ]);
+      setLoadedFor(userId);
+      if (!saved.length) return;
+      // Prices may have changed since, and products may be gone.
+      const savedIds = new Set(saved.map((entry) => entry.product.id));
+      const catalog = await fetchActiveCatalog().catch(() => null);
+      if (cancelled || !catalog) return;
+      const current = new Map(catalog.map((product) => [product.id, product]));
+      setItems((prev) =>
+        prev.flatMap((entry) => {
+          const product = current.get(entry.product.id);
+          if (product) return [{ ...entry, product }];
+          return savedIds.has(entry.product.id) ? [] : [entry];
+        }),
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || loadedFor !== userId) return;
+    void (
+      items.length
+        ? AsyncStorage.setItem(cartKey(userId), JSON.stringify(items))
+        : AsyncStorage.removeItem(cartKey(userId))
+    ).catch(() => undefined);
+  }, [items, userId, loadedFor]);
 
   const addToCart = useCallback((product: CatalogProduct, quantity = 1) => {
     const qty = Math.max(1, Math.min(99, Math.floor(quantity) || 1));
@@ -99,4 +152,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
 export function useCart() {
   return useContext(CartContext);
+}
+
+/** The saved cart, without anything that can't be read. */
+export function readCart(raw: string | null): CartItem[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Partial<CartItem>[]).filter(
+      (entry): entry is CartItem =>
+        typeof entry?.product?.id === 'string' && Number.isInteger(entry.quantity) && (entry.quantity ?? 0) > 0,
+    );
+  } catch {
+    return [];
+  }
 }

@@ -131,7 +131,7 @@ export default function TodayOutfitScreen() {
     if (daily.temperature != null) {
       return `${daily.temperature}°${conditionText ? ` ${conditionText}` : ''}`;
     }
-    return "today's weather";
+    return daily.weatherOff ? 'the occasion' : "today's weather";
   })();
 
   const openMuseChat = (opts: { prompt?: string; piece?: string; shop?: boolean }) => {
@@ -257,7 +257,7 @@ export default function TodayOutfitScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.content}>
-          {!daily.hasLocation && !daily.weatherLoading ? (
+          {!daily.hasLocation && !daily.weatherOff && !daily.weatherLoading ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => setPlacesOpen(true)}

@@ -30,7 +30,6 @@ import { tellMuse } from '@/features/calendar/placeOutfit';
 import { saveOutfit } from '@/features/calendar/services/outfitsApi';
 import {
   fetchClosetGarments,
-  garmentDisplayName,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import { GarmentCutoutTile } from '@/features/muse/components/GarmentCutoutTile';
@@ -65,7 +64,10 @@ import {
   type UserPlace,
 } from '@/features/muse/services/userPlaces';
 import { sendOutfitFeedback } from '@/features/muse/services/museApi';
+import { tryOnParams } from '@/features/calendar/outfits';
 import { catalogProductById } from '@/features/catalog/api';
+import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
+import { isTryOnCategory } from '@/features/tryon/slots';
 import { logProductEventsBatch } from '@/features/shop/productEvents';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import {
@@ -147,6 +149,7 @@ export default function MuseChatScreen() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [memory, setMemory] = useState<MuseUserMemory>({ summary: '', facts: [] });
   const [activePlace, setActivePlaceState] = useState<UserPlace | null>(null);
+  const [shopProduct, setShopProduct] = useState<CatalogProduct | null>(null);
   const [placesManagerOpen, setPlacesManagerOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -381,13 +384,15 @@ export default function MuseChatScreen() {
       setLoadingCloset(true);
       try {
         // Active place (home/work/uni) with coords → live weather.
-        let placeRow =
-          (await getActivePlace(user.id).catch(() => null)) ?? null;
+        const weatherOff = profile?.weather_aware === false;
+        let placeRow = weatherOff
+          ? null
+          : ((await getActivePlace(user.id).catch(() => null)) ?? null);
         let autoSource: 'profile' | 'device' | 'ip' | 'saved' | null = placeRow
           ? 'saved'
           : null;
 
-        if (!placeRow) {
+        if (!placeRow && !weatherOff) {
           const auto = await resolveAutoPlace(profile?.location).catch(
             () => null,
           );
@@ -412,11 +417,12 @@ export default function MuseChatScreen() {
         if (cancelled) return;
         setActivePlaceState(placeRow);
 
-        const location =
-          placeRow?.query_name ||
-          placeRow?.label ||
-          profile?.location?.trim() ||
-          null;
+        const location = weatherOff
+          ? null
+          : placeRow?.query_name ||
+            placeRow?.label ||
+            profile?.location?.trim() ||
+            null;
         const coords =
           placeRow?.latitude != null && placeRow?.longitude != null
             ? {
@@ -546,7 +552,9 @@ export default function MuseChatScreen() {
             autoStarted.current = true;
           } else {
             const placeName = live?.source === 'live' ? live.label : location;
-            const weatherHint = !location
+            const weatherHint = weatherOff
+              ? ''
+              : !location
               ? ' Allow location (or set your city in profile) so I can use live weather.'
               : live?.source === 'live'
                 ? ` Live weather near ${placeName}${autoSource && autoSource !== 'profile' ? ' (detected automatically)' : ''}.`
@@ -578,7 +586,9 @@ export default function MuseChatScreen() {
         setThreadId(created.id);
         threadIdRef.current = created.id;
         const placeName = live?.source === 'live' ? live.label : location;
-        const weatherHint = !location
+        const weatherHint = weatherOff
+              ? ''
+              : !location
           ? ' Allow location (or set your city in profile) so I can use live weather.'
           : live?.source === 'live'
             ? ` Live weather near ${placeName}${autoSource && autoSource !== 'profile' ? ' (detected automatically)' : ''}.`
@@ -854,28 +864,23 @@ export default function MuseChatScreen() {
       Alert.alert('Sign in', 'Sign in to manage your places.');
       return;
     }
+    if (profile?.weather_aware === false) {
+      router.navigate('/profile');
+      return;
+    }
     setPlacesManagerOpen(true);
   };
 
   const tryOutfit = (payload: ChatOutfitPayload) => {
-    const footwearId = payload.outfit.roles?.footwear;
-    const footwear = footwearId ? garmentById.get(footwearId) : undefined;
-    const first = payload.outfit.items
-      .map((id) => garmentById.get(id))
-      .find(Boolean);
-    router.push({
-      pathname: '/miroir',
-      params: {
-        product: footwear
-          ? garmentDisplayName(footwear)
-          : first
-            ? garmentDisplayName(first)
-            : payload.title,
-        category: footwear ? 'Shoes' : 'Closet',
-        source: 'closet',
-        returnTo: '/muse-chat',
-      },
+    const { pieces } = buildDailyOutfitFromMuse({
+      outfit: payload.outfit,
+      recommendationId: payload.recommendationId,
+      wardrobeById: garmentById,
+      occasion: contextRef.current.occasion,
     });
+    const params = tryOnParams(pieces);
+    if (Object.keys(params).length) router.push({ pathname: '/see-it-on-me', params });
+    else Alert.alert('See it on me', 'This look has no clothes to try on.');
   };
 
   const feedback = async (
@@ -1013,7 +1018,9 @@ export default function MuseChatScreen() {
           </Pressable>
           <Pressable style={styles.contextLight} onPress={pickWeather}>
             <Text style={styles.contextText}>
-              {weatherLabel(context.weather, context.location)}
+              {profile?.weather_aware === false && !context.location
+                ? 'Weather off'
+                : weatherLabel(context.weather, context.location)}
             </Text>
           </Pressable>
         </View>
@@ -1142,12 +1149,7 @@ export default function MuseChatScreen() {
                   {message.product ? (
                     <Pressable
                       style={styles.productCard}
-                      onPress={() =>
-                        Alert.alert(
-                          message.product!.name,
-                          `${message.product!.brandName} · ${formatPrice(message.product!.price) || 'Price on request'}\nSuggested to complete this Muse look.`,
-                        )
-                      }>
+                      onPress={() => setShopProduct(message.product!)}>
                       <View style={styles.productImage}>
                         {message.product.imageUrl ? (
                           <Image
@@ -1170,20 +1172,13 @@ export default function MuseChatScreen() {
                         </View>
                         <Text style={styles.productBrand}>{message.product.brandName}</Text>
                         <View style={styles.productButtons}>
-                          {(message.product.category === 'Shoes' ||
-                            message.product.category === 'Bags') && (
+                          {isTryOnCategory(message.product.category) && (
                             <Pressable
                               style={styles.productTry}
                               onPress={() =>
                                 router.push({
-                                  pathname: '/miroir',
-                                  params: {
-                                    product: message.product!.name,
-                                    price: String(message.product!.price),
-                                    category: message.product!.category,
-                                    source: 'brand',
-                                    returnTo: '/muse-chat',
-                                  },
+                                  pathname: '/see-it-on-me',
+                                  params: { product: message.product!.id },
                                 })
                               }>
                               <Text style={styles.tryText}>Try on</Text>
@@ -1191,13 +1186,8 @@ export default function MuseChatScreen() {
                           )}
                           <Pressable
                             style={styles.buyButton}
-                            onPress={() =>
-                              Alert.alert(
-                                message.product!.name,
-                                'Partner checkout opens here when shop is live.',
-                              )
-                            }>
-                            <Text style={styles.buyText}>Buy</Text>
+                            onPress={() => setShopProduct(message.product!)}>
+                            <Text style={styles.buyText}>View</Text>
                           </Pressable>
                         </View>
                       </View>
@@ -1287,6 +1277,11 @@ export default function MuseChatScreen() {
         </View>
       </View>
 
+      <FeaturedProductSheet
+        product={shopProduct}
+        buySource="muse"
+        onClose={() => setShopProduct(null)}
+      />
       {user?.id ? (
         <PlacesManagerModal
           visible={placesManagerOpen}

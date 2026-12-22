@@ -10,7 +10,7 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "infoPlist": {
-        "NSCameraUsageDescription": "Closette needs access to your camera for the Miroir feature.",
+        "NSCameraUsageDescription": "Closette uses your camera to photograph your clothes and your try-on photo.",
         "NSLocationWhenInUseUsageDescription": "Closette uses your location to dress you for local weather.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true

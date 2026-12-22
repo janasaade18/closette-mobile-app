@@ -90,6 +90,33 @@ export async function saveUserHomeLocation(userId: string, location: string) {
   return data as ClosetteUserProfile;
 }
 
+/** Settings the user can change after onboarding. */
+export async function saveProfileSettings(
+  userId: string,
+  patch: Partial<
+    Pick<
+      ClosetteUserProfile,
+      | 'preferred_styles'
+      | 'preferred_colors'
+      | 'common_occasions'
+      | 'top_size'
+      | 'bottom_size'
+      | 'height_cm'
+      | 'weather_aware'
+      | 'accent_color'
+    >
+  >,
+) {
+  const { data, error } = await supabase
+    .from('users')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', userId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as ClosetteUserProfile;
+}
+
 /** Persist daily morning outfit reminder preferences on public.users. */
 export async function saveMorningReminderPreferences(
   userId: string,

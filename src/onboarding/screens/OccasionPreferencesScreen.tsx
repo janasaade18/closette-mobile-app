@@ -6,6 +6,7 @@ import { Colors, Typeface } from '@/constants/theme';
 import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
 import PreferenceChip from '@/onboarding/components/PreferenceChip';
 import PrimaryButton from '@/onboarding/components/PrimaryButton';
+import { OCCASIONS } from '@/onboarding/options';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 interface OccasionPreferencesScreenProps {
@@ -13,8 +14,6 @@ interface OccasionPreferencesScreenProps {
   onBack?: () => void;
   onSignOut?: () => void;
 }
-
-const occasions = ['Work', 'Uni', 'Going out', 'Gym', 'Events', 'Travel'];
 
 export default function OccasionPreferencesScreen({
   onContinue,
@@ -61,7 +60,7 @@ export default function OccasionPreferencesScreen({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
         <View style={styles.options}>
-          {occasions.map((occasion) => (
+          {OCCASIONS.map((occasion) => (
             <PreferenceChip
               key={occasion}
               label={occasion}

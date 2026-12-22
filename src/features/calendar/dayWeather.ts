@@ -12,6 +12,7 @@ export type DayWeather = { weather?: MuseWeather; note: string };
 export async function fetchDayWeather(input: {
   userId: string;
   profileLocation?: string | null;
+  weatherAware?: boolean | null;
   day: DayKey;
 }): Promise<DayWeather> {
   const ahead = daysBetween(localDateKey(), input.day);
@@ -22,9 +23,13 @@ export async function fetchDayWeather(input: {
     const snapshot = await fetchTodayWeather({
       userId: input.userId,
       profileLocation: input.profileLocation,
+      weatherAware: input.weatherAware,
       includeForecast: ahead > 0,
       forecastDays: Math.min(LAST_FORECAST_DAY + 1, ahead + 2),
     });
+    if (snapshot.weatherOff) {
+      return { note: 'Weather is off in Settings, so this look ignores it.' };
+    }
     if (!snapshot.hasLocation) {
       return { note: 'Set your city in Muse to match looks to the weather.' };
     }
