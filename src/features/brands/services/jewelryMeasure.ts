@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 
+import { authHeader } from '@/lib/authHeader';
 import { nestDevBaseUrl } from '@/lib/devHost';
 
 export type JewelryMeasureResponse = {
@@ -81,7 +82,9 @@ function networkHint(error: unknown, url: string) {
   return message;
 }
 
-async function measureWithUploadAsync(uri: string, url: string) {
+type AuthHeader = Awaited<ReturnType<typeof authHeader>>;
+
+async function measureWithUploadAsync(uri: string, url: string, headers: AuthHeader) {
   // Keep content:// / ph:// / https:// as-is; only bare paths need file://.
   const fileUri = /^[a-z][a-z0-9+.-]*:/i.test(uri) ? uri : `file://${uri}`;
   const result = await FileSystem.uploadAsync(url, fileUri, {
@@ -90,6 +93,7 @@ async function measureWithUploadAsync(uri: string, url: string) {
     fieldName: 'image',
     mimeType: mimeForName(guessName(uri)),
     parameters: { kind: 'necklace' },
+    headers,
   });
   const json = JSON.parse(result.body) as NestEnvelope & JewelryMeasureResponse;
   if (result.status < 200 || result.status >= 300) {
@@ -98,7 +102,7 @@ async function measureWithUploadAsync(uri: string, url: string) {
   return unwrapPayload(json);
 }
 
-async function measureWithFetch(uri: string, url: string) {
+async function measureWithFetch(uri: string, url: string, headers: AuthHeader) {
   const name = guessName(uri);
   const form = new FormData();
   // Real Blob — RN { uri, name, type } throws "unsupported FormDataPart" on Expo Go.
@@ -113,6 +117,7 @@ async function measureWithFetch(uri: string, url: string) {
     response = await fetch(url, {
       method: 'POST',
       body: form,
+      headers,
       signal: controller.signal,
     });
   } finally {
@@ -131,20 +136,21 @@ export async function detectNecklaceMeasurements(
   imageUri: string,
 ): Promise<JewelryMeasureResponse> {
   const url = `${nestDevBaseUrl()}/jewelry/measure`;
+  const headers = await authHeader('Sign in to measure a necklace.');
 
   if (Platform.OS === 'web') {
     try {
-      return await measureWithFetch(imageUri, url);
+      return await measureWithFetch(imageUri, url, headers);
     } catch (error) {
       throw new Error(networkHint(error, url));
     }
   }
 
   try {
-    return await measureWithUploadAsync(imageUri, url);
+    return await measureWithUploadAsync(imageUri, url, headers);
   } catch (uploadError) {
     try {
-      return await measureWithFetch(imageUri, url);
+      return await measureWithFetch(imageUri, url, headers);
     } catch (fetchError) {
       throw new Error(networkHint(uploadError ?? fetchError, url));
     }

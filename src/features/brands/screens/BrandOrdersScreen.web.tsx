@@ -20,6 +20,7 @@ import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandN
 import { fetchBrand, fetchOwnedProducts } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
 import {
+  brandCanMoveOrder,
   buildOrdersCsv,
   buildWhatsAppOrderUrl,
   fetchBrandOrders,
@@ -405,12 +406,14 @@ export default function BrandOrdersScreen() {
                     {STATUSES.map((status) => (
                       <Pressable
                         key={status}
-                        disabled={busy || order.status === status}
+                        disabled={busy || !brandCanMoveOrder(order.status, status)}
                         onPress={() => void handleStatusChange(order.id, status)}
                         style={[
                           styles.statusBtn,
                           order.status === status && styles.statusBtnCurrent,
-                          busy && styles.disabled,
+                          (busy ||
+                            (order.status !== status && !brandCanMoveOrder(order.status, status))) &&
+                            styles.disabled,
                         ]}>
                         <Text
                           style={[

@@ -10,6 +10,7 @@ import {
   toMuseProducts,
 } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
+import { authHeader } from '@/lib/authHeader';
 import { nestDevBaseUrl } from '@/lib/devHost';
 
 import {
@@ -155,6 +156,7 @@ export async function replyToMuseChat(input: {
   memoryFacts?: string[];
 }): Promise<MuseChatReply> {
   const text = input.text.trim();
+  const headers = await authHeader('Sign in to chat with Muse.');
 
   // Catalog for Muse marketplace tool — non-blocking if catalog is slow.
   const products = await Promise.race([
@@ -174,7 +176,7 @@ export async function replyToMuseChat(input: {
   try {
     response = await fetch(chatUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify({
         userId: input.userId,
         message: text,

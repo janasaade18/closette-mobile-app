@@ -11,12 +11,12 @@ import { supabase } from '@/lib/supabase';
 
 export type OrderWithDetails = {
   id: string;
-  productId: string;
+  productId: string | null;
   productName: string;
   productImageUrl: string | null;
-  brandId: string;
+  brandId: string | null;
   brandName: string;
-  userId: string;
+  userId: string | null;
   quantity: number;
   unitPrice: number;
   totalAmount: number;
@@ -61,12 +61,12 @@ function mapJoinedOrder(row: JoinedOrder): OrderWithDetails {
   return {
     id: row.id,
     productId: row.product_id,
-    productName: prod?.name ?? 'Product',
+    productName: row.product_name ?? prod?.name ?? 'Product',
     productImageUrl: external
       ? brandImageUrl(external)
       : brandImageUrl(prod?.image_path ?? null),
     brandId: row.brand_id,
-    brandName: brand?.name ?? 'Brand',
+    brandName: row.brand_name ?? brand?.name ?? 'Brand',
     userId: row.user_id,
     quantity: Number(row.quantity) || 1,
     unitPrice: Number(row.unit_price) || 0,
@@ -234,6 +234,15 @@ export async function fetchPendingBrandOrderCount(brandId: string): Promise<numb
   return count ?? 0;
 }
 
+const ORDER_STEPS: ProductOrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered'];
+
+/** Brands move an order forward, or cancel it before it ships. The database checks this too. */
+export function brandCanMoveOrder(from: ProductOrderStatus, to: ProductOrderStatus): boolean {
+  if (from === to || from === 'cancelled') return false;
+  if (to === 'cancelled') return from === 'pending' || from === 'confirmed';
+  return ORDER_STEPS.indexOf(to) > ORDER_STEPS.indexOf(from);
+}
+
 export async function updateBrandOrderStatus(
   orderId: string,
   status: ProductOrderStatus,
@@ -242,6 +251,9 @@ export async function updateBrandOrderStatus(
     .from('product_orders')
     .update({ status })
     .eq('id', orderId);
+  if (error?.message.includes('order_status_not_allowed')) {
+    throw new Error('This order has already moved on. Refresh to see its current status.');
+  }
   if (error) throw error;
 }
 
