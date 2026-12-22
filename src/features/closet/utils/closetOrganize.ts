@@ -1,9 +1,10 @@
 import {
   garmentCategoryLabel,
-  garmentColorName,
+  garmentColorLabel,
   garmentDisplayName,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
+import { FAMILY_ORDER, readColor, type ColorFamily } from '@/features/closet/utils/colorFamilies';
 
 export type ClosetBucket =
   | 'all'
@@ -149,7 +150,7 @@ export function garmentSearchBlob(garment: ClosetGarment) {
     garmentCategoryLabel(garment),
     garment.category,
     garment.subcategory,
-    garmentColorName(garment),
+    garmentColorLabel(garment),
     garmentPatternLabel(garment),
     garmentTextureLabel(garment),
   ]
@@ -174,14 +175,38 @@ export function countByBucket(garments: ClosetGarment[]) {
   return counts;
 }
 
-export function uniqueColorPalette(garments: ClosetGarment[]) {
-  const seen = new Map<string, string>();
+export type ColorFamilyGroup = {
+  family: ColorFamily;
+  count: number;
+  /** The shades in this closet, most pieces first. */
+  shades: { shade: string; count: number }[];
+};
+
+/** The color families in these pieces, each with its shades. */
+export function colorFamilyGroups(garments: ClosetGarment[]): ColorFamilyGroup[] {
+  const families = new Map<ColorFamily, Map<string, number>>();
   for (const garment of garments) {
-    const name = garmentColorName(garment);
-    const hex = garment.color?.primary?.hex ?? '#1B3A5F';
-    if (!seen.has(name)) seen.set(name, hex);
+    const color = readColor(garment.color?.primary);
+    if (!color) continue;
+    const shades = families.get(color.family) ?? new Map<string, number>();
+    shades.set(color.name, (shades.get(color.name) ?? 0) + 1);
+    families.set(color.family, shades);
   }
-  return Array.from(seen.entries()).map(([name, color]) => ({ name, color }));
+  return FAMILY_ORDER.flatMap((family) => {
+    const counts = families.get(family);
+    if (!counts) return [];
+    const shades = Array.from(counts, ([shade, count]) => ({ shade, count })).sort(
+      (a, b) => b.count - a.count || a.shade.localeCompare(b.shade),
+    );
+    return [{ family, shades, count: shades.reduce((sum, item) => sum + item.count, 0) }];
+  });
+}
+
+/** Sorts by family, then shade; pieces without a color go last. */
+function colorSortKey(garment: ClosetGarment) {
+  const color = readColor(garment.color?.primary);
+  const order = color ? FAMILY_ORDER.indexOf(color.family) : FAMILY_ORDER.length;
+  return `${String(order).padStart(2, '0')} ${color?.name ?? ''}`;
 }
 
 export function uniquePatterns(garments: ClosetGarment[]) {
@@ -196,7 +221,8 @@ export function uniquePatterns(garments: ClosetGarment[]) {
 export function filterAndSortGarments(input: {
   garments: ClosetGarment[];
   bucket: ClosetBucket;
-  color: string | null;
+  colorFamily: ColorFamily | null;
+  shade: string | null;
   pattern: string | null;
   query: string;
   sort: ClosetSortKey;
@@ -206,8 +232,10 @@ export function filterAndSortGarments(input: {
     if (input.bucket !== 'all' && resolveClosetBucket(garment) !== input.bucket) {
       return false;
     }
-    if (input.color && garmentColorName(garment) !== input.color) {
-      return false;
+    if (input.colorFamily) {
+      const color = readColor(garment.color?.primary);
+      if (color?.family !== input.colorFamily) return false;
+      if (input.shade && color.name !== input.shade) return false;
     }
     if (input.pattern && garmentPatternLabel(garment) !== input.pattern) {
       return false;
@@ -226,7 +254,7 @@ export function filterAndSortGarments(input: {
       case 'name':
         return garmentDisplayName(a).localeCompare(garmentDisplayName(b));
       case 'color':
-        return garmentColorName(a).localeCompare(garmentColorName(b));
+        return colorSortKey(a).localeCompare(colorSortKey(b));
       case 'confidence':
         return (b.confidence ?? 0) - (a.confidence ?? 0);
       case 'newest':

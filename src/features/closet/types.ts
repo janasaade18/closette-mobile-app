@@ -1,3 +1,5 @@
+import type { StoredColor } from './utils/colorFamilies';
+
 export type ClosetGarment = {
   id: string;
   profile_id: string;
@@ -5,8 +7,9 @@ export type ClosetGarment = {
   subcategory: string | null;
   confidence: number | null;
   color: {
-    primary?: { name?: string; hex?: string; proportion?: number };
-    secondary?: Array<{ name?: string; hex?: string; proportion?: number }>;
+    /** `name` is the shade ("lime"), `family` the group it belongs to ("green"). */
+    primary?: StoredColor;
+    secondary?: StoredColor[];
     is_multicolor?: boolean;
   } | null;
   pattern: { primary?: string; confidence?: number } | null;

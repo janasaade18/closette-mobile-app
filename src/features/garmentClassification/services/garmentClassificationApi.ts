@@ -107,27 +107,11 @@ export const TEXTURE_OPTIONS = [
   'other',
 ] as const;
 
-export const COLOR_OPTIONS = [
-  'black',
-  'white',
-  'navy',
-  'blue',
-  'red',
-  'green',
-  'beige',
-  'brown',
-  'grey',
-  'pink',
-  'yellow',
-  'orange',
-  'purple',
-  'cream',
-  'olive',
-  'burgundy',
-] as const;
-
 export type GarmentColorSwatch = {
+  /** The shade: "lime". */
   name: string;
+  /** The family: "green". Missing when the ML service is an older version. */
+  family?: string;
   hex: string;
   proportion: number;
 };

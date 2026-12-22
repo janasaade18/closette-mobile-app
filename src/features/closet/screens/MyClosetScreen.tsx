@@ -23,6 +23,7 @@ import { authErrorMessage } from '@/features/auth/userProfile';
 import { SavedOutfitsTab } from '@/features/calendar/components/SavedOutfitsTab';
 import { useSavedOutfits } from '@/features/calendar/useSavedOutfits';
 import { ClosetCategoryRail } from '@/features/closet/components/ClosetCategoryRail';
+import { ClosetColorFilter } from '@/features/closet/components/ClosetColorFilter';
 import { ClosetFilterStrip } from '@/features/closet/components/ClosetFilterStrip';
 import { ClosetGarmentCard } from '@/features/closet/components/ClosetGarmentCard';
 import { ClosetGarmentSheet } from '@/features/closet/components/ClosetGarmentSheet';
@@ -39,10 +40,12 @@ import {
   garmentDisplayName,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
+import type { ColorFamily } from '@/features/closet/utils/colorFamilies';
 import {
+  colorFamilyGroups,
   countByBucket,
   filterAndSortGarments,
-  uniqueColorPalette,
+  resolveClosetBucket,
   uniquePatterns,
   type ClosetBucket,
   type ClosetSortKey,
@@ -64,7 +67,10 @@ export default function MyClosetScreen() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [bucket, setBucket] = useState<ClosetBucket>('all');
-  const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [pickedColor, setPickedColor] = useState<{
+    family: ColorFamily | null;
+    shade: string | null;
+  }>({ family: null, shade: null });
   const [selectedPattern, setSelectedPattern] = useState<string | null>(null);
   const [sort, setSort] = useState<ClosetSortKey>('newest');
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -117,7 +123,21 @@ export default function MyClosetScreen() {
   );
 
   const counts = useMemo(() => countByBucket(garments), [garments]);
-  const palette = useMemo(() => uniqueColorPalette(garments), [garments]);
+  // The colors in the open category, so no swatch leads to an empty closet.
+  const colorGroups = useMemo(
+    () =>
+      colorFamilyGroups(
+        bucket === 'all'
+          ? garments
+          : garments.filter((garment) => resolveClosetBucket(garment) === bucket),
+      ),
+    [garments, bucket],
+  );
+  const openGroup =
+    colorGroups.find((group) => group.family === pickedColor.family) ?? null;
+  const colorFamily = openGroup?.family ?? null;
+  const shade =
+    openGroup?.shades.find((item) => item.shade === pickedColor.shade)?.shade ?? null;
   const patterns = useMemo(() => uniquePatterns(garments), [garments]);
 
   const visiblePieces = useMemo(
@@ -125,22 +145,23 @@ export default function MyClosetScreen() {
       filterAndSortGarments({
         garments,
         bucket,
-        color: selectedColor,
+        colorFamily,
+        shade,
         pattern: selectedPattern,
         query,
         sort,
       }),
-    [garments, bucket, selectedColor, selectedPattern, query, sort],
+    [garments, bucket, colorFamily, shade, selectedPattern, query, sort],
   );
 
   const filtersActive = Boolean(
-    selectedColor || selectedPattern || query.trim() || sort !== 'newest',
+    colorFamily || selectedPattern || query.trim() || sort !== 'newest',
   );
 
   const clearFilters = () => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setQuery('');
-    setSelectedColor(null);
+    setPickedColor({ family: null, shade: null });
     setSelectedPattern(null);
     setSort('newest');
     setBucket('all');
@@ -268,20 +289,6 @@ export default function MyClosetScreen() {
             />
           ) : (
             <>
-              {palette.length > 0 ? (
-                <View style={styles.paletteBar}>
-                  {palette.slice(0, 8).map((swatch, index) => (
-                    <View
-                      key={`${swatch.name}-${index}`}
-                      style={{
-                        flex: index === 0 ? 1.4 : 1,
-                        backgroundColor: swatch.color,
-                      }}
-                    />
-                  ))}
-                </View>
-              ) : null}
-
               <View style={styles.searchRow}>
                 <View style={styles.searchFlex}>
                   <ClosetSearchField value={query} onChangeText={setQuery} />
@@ -299,15 +306,26 @@ export default function MyClosetScreen() {
                 }}
               />
 
+              {colorGroups.length > 0 ? (
+                <ClosetColorFilter
+                  groups={colorGroups}
+                  family={colorFamily}
+                  shade={shade}
+                  onSelect={(family, nextShade) => {
+                    LayoutAnimation.configureNext(
+                      LayoutAnimation.Presets.easeInEaseOut,
+                    );
+                    setPickedColor({ family, shade: nextShade });
+                  }}
+                />
+              ) : null}
+
               {filtersOpen ? (
                 <View style={styles.filtersPanel}>
                   <ClosetFilterStrip
-                    palette={palette}
                     patterns={patterns}
-                    selectedColor={selectedColor}
                     selectedPattern={selectedPattern}
                     sort={sort}
-                    onSelectColor={setSelectedColor}
                     onSelectPattern={setSelectedPattern}
                     onSelectSort={setSort}
                   />
@@ -487,12 +505,6 @@ const styles = StyleSheet.create({
     color: Colors.light.textSecondary,
   },
   switchTextOn: { color: Colors.light.primary },
-  paletteBar: {
-    height: 8,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    borderRadius: 999,
-  },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
