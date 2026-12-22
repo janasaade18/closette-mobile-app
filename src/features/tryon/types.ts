@@ -42,6 +42,8 @@ export type TryOnJob = {
   currentPiece: TryOnPieceView | null;
   pieces: TryOnPieceView[];
   resultUrl: string | null;
+  /** A small copy for the gallery. Missing on looks made before it existed. */
+  thumbUrl?: string | null;
   error: string | null;
   createdAt: string;
   finishedAt: string | null;
