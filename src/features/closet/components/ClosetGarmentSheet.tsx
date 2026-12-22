@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { useWearLabel } from '@/features/calendar/useWearStats';
 import {
   garmentCategoryLabel,
   garmentColorHex,
@@ -54,6 +55,7 @@ export function ClosetGarmentSheet({
   onTryOn,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const worn = useWearLabel(garment);
   if (!garment) return null;
 
   const hex = garmentColorHex(garment);
@@ -173,6 +175,7 @@ export function ClosetGarmentSheet({
             {confidence ? (
               <MetaRow label="AI confidence" value={confidence} />
             ) : null}
+            {worn ? <MetaRow label="Worn" value={worn} /> : null}
             <MetaRow label="Added" value={added} />
           </View>
 

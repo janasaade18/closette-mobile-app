@@ -20,6 +20,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { SavedOutfitsTab } from '@/features/calendar/components/SavedOutfitsTab';
+import { useSavedOutfits } from '@/features/calendar/useSavedOutfits';
 import { ClosetCategoryRail } from '@/features/closet/components/ClosetCategoryRail';
 import { ClosetFilterStrip } from '@/features/closet/components/ClosetFilterStrip';
 import { ClosetGarmentCard } from '@/features/closet/components/ClosetGarmentCard';
@@ -70,6 +72,13 @@ export default function MyClosetScreen() {
     null,
   );
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [view, setView] = useState<'pieces' | 'outfits'>('pieces');
+  const {
+    outfits,
+    error: outfitsError,
+    reload: reloadOutfits,
+  } = useSavedOutfits(user?.id ?? null);
+  const showingOutfits = view === 'outfits';
 
   const loadGarments = useCallback(async () => {
     if (!user?.id) {
@@ -94,7 +103,17 @@ export default function MyClosetScreen() {
     useCallback(() => {
       setLoading(true);
       void loadGarments();
-    }, [loadGarments]),
+      void reloadOutfits();
+    }, [loadGarments, reloadOutfits]),
+  );
+
+  // Null until the closet has loaded, so no saved piece looks deleted meanwhile.
+  const garmentById = useMemo(
+    () =>
+      (loading || error) && garments.length === 0
+        ? null
+        : new Map(garments.map((garment) => [garment.id, garment])),
+    [garments, loading, error],
   );
 
   const counts = useMemo(() => countByBucket(garments), [garments]);
@@ -175,6 +194,7 @@ export default function MyClosetScreen() {
               onRefresh={() => {
                 setRefreshing(true);
                 void loadGarments();
+                void reloadOutfits();
               }}
               tintColor={Colors.light.primary}
             />
@@ -184,139 +204,172 @@ export default function MyClosetScreen() {
               <Text style={styles.eyebrow}>Wardrobe</Text>
               <Text style={styles.title}>My Closet</Text>
               <Text style={styles.subtitle}>
-                {garments.length === 0
-                  ? 'Build a wardrobe that feels like you'
-                  : `${garments.length} piece${garments.length === 1 ? '' : 's'} · curated by you`}
+                {showingOutfits
+                  ? 'Outfits you saved'
+                  : garments.length === 0
+                    ? 'Build a wardrobe that feels like you'
+                    : `${garments.length} piece${garments.length === 1 ? '' : 's'} · curated by you`}
               </Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={filtersOpen ? 'Hide filters' : 'Show filters'}
-              accessibilityState={{ selected: filtersOpen || filtersActive }}
-              onPress={() => {
-                LayoutAnimation.configureNext(
-                  LayoutAnimation.Presets.easeInEaseOut,
-                );
-                setFiltersOpen((open) => !open);
-              }}
-              style={[
-                styles.filterButton,
-                (filtersOpen || filtersActive) && styles.filterButtonOn,
-              ]}>
-              <SymbolView
-                name={{
-                  ios: 'line.3.horizontal.decrease',
-                  android: 'filter_list',
-                  web: 'filter_list',
+            {!showingOutfits ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={filtersOpen ? 'Hide filters' : 'Show filters'}
+                accessibilityState={{ selected: filtersOpen || filtersActive }}
+                onPress={() => {
+                  LayoutAnimation.configureNext(
+                    LayoutAnimation.Presets.easeInEaseOut,
+                  );
+                  setFiltersOpen((open) => !open);
                 }}
-                tintColor={
-                  filtersOpen || filtersActive
-                    ? Colors.light.onPrimary
-                    : Colors.light.primary
-                }
-                size={20}
-              />
-            </Pressable>
-          </Animated.View>
-
-          {palette.length > 0 ? (
-            <View style={styles.paletteBar}>
-              {palette.slice(0, 8).map((swatch, index) => (
-                <View
-                  key={`${swatch.name}-${index}`}
-                  style={{
-                    flex: index === 0 ? 1.4 : 1,
-                    backgroundColor: swatch.color,
+                style={[
+                  styles.filterButton,
+                  (filtersOpen || filtersActive) && styles.filterButtonOn,
+                ]}>
+                <SymbolView
+                  name={{
+                    ios: 'line.3.horizontal.decrease',
+                    android: 'filter_list',
+                    web: 'filter_list',
                   }}
+                  tintColor={
+                    filtersOpen || filtersActive
+                      ? Colors.light.onPrimary
+                      : Colors.light.primary
+                  }
+                  size={20}
                 />
-              ))}
-            </View>
-          ) : null}
-
-          <View style={styles.searchRow}>
-            <View style={styles.searchFlex}>
-              <ClosetSearchField value={query} onChangeText={setQuery} />
-            </View>
-          </View>
-
-          <ClosetCategoryRail
-            selected={bucket}
-            counts={counts}
-            onSelect={(next) => {
-              LayoutAnimation.configureNext(
-                LayoutAnimation.Presets.easeInEaseOut,
-              );
-              setBucket(next);
-            }}
-          />
-
-          {filtersOpen ? (
-            <View style={styles.filtersPanel}>
-              <ClosetFilterStrip
-                palette={palette}
-                patterns={patterns}
-                selectedColor={selectedColor}
-                selectedPattern={selectedPattern}
-                sort={sort}
-                onSelectColor={setSelectedColor}
-                onSelectPattern={setSelectedPattern}
-                onSelectSort={setSort}
-              />
-            </View>
-          ) : null}
-
-          <View style={styles.resultRow}>
-            <Text style={styles.resultText}>
-              {loading
-                ? 'Updating…'
-                : `${visiblePieces.length} shown${
-                    filtersActive || bucket !== 'all' ? ' · filtered' : ''
-                  }`}
-            </Text>
-            {filtersActive || bucket !== 'all' ? (
-              <Pressable onPress={clearFilters} hitSlop={8}>
-                <Text style={styles.clearText}>Reset</Text>
               </Pressable>
             ) : null}
+          </Animated.View>
+
+          <View style={styles.switch} accessibilityRole="tablist">
+            {(['pieces', 'outfits'] as const).map((option) => (
+              <Pressable
+                key={option}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: view === option }}
+                onPress={() => setView(option)}
+                style={[styles.switchOption, view === option && styles.switchOptionOn]}>
+                <Text style={[styles.switchText, view === option && styles.switchTextOn]}>
+                  {option === 'pieces' ? 'Pieces' : 'Outfits'}
+                </Text>
+              </Pressable>
+            ))}
           </View>
 
-          {loading ? (
-            <ClosetLoadingState />
-          ) : error ? (
-            <ClosetErrorState
-              message={error}
-              onRetry={() => {
-                setLoading(true);
-                void loadGarments();
-              }}
-            />
-          ) : visiblePieces.length === 0 ? (
-            <ClosetEmptyState
-              filtered={garments.length > 0}
-              onAdd={() => router.push('/home')}
-              onClearFilters={clearFilters}
+          {showingOutfits && user?.id ? (
+            <SavedOutfitsTab
+              userId={user.id}
+              outfits={outfits}
+              error={outfitsError}
+              closet={garmentById}
+              onReload={() => void reloadOutfits()}
             />
           ) : (
-            <View style={styles.grid}>
-              {visiblePieces.map((garment, index) => (
-                <ClosetGarmentCard
-                  key={garment.id}
-                  garment={garment}
-                  index={index}
-                  onPress={() => setSelectedGarment(garment)}
+            <>
+              {palette.length > 0 ? (
+                <View style={styles.paletteBar}>
+                  {palette.slice(0, 8).map((swatch, index) => (
+                    <View
+                      key={`${swatch.name}-${index}`}
+                      style={{
+                        flex: index === 0 ? 1.4 : 1,
+                        backgroundColor: swatch.color,
+                      }}
+                    />
+                  ))}
+                </View>
+              ) : null}
+
+              <View style={styles.searchRow}>
+                <View style={styles.searchFlex}>
+                  <ClosetSearchField value={query} onChangeText={setQuery} />
+                </View>
+              </View>
+
+              <ClosetCategoryRail
+                selected={bucket}
+                counts={counts}
+                onSelect={(next) => {
+                  LayoutAnimation.configureNext(
+                    LayoutAnimation.Presets.easeInEaseOut,
+                  );
+                  setBucket(next);
+                }}
+              />
+
+              {filtersOpen ? (
+                <View style={styles.filtersPanel}>
+                  <ClosetFilterStrip
+                    palette={palette}
+                    patterns={patterns}
+                    selectedColor={selectedColor}
+                    selectedPattern={selectedPattern}
+                    sort={sort}
+                    onSelectColor={setSelectedColor}
+                    onSelectPattern={setSelectedPattern}
+                    onSelectSort={setSort}
+                  />
+                </View>
+              ) : null}
+
+              <View style={styles.resultRow}>
+                <Text style={styles.resultText}>
+                  {loading
+                    ? 'Updating…'
+                    : `${visiblePieces.length} shown${
+                        filtersActive || bucket !== 'all' ? ' · filtered' : ''
+                      }`}
+                </Text>
+                {filtersActive || bucket !== 'all' ? (
+                  <Pressable onPress={clearFilters} hitSlop={8}>
+                    <Text style={styles.clearText}>Reset</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+
+              {loading ? (
+                <ClosetLoadingState />
+              ) : error ? (
+                <ClosetErrorState
+                  message={error}
+                  onRetry={() => {
+                    setLoading(true);
+                    void loadGarments();
+                  }}
                 />
-              ))}
-            </View>
+              ) : visiblePieces.length === 0 ? (
+                <ClosetEmptyState
+                  filtered={garments.length > 0}
+                  onAdd={() => router.push('/home')}
+                  onClearFilters={clearFilters}
+                />
+              ) : (
+                <View style={styles.grid}>
+                  {visiblePieces.map((garment, index) => (
+                    <ClosetGarmentCard
+                      key={garment.id}
+                      garment={garment}
+                      index={index}
+                      onPress={() => setSelectedGarment(garment)}
+                    />
+                  ))}
+                </View>
+              )}
+            </>
           )}
         </ScrollView>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add clothing item"
-          onPress={() => router.push('/home')}
-          style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}>
-          <Text style={styles.addText}>+</Text>
-        </Pressable>
+        {!showingOutfits ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add clothing item"
+            onPress={() => router.push('/home')}
+            style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}>
+            <Text style={styles.addText}>+</Text>
+          </Pressable>
+        ) : null}
 
         <ClosetGarmentSheet
           garment={selectedGarment}
@@ -415,6 +468,25 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.primary,
     borderColor: Colors.light.primary,
   },
+  switch: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 999,
+    backgroundColor: Colors.light.backgroundSelected,
+  },
+  switchOption: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  switchOptionOn: { backgroundColor: Colors.light.backgroundElement },
+  switchText: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 14,
+    color: Colors.light.textSecondary,
+  },
+  switchTextOn: { color: Colors.light.primary },
   paletteBar: {
     height: 8,
     overflow: 'hidden',

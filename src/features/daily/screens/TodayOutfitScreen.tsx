@@ -19,11 +19,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { tryOnParams } from '@/features/calendar/outfits';
 import { ClosetGarmentSheet } from '@/features/closet/components/ClosetGarmentSheet';
 import { deleteClosetGarment } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
-import { encodePiece } from '@/features/tryon/slots';
 import { formatWeatherCondition } from '@/features/weather/useTodayWeather';
 
 import { OutfitCollage } from '../components/OutfitCollage';
@@ -148,19 +148,7 @@ export default function TodayOutfitScreen() {
 
   const handleOpenSeeItOnMe = () => {
     if (!activeOutfit) return;
-    const params: Record<string, string> = {};
-    for (const piece of activeOutfit.pieces) {
-      if (piece.slot === 'dress') {
-        params.dress = encodePiece({ source: piece.source, id: piece.id });
-      } else if (piece.slot === 'top' && !params.dress) {
-        params.top = encodePiece({ source: piece.source, id: piece.id });
-      } else if (piece.slot === 'bottom' && !params.dress) {
-        params.bottom = encodePiece({ source: piece.source, id: piece.id });
-      } else if (piece.slot === 'outer') {
-        params.outer = encodePiece({ source: piece.source, id: piece.id });
-      }
-    }
-    router.push({ pathname: '/see-it-on-me', params });
+    router.push({ pathname: '/see-it-on-me', params: tryOnParams(activeOutfit.pieces) });
   };
 
   const handlePiecePress = (piece: DailyOutfitPiece) => {

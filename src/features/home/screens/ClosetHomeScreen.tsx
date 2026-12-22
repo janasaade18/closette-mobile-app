@@ -5,7 +5,6 @@ import type { ComponentProps } from 'react';
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -324,7 +323,7 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
             <QuickAction
               icon={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }}
               title="Plan week"
-              onPress={() => Alert.alert('Plan week', 'Weekly planning is coming soon.')}
+              onPress={() => router.push('/calendar')}
             />
           </View>
 

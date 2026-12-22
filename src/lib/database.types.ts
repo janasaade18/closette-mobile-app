@@ -1,4 +1,5 @@
 import type { ClosetGarment } from '@/features/closet/types';
+import type { DailyOutfitPiece } from '@/features/daily/types';
 
 export type UserRole = 'admin' | 'user';
 
@@ -107,6 +108,34 @@ export type ProductEventInsert = {
   created_at?: string;
 };
 
+export type OutfitDayRow = {
+  id: string;
+  user_id: string;
+  day: string;
+  status: 'planned' | 'worn';
+  pieces: DailyOutfitPiece[];
+  was_planned: boolean;
+  occasion: string | null;
+  note: string | null;
+  recommendation_id: string | null;
+  outfit_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SavedOutfitRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  pieces: DailyOutfitPiece[];
+  pieces_key: string;
+  occasion: string | null;
+  source: 'daily' | 'muse' | 'calendar';
+  recommendation_id: string | null;
+  outfit_id: string | null;
+  created_at: string;
+};
+
 type Relationship = {
   foreignKeyName: string;
   columns: string[];
@@ -148,6 +177,8 @@ export type Database = {
         ]
       >;
       product_events: Table<ProductEventRow, ProductEventInsert, Partial<ProductEventRow>>;
+      outfit_days: Table<OutfitDayRow>;
+      saved_outfits: Table<SavedOutfitRow>;
     };
     Views: Record<string, never>;
     Functions: {
