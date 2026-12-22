@@ -27,23 +27,6 @@ const stylesList = [
   'Vintage',
 ];
 
-const clothingList = [
-  't-shirt',
-  'shirt',
-  'blouse',
-  'sweater',
-  'hoodie',
-  'jeans',
-  'trousers',
-  'skirt',
-  'dress',
-  'jacket',
-  'coat',
-  'sneakers',
-  'boots',
-  'heels',
-];
-
 const colorList = [
   'black',
   'white',
@@ -65,9 +48,6 @@ export default function StylePreferencesScreen({
   const [selectedStyles, setSelectedStyles] = useState<string[]>(
     preferences.preferredStyles,
   );
-  const [selectedClothing, setSelectedClothing] = useState<string[]>(
-    preferences.preferredClothing ?? [],
-  );
   const [selectedColors, setSelectedColors] = useState<string[]>(
     (preferences.preferredColors ?? []).filter((c) => !c.startsWith('#')),
   );
@@ -83,7 +63,6 @@ export default function StylePreferencesScreen({
   const handleContinue = () => {
     saveStep(3, {
       preferredStyles: selectedStyles,
-      preferredClothing: selectedClothing,
       preferredColors: selectedColors.length
         ? selectedColors
         : preferences.preferredColors,
@@ -114,18 +93,6 @@ export default function StylePreferencesScreen({
               label={style}
               selected={selectedStyles.includes(style)}
               onPress={() => toggle(style, selectedStyles, setSelectedStyles)}
-            />
-          ))}
-        </View>
-
-        <Text style={styles.section}>Pieces you love</Text>
-        <View style={styles.options}>
-          {clothingList.map((item) => (
-            <PreferenceChip
-              key={item}
-              label={item}
-              selected={selectedClothing.includes(item)}
-              onPress={() => toggle(item, selectedClothing, setSelectedClothing)}
             />
           ))}
         </View>
