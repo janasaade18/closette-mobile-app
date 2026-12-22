@@ -1,10 +1,12 @@
+import { useEffect } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
-import { isSafeBuyUrl, openBuyLink } from '@/features/shop/buy';
+import { isSafeBuyUrl, openBuyLink, type BuySource } from '@/features/shop/buy';
+import { logProductEvent } from '@/features/shop/productEvents';
 
 export function FeaturedProductSheet({
   product,
@@ -14,12 +16,19 @@ export function FeaturedProductSheet({
 }: {
   product: CatalogProduct | null;
   returnTo: '/shop' | '/home';
-  buySource: 'featured' | 'home';
+  buySource: BuySource;
   onClose: () => void;
 }) {
   const router = useRouter();
   const canTryOn = product?.category === 'Shoes' || product?.category === 'Bags';
   const canBuy = Boolean(product && isSafeBuyUrl(product.affiliateUrl));
+
+  const productId = product?.id ?? null;
+
+  useEffect(() => {
+    if (!productId) return;
+    void logProductEvent(productId, 'view', buySource);
+  }, [productId, buySource]);
 
   return (
     <Modal

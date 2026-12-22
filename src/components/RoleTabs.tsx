@@ -4,10 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Typeface } from '@/constants/theme';
 
+import type { PortalTabHref } from '@/features/portal/PortalSidebar';
+
 export function RoleTabs({
   tabs,
 }: {
-  tabs: { href: '/admin/brands' | '/admin/users' | '/admin/profile' | '/brand/catalog' | '/brand/profile'; label: string }[];
+  tabs: { href: PortalTabHref; label: string }[];
 }) {
   const pathname = usePathname();
   const router = useRouter();

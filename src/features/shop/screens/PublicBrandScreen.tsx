@@ -7,10 +7,15 @@ import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { StatusBlock } from '@/components/FormKit';
+import {
+  fetchPublicBrandCollections,
+  type PublicBrandCollection,
+} from '@/features/brands/collectionsApi';
 import { fetchActiveBrandProducts, fetchBrand } from '@/features/catalog/api';
 import { formatPrice, type CatalogBrand, type CatalogProduct } from '@/features/catalog/types';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
 
 function BrandLink({ url }: { url: string }) {
   return (
@@ -27,6 +32,8 @@ export default function PublicBrandScreen() {
   const brandId = params.brandId || ownedBrandId;
   const [brand, setBrand] = useState<CatalogBrand | null>(null);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [collections, setCollections] = useState<PublicBrandCollection[]>([]);
+  const [selectedProduct, setSelectedProduct] = useState<CatalogProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,7 +44,18 @@ export default function PublicBrandScreen() {
       const nextBrand = await fetchBrand(brandId);
       const visible = nextBrand && (nextBrand.isActive || nextBrand.id === ownedBrandId) ? nextBrand : null;
       setBrand(visible);
-      setProducts(visible ? await fetchActiveBrandProducts(visible.id) : []);
+      if (visible) {
+        const activeProducts = await fetchActiveBrandProducts(visible.id);
+        setProducts(activeProducts);
+        try {
+          setCollections(await fetchPublicBrandCollections(visible.id, activeProducts));
+        } catch {
+          setCollections([]);
+        }
+      } else {
+        setProducts([]);
+        setCollections([]);
+      }
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -90,27 +108,82 @@ export default function PublicBrandScreen() {
 
         {!loading && brand && products.length === 0 ? <StatusBlock title="No products yet" /> : null}
 
-        <View style={styles.grid}>
-          {products.map((product) => (
-            <View key={product.id} style={styles.card}>
-              {product.imageUrl ? (
-                <Image
-                  source={{ uri: product.imageUrl }}
-                  style={styles.photo}
-                  contentFit="contain"
-                  recyclingKey={product.id}
-                />
-              ) : (
-                <View style={styles.photo} />
-              )}
-              <Text numberOfLines={2} style={styles.name}>
-                {product.name}
-              </Text>
-              {product.price != null ? <Text style={styles.price}>{formatPrice(product.price)}</Text> : null}
+        {collections.map((collection) => (
+          <View key={collection.id} style={styles.collectionSection}>
+            <Text style={styles.collectionTitle}>{collection.name}</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.collectionRow}>
+              {collection.products.map((product) => (
+                <Pressable
+                  key={product.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={product.name}
+                  onPress={() => setSelectedProduct(product)}
+                  style={styles.collectionCard}>
+                  {product.imageUrl ? (
+                    <Image
+                      source={{ uri: product.imageUrl }}
+                      style={styles.collectionPhoto}
+                      contentFit="contain"
+                      recyclingKey={product.id}
+                    />
+                  ) : (
+                    <View style={styles.collectionPhoto} />
+                  )}
+                  <Text numberOfLines={2} style={styles.name}>
+                    {product.name}
+                  </Text>
+                  {product.price != null ? (
+                    <Text style={styles.price}>{formatPrice(product.price)}</Text>
+                  ) : null}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ))}
+
+        {products.length > 0 ? (
+          <>
+            {collections.length > 0 ? (
+              <Text style={styles.collectionTitle}>All products</Text>
+            ) : null}
+            <View style={styles.grid}>
+              {products.map((product) => (
+                <Pressable
+                  key={product.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={product.name}
+                  onPress={() => setSelectedProduct(product)}
+                  style={styles.card}>
+                  {product.imageUrl ? (
+                    <Image
+                      source={{ uri: product.imageUrl }}
+                      style={styles.photo}
+                      contentFit="contain"
+                      recyclingKey={product.id}
+                    />
+                  ) : (
+                    <View style={styles.photo} />
+                  )}
+                  <Text numberOfLines={2} style={styles.name}>
+                    {product.name}
+                  </Text>
+                  {product.price != null ? <Text style={styles.price}>{formatPrice(product.price)}</Text> : null}
+                </Pressable>
+              ))}
             </View>
-          ))}
-        </View>
+          </>
+        ) : null}
       </ScrollView>
+
+      <FeaturedProductSheet
+        product={selectedProduct}
+        returnTo="/shop"
+        buySource="brand_page"
+        onClose={() => setSelectedProduct(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -127,6 +200,21 @@ const styles = StyleSheet.create({
   description: { fontFamily: Typeface.body, fontSize: 15, lineHeight: 22, color: Colors.light.textSecondary },
   meta: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
   link: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
+  collectionSection: { marginBottom: 22 },
+  collectionTitle: {
+    fontFamily: Typeface.display,
+    fontSize: 21,
+    color: Colors.light.primary,
+    marginBottom: 10,
+  },
+  collectionRow: { gap: 12, paddingRight: 4 },
+  collectionCard: { width: 156, gap: 6 },
+  collectionPhoto: {
+    width: 156,
+    height: 156,
+    borderRadius: 22,
+    backgroundColor: Colors.light.softBlue,
+  },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   card: { width: '47%', gap: 6 },
   photo: {

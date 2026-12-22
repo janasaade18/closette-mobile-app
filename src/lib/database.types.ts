@@ -85,26 +85,81 @@ export type BrandProductRow = {
   updated_at: string;
 };
 
-export type ProductEventSource = 'shop' | 'home' | 'featured' | 'brand_page' | 'miroir';
+export type ProductEventType = 'view' | 'buy_click' | 'try_on' | 'muse_suggested';
+
+export type ProductEventSource =
+  | 'shop'
+  | 'home'
+  | 'featured'
+  | 'brand_page'
+  | 'miroir'
+  | 'product_sheet'
+  | 'try_on'
+  | 'muse'
+  | 'daily';
 
 export type ProductEventRow = {
   id: string;
   product_id: string;
   brand_id: string;
-  user_id: string;
-  event_type: 'buy_click';
-  source: ProductEventSource;
+  user_id: string | null;
+  event_type: ProductEventType;
+  source: ProductEventSource | null;
   created_at: string;
 };
 
 export type ProductEventInsert = {
   product_id: string;
-  event_type: 'buy_click';
-  source: ProductEventSource;
+  event_type: ProductEventType;
+  source?: ProductEventSource | null;
   id?: string;
   brand_id?: string;
-  user_id?: string;
+  user_id?: string | null;
   created_at?: string;
+};
+
+export type BrandCollectionRow = {
+  id: string;
+  brand_id: string;
+  name: string;
+  sort_order: number;
+  created_at: string;
+};
+
+export type BrandCollectionInsert = {
+  brand_id: string;
+  name: string;
+  sort_order?: number;
+  id?: string;
+  created_at?: string;
+};
+
+export type BrandCollectionProductRow = {
+  collection_id: string;
+  product_id: string;
+  sort_order: number;
+};
+
+export type BrandProductStatsRpcRow = {
+  product_id: string;
+  product_name: string;
+  category: string | null;
+  is_active: boolean;
+  is_featured: boolean;
+  image_path: string | null;
+  image_url: string | null;
+  views: number;
+  buy_clicks: number;
+  try_ons: number;
+  muse_suggestions: number;
+};
+
+export type BrandDailyEventRpcRow = {
+  day: string;
+  views: number;
+  buy_clicks: number;
+  try_ons: number;
+  muse_suggestions: number;
 };
 
 type Relationship = {
@@ -148,6 +203,16 @@ export type Database = {
         ]
       >;
       product_events: Table<ProductEventRow, ProductEventInsert, Partial<ProductEventRow>>;
+      brand_collections: Table<
+        BrandCollectionRow,
+        BrandCollectionInsert,
+        Partial<BrandCollectionRow>
+      >;
+      brand_collection_products: Table<
+        BrandCollectionProductRow,
+        BrandCollectionProductRow,
+        Partial<BrandCollectionProductRow>
+      >;
     };
     Views: Record<string, never>;
     Functions: {
@@ -158,6 +223,22 @@ export type Database = {
       current_brand_id: {
         Args: Record<string, never>;
         Returns: string;
+      };
+      brand_product_stats: {
+        Args: {
+          p_brand_id: string;
+          p_from?: string | null;
+          p_to?: string | null;
+        };
+        Returns: BrandProductStatsRpcRow[];
+      };
+      brand_daily_event_series: {
+        Args: {
+          p_brand_id: string;
+          p_from: string;
+          p_to: string;
+        };
+        Returns: BrandDailyEventRpcRow[];
       };
     };
     Enums: Record<string, never>;

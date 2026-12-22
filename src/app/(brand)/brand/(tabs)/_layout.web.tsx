@@ -7,7 +7,10 @@ import { PortalSidebar } from '@/features/portal/PortalSidebar';
 import { PORTAL_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 
 const TABS = [
+  { href: '/brand/dashboard' as const, label: 'Dashboard' },
   { href: '/brand/catalog' as const, label: 'Catalog' },
+  { href: '/brand/collections' as const, label: 'Collections' },
+  { href: '/brand/analytics' as const, label: 'Analytics' },
   { href: '/brand/profile' as const, label: 'Profile' },
 ];
 

@@ -24,6 +24,7 @@ export type PostAuthRoute =
   | '/onboarding'
   | '/home'
   | '/admin/brands'
+  | '/brand/dashboard'
   | '/brand/catalog'
   | '/portal-only'
   | '/get-the-app'

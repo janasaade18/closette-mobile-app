@@ -265,6 +265,10 @@ export default function ShopScreen() {
                 <ProductCard
                   key={item.id}
                   item={item}
+                  onOpen={() => {
+                    const match = (catalog.data ?? []).find((p) => p.id === item.id);
+                    if (match) setFeaturedProduct(match);
+                  }}
                   onTryOn={() => openTryOn(item)}
                   onBuy={() => void openBuyLink({ id: item.id, affiliateUrl: item.affiliateUrl }, 'shop')}
                 />
@@ -291,10 +295,12 @@ export default function ShopScreen() {
 
 function ProductCard({
   item,
+  onOpen,
   onTryOn,
   onBuy,
 }: {
   item: ShopItem;
+  onOpen: () => void;
   onTryOn: () => void;
   onBuy: () => void;
 }) {
@@ -302,7 +308,11 @@ function ProductCard({
   const buy = isSafeBuyUrl(item.affiliateUrl);
   return (
     <View style={styles.productCard}>
-      <View style={[styles.productArt, { backgroundColor: item.tile }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`View ${item.name}`}
+        onPress={onOpen}
+        style={[styles.productArt, { backgroundColor: item.tile }]}>
         <View style={styles.productBadge}>
           <BrandMark mark={item.mark} small />
         </View>
@@ -316,7 +326,7 @@ function ProductCard({
         ) : (
           <ShopProductIllustration item={item} />
         )}
-      </View>
+      </Pressable>
       <View style={styles.productDetails}>
         <Text numberOfLines={1} style={styles.productName}>{item.name}</Text>
         <Text style={styles.productPrice}>{formatPrice(item.price)}</Text>

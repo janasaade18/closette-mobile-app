@@ -4,10 +4,20 @@ import { usePathname, useRouter } from 'expo-router';
 import { Colors, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 
+export type PortalTabHref =
+  | '/admin/brands'
+  | '/admin/users'
+  | '/admin/profile'
+  | '/brand/dashboard'
+  | '/brand/catalog'
+  | '/brand/collections'
+  | '/brand/analytics'
+  | '/brand/profile';
+
 export function PortalSidebar({
   tabs,
 }: {
-  tabs: { href: '/admin/brands' | '/admin/users' | '/admin/profile' | '/brand/catalog' | '/brand/profile'; label: string }[];
+  tabs: { href: PortalTabHref; label: string }[];
 }) {
   const pathname = usePathname();
   const router = useRouter();
