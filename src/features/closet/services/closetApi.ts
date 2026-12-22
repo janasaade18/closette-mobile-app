@@ -114,7 +114,33 @@ export type ConfirmedGarment = {
   texture?: { primary: string; confidence?: number } | null;
 };
 
-async function saveWithUploadAsync(uri: string, profileId: string, analysis?: string) {
+/** The server answered with an error, so sending the save again won't help. */
+class SaveRejectedError extends Error {}
+
+type SaveFields = { profileId: string; saveId: string; analysis?: string };
+
+/** One per photo. Every try to save that photo sends the same id. */
+export function newSaveId(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const value = Math.floor(Math.random() * 16);
+    return (char === 'x' ? value : (value % 4) + 8).toString(16);
+  });
+}
+
+function parseSaveReply(status: number, body: string): SaveResponse {
+  let json: SaveResponse;
+  try {
+    json = JSON.parse(body) as SaveResponse;
+  } catch {
+    throw new SaveRejectedError(`The server returned an unexpected response (${status}).`);
+  }
+  if (status < 200 || status >= 300) {
+    throw new SaveRejectedError(json.message ?? json.error ?? `Save failed: ${status}`);
+  }
+  return json;
+}
+
+async function saveWithUploadAsync(uri: string, fields: SaveFields) {
   const fileUri = uri.startsWith('file://') ? uri : `file://${uri}`;
   const result = await FileSystem.uploadAsync(
     `${nestBaseUrl()}/garments/save`,
@@ -124,52 +150,60 @@ async function saveWithUploadAsync(uri: string, profileId: string, analysis?: st
       uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
       mimeType: mimeForName(guessName(uri)),
-      parameters: analysis ? { profileId, analysis } : { profileId },
+      parameters: { ...fields },
+      // The default (background) session makes iOS resend the upload by itself.
+      sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
     },
   );
-  const json = JSON.parse(result.body) as SaveResponse;
-  if (result.status < 200 || result.status >= 300) {
-    throw new Error(json.message ?? json.error ?? `Save failed: ${result.status}`);
-  }
-  return json;
+  return parseSaveReply(result.status, result.body);
 }
 
-async function saveWithFetch(uri: string, profileId: string, analysis?: string) {
+async function saveWithFetch(uri: string, fields: SaveFields) {
   const name = guessName(uri);
   const form = new FormData();
   const blob = await (await fetch(uri)).blob();
   form.append('file', blob, name);
-  form.append('profileId', profileId);
-  if (analysis) {
-    form.append('analysis', analysis);
+  for (const [key, value] of Object.entries(fields)) {
+    form.append(key, value);
   }
 
   const response = await fetch(`${nestBaseUrl()}/garments/save`, {
     method: 'POST',
     body: form,
   });
-  const json = (await response.json()) as SaveResponse;
-  if (!response.ok) {
-    throw new Error(json.message ?? json.error ?? `Save failed: ${response.status}`);
-  }
-  return json;
+  return parseSaveReply(response.status, await response.text());
 }
 
+/**
+ * Saves a piece. If the connection drops, the save is sent once more with the
+ * same `saveId`; the server then returns the piece it already saved instead of
+ * adding a second copy.
+ */
 export async function saveGarmentToCloset(
   uri: string,
   profileId: string,
+  saveId: string,
   confirmed?: ConfirmedGarment,
 ) {
-  const analysis = confirmed ? JSON.stringify(confirmed) : undefined;
+  const fields: SaveFields = { profileId, saveId };
+  if (confirmed) {
+    fields.analysis = JSON.stringify(confirmed);
+  }
   if (Platform.OS === 'web') {
-    return saveWithFetch(uri, profileId, analysis);
+    return saveWithFetch(uri, fields);
   }
   try {
-    return await saveWithUploadAsync(uri, profileId, analysis);
+    return await saveWithUploadAsync(uri, fields);
   } catch (uploadError) {
+    if (uploadError instanceof SaveRejectedError) {
+      throw uploadError;
+    }
     try {
-      return await saveWithFetch(uri, profileId, analysis);
-    } catch {
+      return await saveWithFetch(uri, fields);
+    } catch (fetchError) {
+      if (fetchError instanceof SaveRejectedError) {
+        throw fetchError;
+      }
       const message =
         uploadError instanceof Error ? uploadError.message : String(uploadError);
       if (
@@ -178,7 +212,7 @@ export async function saveGarmentToCloset(
         )
       ) {
         throw new Error(
-          `Save timed out talking to ${nestBaseUrl()}. Keep Nest (:3000) and the garment classifier (:8090) running on the same Wi‑Fi, then try again.`,
+          `Save timed out talking to ${nestBaseUrl()}. Keep Nest (:3000) and the garment classifier (:8090) running on the same Wi‑Fi, then tap Save again. It won't be saved twice.`,
         );
       }
       throw uploadError instanceof Error ? uploadError : new Error(message);

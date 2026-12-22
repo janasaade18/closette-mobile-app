@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
-import { cutoutTips, saveGarmentToCloset } from '@/features/closet/services/closetApi';
+import { cutoutTips, newSaveId, saveGarmentToCloset } from '@/features/closet/services/closetApi';
 import {
   COLOR_OPTIONS,
   PATTERN_OPTIONS,
@@ -151,6 +151,10 @@ export default function GarmentClassificationScreen({
 
   const [frameLayout, setFrameLayout] = useState({ width: 0, height: 320 });
   const photoToken = useRef(0);
+  // One id per picked photo, so saving it again never adds a second copy.
+  const saveId = useRef(newSaveId());
+  // State updates too late to stop a quick second tap.
+  const savingNow = useRef(false);
   const appearanceGarment = appearance?.garments?.[0] ?? null;
   const lightingLevel = lighting ? lightingSeverity(lighting) : null;
   const lightingOk = lightingLevel === 'good' || lightingLevel === 'warn';
@@ -235,6 +239,7 @@ export default function GarmentClassificationScreen({
   const handlePickedAsset = async (asset: ImagePicker.ImagePickerAsset) => {
     const token = photoToken.current + 1;
     photoToken.current = token;
+    saveId.current = newSaveId();
     setImageUri(asset.uri);
     setImageSize(
       asset.width && asset.height ? { width: asset.width, height: asset.height } : null,
@@ -340,6 +345,10 @@ export default function GarmentClassificationScreen({
       (editedTexture && editedTexture !== predictedTexture) ||
       (editedColor && editedColor !== predictedColor);
 
+    if (savingNow.current) {
+      return;
+    }
+    savingNow.current = true;
     setIsSaving(true);
     try {
       if (typeChanged || lookChanged) {
@@ -360,7 +369,7 @@ export default function GarmentClassificationScreen({
         });
       }
 
-      const saved = await saveGarmentToCloset(imageUri, user.id, {
+      const saved = await saveGarmentToCloset(imageUri, user.id, saveId.current, {
         category: selected.category,
         subcategory: selected.subcategory,
         // A type the user picked by hand is certain.
@@ -382,6 +391,7 @@ export default function GarmentClassificationScreen({
         err instanceof Error ? err.message : 'Try again in a moment.',
       );
     } finally {
+      savingNow.current = false;
       setIsSaving(false);
     }
   };
