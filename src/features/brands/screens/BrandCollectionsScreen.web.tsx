@@ -22,6 +22,7 @@ import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandN
 import { fetchBrand, fetchOwnedProducts } from '@/features/catalog/api';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import { confirmAsync } from '@/features/portal/dialog';
+import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 
 export default function BrandCollectionsScreen() {
   const { brandId, brandActive } = useAuth();
@@ -60,6 +61,13 @@ export default function BrandCollectionsScreen() {
       void load();
     }, [load]),
   );
+
+  useRealtimeRefresh({
+    channel: `brand-collections-${brandId ?? 'none'}`,
+    tables: ['brand_collections', 'brand_collection_products', 'brand_products'],
+    onChange: () => void load(),
+    enabled: Boolean(brandId),
+  });
 
   const productById = useMemo(() => {
     const map = new Map<string, CatalogProduct>();

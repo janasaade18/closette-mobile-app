@@ -23,6 +23,7 @@ import {
   saveMorningReminderPreferences,
 } from '@/features/auth/userProfile';
 import { avatarImageUrl, removeAvatar, uploadAvatar } from '@/features/catalog/api';
+import { useCart } from '@/features/orders/CartContext';
 import {
   DEFAULT_MORNING_REMINDER_TIME,
   MORNING_REMINDER_PRESETS,
@@ -43,6 +44,7 @@ function chipLabel(time: string) {
 export default function ProfileSettingsScreen() {
   const router = useRouter();
   const { user, profile, setProfile, refreshProfile, signOut } = useAuth();
+  const { itemCount } = useCart();
   const [accent, setAccent] = useState(profile?.accent_color || accentOptions[0]);
   const [weatherEnabled, setWeatherEnabled] = useState(profile?.weather_aware ?? true);
   const [reminderEnabled, setReminderEnabled] = useState(false);
@@ -242,6 +244,40 @@ export default function ProfileSettingsScreen() {
               <Text style={styles.profileName}>{profile?.display_name || 'Closette member'}</Text>
               <Text style={styles.profileSubtitle}>{profile?.email || 'Signed in'}</Text>
             </View>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/orders')}
+            style={styles.settingCard}>
+            <View style={styles.settingCopy}>
+              <Text style={styles.settingTitle}>Order history</Text>
+              <Text style={styles.settingSubtitle}>Track pending, shipped &amp; delivered orders</Text>
+            </View>
+            <SymbolView
+              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+              tintColor={Colors.light.textSecondary}
+              size={19}
+            />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/cart')}
+            style={styles.settingCard}>
+            <View style={styles.settingCopy}>
+              <Text style={styles.settingTitle}>Shopping cart</Text>
+              <Text style={styles.settingSubtitle}>
+                {itemCount > 0
+                  ? `${itemCount} ${itemCount === 1 ? 'item' : 'items'} ready for checkout`
+                  : 'View items in your cart'}
+              </Text>
+            </View>
+            <SymbolView
+              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+              tintColor={Colors.light.textSecondary}
+              size={19}
+            />
           </Pressable>
 
           <View style={styles.settingCard}>

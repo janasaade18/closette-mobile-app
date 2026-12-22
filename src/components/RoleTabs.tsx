@@ -1,15 +1,14 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Typeface } from '@/constants/theme';
-
-import type { PortalTabHref } from '@/features/portal/PortalSidebar';
+import type { PortalTabItem } from '@/features/portal/PortalSidebar';
 
 export function RoleTabs({
   tabs,
 }: {
-  tabs: { href: PortalTabHref; label: string }[];
+  tabs: PortalTabItem[];
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -17,7 +16,11 @@ export function RoleTabs({
 
   return (
     <View style={[styles.positioner, { bottom: Math.max(insets.bottom + 8, 20) }]}>
-      <View style={styles.bar}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.barScroll}
+        contentContainerStyle={styles.bar}>
         {tabs.map((tab) => {
           const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
           return (
@@ -32,20 +35,23 @@ export function RoleTabs({
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   positioner: { position: 'absolute', left: 18, right: 18, alignItems: 'center' },
-  bar: {
+  barScroll: {
     width: '100%',
-    maxWidth: 520,
-    minHeight: 64,
+    maxWidth: 640,
     borderRadius: 32,
-    paddingHorizontal: 8,
     backgroundColor: Colors.light.primary,
+  },
+  bar: {
+    minWidth: '100%',
+    minHeight: 60,
+    paddingHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',

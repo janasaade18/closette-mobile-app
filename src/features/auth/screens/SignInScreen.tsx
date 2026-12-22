@@ -22,6 +22,7 @@ interface SignInScreenProps {
   onComplete?: (nextRoute: PostAuthRoute) => void;
   onSignUp?: () => void;
   onForgotPassword?: (email: string) => void;
+  onPartnerApply?: () => void;
 }
 
 function isValidEmail(value: string) {
@@ -35,6 +36,7 @@ export default function SignInScreen({
   onComplete,
   onSignUp,
   onForgotPassword,
+  onPartnerApply,
 }: SignInScreenProps) {
   const { signIn } = useAuth();
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -161,6 +163,19 @@ export default function SignInScreen({
             <Text style={styles.signUpText}>
               Don&#39;t have an account?{' '}
               <Text style={styles.signUpBold}>Sign Up</Text>
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {onPartnerApply ? (
+          <TouchableOpacity
+            style={styles.signUpButton}
+            onPress={onPartnerApply}
+            activeOpacity={0.7}
+            disabled={loading}>
+            <Text style={styles.signUpText}>
+              Want to sell on Closette?{' '}
+              <Text style={styles.signUpBold}>Apply as a partner brand</Text>
             </Text>
           </TouchableOpacity>
         ) : null}

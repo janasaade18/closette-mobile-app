@@ -9,13 +9,21 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
 import { StatusBlock } from '@/components/FormKit';
-import { FEATURED_LIMIT, fetchBrand, fetchOwnedProducts, setProductFeatured } from '@/features/catalog/api';
+import {
+  FEATURED_LIMIT,
+  fetchBrand,
+  fetchOwnedProducts,
+  setProductFeatured,
+  setProductOutOfStock,
+} from '@/features/catalog/api';
 import { isBrandBuyUrl } from '@/features/brands/buyLink';
 import { canFeatureMore } from '@/features/catalog/featured';
+import { isOnSale, isSaleScheduled } from '@/features/catalog/sale';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import { usePortalLayout } from '@/features/portal/useLayout';
+import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 
-type Filter = 'all' | 'active' | 'hidden';
+type Filter = 'all' | 'active' | 'hidden' | 'out_of_stock';
 
 export default function BrandCatalogScreen() {
   const router = useRouter();
@@ -48,6 +56,13 @@ export default function BrandCatalogScreen() {
     }, [load]),
   );
 
+  useRealtimeRefresh({
+    channel: `brand-catalog-${brandId ?? 'none'}`,
+    tables: ['brand_products'],
+    onChange: () => void load(),
+    enabled: Boolean(brandId),
+  });
+
   const featuredCount = products.filter((product) => product.isFeatured).length;
 
   const toggleFeatured = (product: CatalogProduct) => {
@@ -71,11 +86,27 @@ export default function BrandCatalogScreen() {
       .finally(() => setFeaturingId(null));
   };
 
+  const toggleOutOfStock = (product: CatalogProduct) => {
+    setFeatureError(null);
+    setFeaturingId(product.id);
+    void setProductOutOfStock(product.id, !product.outOfStock)
+      .then((updated) => {
+        setProducts((current) =>
+          current.map((item) =>
+            item.id === updated.id ? { ...item, outOfStock: updated.outOfStock } : item,
+          ),
+        );
+      })
+      .catch((err) => setFeatureError(authErrorMessage(err)))
+      .finally(() => setFeaturingId(null));
+  };
+
   const visible = useMemo(() => {
     const search = query.trim().toLowerCase();
     return products.filter((product) => {
       if (filter === 'active' && !product.isActive) return false;
       if (filter === 'hidden' && product.isActive) return false;
+      if (filter === 'out_of_stock' && !product.outOfStock) return false;
       if (!search) return true;
       return [product.name, product.category ?? ''].join(' ').toLowerCase().includes(search);
     });
@@ -88,13 +119,22 @@ export default function BrandCatalogScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text style={styles.title}>My catalog</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Add product"
-            onPress={() => router.push('/brand/product/new')}
-            style={styles.icon}>
-            <SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} tintColor={Colors.light.primary} size={22} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Import Excel sheet"
+              onPress={() => router.push('/brand/import')}
+              style={styles.importButton}>
+              <Text style={styles.importButtonText}>Import Excel</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add product"
+              onPress={() => router.push('/brand/product/new')}
+              style={styles.icon}>
+              <SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} tintColor={Colors.light.primary} size={22} />
+            </Pressable>
+          </View>
         </View>
         <Text style={styles.featuredCount}>
           Featured: {featuredCount} of {FEATURED_LIMIT}
@@ -108,10 +148,10 @@ export default function BrandCatalogScreen() {
           style={styles.search}
         />
         <View style={styles.filters}>
-          {(['all', 'active', 'hidden'] as const).map((item) => (
+          {(['all', 'active', 'hidden', 'out_of_stock'] as const).map((item) => (
             <Pressable key={item} onPress={() => setFilter(item)} style={[styles.chip, filter === item && styles.chipOn]}>
               <Text style={[styles.chipText, filter === item && styles.chipTextOn]}>
-                {item[0].toUpperCase() + item.slice(1)}
+                {item === 'out_of_stock' ? 'Out of stock' : item[0].toUpperCase() + item.slice(1)}
               </Text>
             </Pressable>
           ))}
@@ -150,24 +190,60 @@ export default function BrandCatalogScreen() {
                             <Text style={styles.badgeText}>Featured</Text>
                           </View>
                         ) : null}
+                        {isOnSale(product) ? (
+                          <View style={styles.saleBadge}>
+                            <Text style={styles.saleBadgeText}>Sale</Text>
+                          </View>
+                        ) : isSaleScheduled(product) ? (
+                          <View style={styles.scheduledBadge}>
+                            <Text style={styles.scheduledBadgeText}>Sale scheduled</Text>
+                          </View>
+                        ) : null}
+                        {product.outOfStock ? (
+                          <View style={styles.outOfStockBadge}>
+                            <Text style={styles.outOfStockBadgeText}>Out of stock</Text>
+                          </View>
+                        ) : null}
                       </View>
                       <Text style={styles.meta} numberOfLines={1}>
                         {product.isActive ? 'Visible' : 'Hidden'}
                         {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
+                        {isOnSale(product) && product.salePrice != null
+                          ? ` → ${formatPrice(product.salePrice)}`
+                          : ''}
                       </Text>
+                      {product.hiddenByAdmin ? (
+                        <Text style={styles.hiddenByClosette}>
+                          Hidden by Closette: {product.hiddenReason ?? 'Moderation review'}
+                        </Text>
+                      ) : null}
                       {!isBrandBuyUrl(product.affiliateUrl) ? (
                         <Text style={styles.noBuyLink}>No buy link</Text>
                       ) : null}
                     </View>
                   </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={product.isFeatured ? `Unfeature ${product.name}` : `Feature ${product.name}`}
-                    disabled={featuringId === product.id}
-                    onPress={() => toggleFeatured(product)}
-                    style={styles.featureButton}>
-                    <Text style={styles.featureButtonText}>{product.isFeatured ? 'Unfeature' : 'Feature'}</Text>
-                  </Pressable>
+                  <View style={styles.cardActionRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={product.isFeatured ? `Unfeature ${product.name}` : `Feature ${product.name}`}
+                      disabled={featuringId === product.id}
+                      onPress={() => toggleFeatured(product)}
+                      style={styles.featureButton}>
+                      <Text style={styles.featureButtonText}>{product.isFeatured ? 'Unfeature' : 'Feature'}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        product.outOfStock ? `Mark ${product.name} in stock` : `Mark ${product.name} out of stock`
+                      }
+                      disabled={featuringId === product.id}
+                      onPress={() => toggleOutOfStock(product)}
+                      style={styles.featureButton}>
+                      <Text style={styles.featureButtonText}>
+                        {product.outOfStock ? 'In stock' : 'Out of stock'}
+                      </Text>
+                    </Pressable>
+                  </View>
                 </>
               ) : (
                 <View style={styles.cardBody}>
@@ -193,24 +269,60 @@ export default function BrandCatalogScreen() {
                             <Text style={styles.badgeText}>Featured</Text>
                           </View>
                         ) : null}
+                        {isOnSale(product) ? (
+                          <View style={styles.saleBadge}>
+                            <Text style={styles.saleBadgeText}>Sale</Text>
+                          </View>
+                        ) : isSaleScheduled(product) ? (
+                          <View style={styles.scheduledBadge}>
+                            <Text style={styles.scheduledBadgeText}>Sale scheduled</Text>
+                          </View>
+                        ) : null}
+                        {product.outOfStock ? (
+                          <View style={styles.outOfStockBadge}>
+                            <Text style={styles.outOfStockBadgeText}>Out of stock</Text>
+                          </View>
+                        ) : null}
                       </View>
                       <Text style={styles.meta} numberOfLines={1}>
                         {product.isActive ? 'Visible' : 'Hidden'}
                         {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
+                        {isOnSale(product) && product.salePrice != null
+                          ? ` → ${formatPrice(product.salePrice)}`
+                          : ''}
                       </Text>
+                      {product.hiddenByAdmin ? (
+                        <Text style={styles.hiddenByClosette}>
+                          Hidden by Closette: {product.hiddenReason ?? 'Moderation review'}
+                        </Text>
+                      ) : null}
                       {!isBrandBuyUrl(product.affiliateUrl) ? (
                         <Text style={styles.noBuyLink}>No buy link</Text>
                       ) : null}
                     </View>
                   </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={product.isFeatured ? `Unfeature ${product.name}` : `Feature ${product.name}`}
-                    disabled={featuringId === product.id}
-                    onPress={() => toggleFeatured(product)}
-                    style={styles.featureButtonNarrow}>
-                    <Text style={styles.featureButtonText}>{product.isFeatured ? 'Unfeature' : 'Feature'}</Text>
-                  </Pressable>
+                  <View style={styles.cardActionRowNarrow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={product.isFeatured ? `Unfeature ${product.name}` : `Feature ${product.name}`}
+                      disabled={featuringId === product.id}
+                      onPress={() => toggleFeatured(product)}
+                      style={styles.featureButtonNarrow}>
+                      <Text style={styles.featureButtonText}>{product.isFeatured ? 'Unfeature' : 'Feature'}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        product.outOfStock ? `Mark ${product.name} in stock` : `Mark ${product.name} out of stock`
+                      }
+                      disabled={featuringId === product.id}
+                      onPress={() => toggleOutOfStock(product)}
+                      style={styles.featureButtonNarrow}>
+                      <Text style={styles.featureButtonText}>
+                        {product.outOfStock ? 'In stock' : 'Out of stock'}
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
               )}
             </View>
@@ -224,8 +336,29 @@ export default function BrandCatalogScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.light.canvas },
   content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 120, gap: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  importButton: {
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.light.backgroundElement,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
+  importButtonText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
   title: { fontFamily: Typeface.display, fontSize: 28, color: Colors.light.primary },
+  cardActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  cardActionRowNarrow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  outOfStockBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: '#FEE4E2',
+  },
+  outOfStockBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#B42318' },
   featuredCount: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
   featureError: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.rust },
   icon: {
@@ -302,4 +435,23 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.softBlue,
   },
   gridOpen: { gap: 10 },
+  saleBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 9,
+    backgroundColor: '#C87941',
+  },
+  saleBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#FFFFFF' },
+  scheduledBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 9,
+    backgroundColor: '#EFE6DC',
+  },
+  scheduledBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#8C4E1F' },
+  hiddenByClosette: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 12,
+    color: '#B42318',
+  },
 });

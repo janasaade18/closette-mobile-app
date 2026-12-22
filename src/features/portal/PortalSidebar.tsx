@@ -5,20 +5,29 @@ import { Colors, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 
 export type PortalTabHref =
+  | '/admin/dashboard'
+  | '/admin/orders'
+  | '/admin/applications'
+  | '/admin/products'
   | '/admin/brands'
   | '/admin/users'
+  | '/admin/tryon'
+  | '/admin/activity'
   | '/admin/profile'
   | '/brand/dashboard'
+  | '/brand/orders'
   | '/brand/catalog'
   | '/brand/collections'
   | '/brand/analytics'
   | '/brand/profile';
 
-export function PortalSidebar({
-  tabs,
-}: {
-  tabs: { href: PortalTabHref; label: string }[];
-}) {
+export type PortalTabItem = {
+  href: PortalTabHref;
+  label: string;
+  badge?: number;
+};
+
+export function PortalSidebar({ tabs }: { tabs: PortalTabItem[] }) {
   const pathname = usePathname();
   const router = useRouter();
   const { signOut } = useAuth();
@@ -40,6 +49,11 @@ export function PortalSidebar({
               <Text style={[styles.label, active && styles.labelActive]} numberOfLines={1}>
                 {tab.label}
               </Text>
+              {tab.badge && tab.badge > 0 ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{tab.badge > 99 ? '99+' : tab.badge}</Text>
+                </View>
+              ) : null}
             </Pressable>
           );
         })}
@@ -77,10 +91,23 @@ const styles = StyleSheet.create({
   row: {
     minHeight: 44,
     borderRadius: 14,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 12,
+    gap: 8,
   },
   rowActive: { backgroundColor: Colors.light.navySoft },
-  label: { fontFamily: Typeface.body, fontSize: 15, color: Colors.light.onPrimaryMuted },
+  label: { fontFamily: Typeface.body, fontSize: 15, color: Colors.light.onPrimaryMuted, flex: 1 },
   labelActive: { fontFamily: Typeface.bodyStrong, color: Colors.light.onPrimary },
+  badge: {
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E15241',
+  },
+  badgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#FFFFFF' },
 });

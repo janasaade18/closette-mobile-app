@@ -23,18 +23,37 @@ import {
   fetchBrandProductStats,
   formatCtr,
   summarizeProductStats,
+  type AnalyticsRange,
   type DailyEventPoint,
   type ProductStatRow,
 } from '@/features/brands/analyticsApi';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
+import {
+  fetchBrandRevenueSummary,
+  formatCurrency,
+  type BrandRevenueSummary,
+} from '@/features/orders/ordersApi';
 import { usePortalLayout } from '@/features/portal/useLayout';
+import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
+
+const RANGES: { id: AnalyticsRange; label: string }[] = [
+  { id: '7d', label: 'Last 7 days' },
+  { id: '30d', label: 'Last 30 days' },
+  { id: 'all', label: 'All time' },
+];
 
 export default function BrandDashboardScreen() {
   const router = useRouter();
   const { brandId, brandActive } = useAuth();
   const { isWide } = usePortalLayout();
+  const [range, setRange] = useState<AnalyticsRange>('30d');
   const [rows, setRows] = useState<ProductStatRow[]>([]);
   const [series, setSeries] = useState<DailyEventPoint[]>([]);
+  const [revenue, setRevenue] = useState<BrandRevenueSummary>({
+    orderCount: 0,
+    unitsSold: 0,
+    totalRevenue: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,25 +61,35 @@ export default function BrandDashboardScreen() {
     if (!brandId) return;
     try {
       setError(null);
-      const win = analyticsDateWindow('30d');
-      const [stats, daily] = await Promise.all([
-        fetchBrandProductStats(brandId, '30d', win),
-        fetchBrandDailySeries(brandId, win.from!, win.to),
+      const win = analyticsDateWindow(range);
+      const seriesWin = analyticsDateWindow(range === '7d' ? '7d' : '30d');
+      const [stats, daily, rev] = await Promise.all([
+        fetchBrandProductStats(brandId, range, win),
+        fetchBrandDailySeries(brandId, seriesWin.from!, seriesWin.to),
+        fetchBrandRevenueSummary(brandId, { from: win.from, to: win.to }),
       ]);
       setRows(stats);
       setSeries(daily);
+      setRevenue(rev);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [brandId]);
+  }, [brandId, range]);
 
   useFocusEffect(
     useCallback(() => {
       void load();
     }, [load]),
   );
+
+  useRealtimeRefresh({
+    channel: `brand-dashboard-${brandId ?? 'none'}`,
+    tables: ['product_events', 'brand_products', 'product_orders'],
+    onChange: () => void load(),
+    enabled: Boolean(brandId),
+  });
 
   const summary = useMemo(() => summarizeProductStats(rows), [rows]);
 
@@ -82,7 +111,9 @@ export default function BrandDashboardScreen() {
         <View style={styles.header}>
           <View>
             <Text style={styles.title}>Dashboard</Text>
-            <Text style={styles.subtitle}>Last 30 days</Text>
+            <Text style={styles.subtitle}>
+              {RANGES.find((r) => r.id === range)?.label ?? 'Last 30 days'}
+            </Text>
           </View>
           <Pressable
             accessibilityRole="button"
@@ -90,6 +121,22 @@ export default function BrandDashboardScreen() {
             style={styles.secondaryButton}>
             <Text style={styles.secondaryButtonText}>Full analytics</Text>
           </Pressable>
+        </View>
+
+        <View style={styles.ranges}>
+          {RANGES.map((item) => {
+            const active = range === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => setRange(item.id)}
+                style={[styles.rangeChip, active && styles.rangeChipActive]}>
+                <Text style={[styles.rangeChipText, active && styles.rangeChipTextActive]}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {loading ? <StatusBlock title="Loading dashboard" /> : null}
@@ -105,6 +152,8 @@ export default function BrandDashboardScreen() {
         {!loading && !error ? (
           <>
             <View style={[styles.tiles, isWide && styles.tilesWide]}>
+              <SummaryTile label="Total revenue" value={formatCurrency(revenue.totalRevenue)} />
+              <SummaryTile label="Orders" value={revenue.orderCount} />
               <SummaryTile label="Products live" value={summary.productsLive} />
               <SummaryTile label="Views" value={summary.views} />
               <SummaryTile label="Buy clicks" value={summary.buyClicks} />
@@ -224,11 +273,13 @@ export default function BrandDashboardScreen() {
   );
 }
 
-function SummaryTile({ label, value }: { label: string; value: number }) {
+function SummaryTile({ label, value }: { label: string; value: number | string }) {
   return (
     <View style={styles.tile}>
       <Text style={styles.tileLabel}>{label}</Text>
-      <Text style={styles.tileValue}>{value.toLocaleString()}</Text>
+      <Text style={styles.tileValue}>
+        {typeof value === 'number' ? value.toLocaleString() : value}
+      </Text>
     </View>
   );
 }
@@ -335,4 +386,18 @@ const styles = StyleSheet.create({
   topMetric: { alignItems: 'flex-end' },
   topCount: { fontFamily: Typeface.display, fontSize: 20, color: Colors.light.primary },
   topCountLabel: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
+  ranges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  rangeChip: {
+    paddingHorizontal: 14,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.light.backgroundElement,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
+  rangeChipActive: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
+  rangeChipText: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.primary },
+  rangeChipTextActive: { fontFamily: Typeface.bodyStrong, color: Colors.light.onPrimary },
 });

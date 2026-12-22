@@ -6,13 +6,16 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { FloatingCartButton } from '@/features/orders/components/FloatingCartButton';
 import { StatusBlock } from '@/components/FormKit';
 import {
   fetchPublicBrandCollections,
   type PublicBrandCollection,
 } from '@/features/brands/collectionsApi';
 import { fetchActiveBrandProducts, fetchBrand } from '@/features/catalog/api';
+import { isOnSale } from '@/features/catalog/sale';
 import { formatPrice, type CatalogBrand, type CatalogProduct } from '@/features/catalog/types';
+import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
@@ -69,6 +72,13 @@ export default function PublicBrandScreen() {
     }, [load]),
   );
 
+  useRealtimeRefresh({
+    channel: `public-brand-${brandId ?? 'none'}`,
+    tables: ['brand_products', 'brand_collections', 'brand_collection_products', 'brands'],
+    onChange: () => void load(),
+    enabled: Boolean(brandId),
+  });
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -115,31 +125,50 @@ export default function PublicBrandScreen() {
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.collectionRow}>
-              {collection.products.map((product) => (
-                <Pressable
-                  key={product.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={product.name}
-                  onPress={() => setSelectedProduct(product)}
-                  style={styles.collectionCard}>
-                  {product.imageUrl ? (
-                    <Image
-                      source={{ uri: product.imageUrl }}
-                      style={styles.collectionPhoto}
-                      contentFit="contain"
-                      recyclingKey={product.id}
-                    />
-                  ) : (
-                    <View style={styles.collectionPhoto} />
-                  )}
-                  <Text numberOfLines={2} style={styles.name}>
-                    {product.name}
-                  </Text>
-                  {product.price != null ? (
-                    <Text style={styles.price}>{formatPrice(product.price)}</Text>
-                  ) : null}
-                </Pressable>
-              ))}
+              {collection.products.map((product) => {
+                const onSale = isOnSale(product);
+                return (
+                  <Pressable
+                    key={product.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={product.name}
+                    onPress={() => setSelectedProduct(product)}
+                    style={styles.collectionCard}>
+                    <View style={styles.photoWrap}>
+                      {product.imageUrl ? (
+                        <Image
+                          source={{ uri: product.imageUrl }}
+                          style={styles.collectionPhoto}
+                          contentFit="contain"
+                          recyclingKey={product.id}
+                        />
+                      ) : (
+                        <View style={styles.collectionPhoto} />
+                      )}
+                      {product.outOfStock ? (
+                        <View style={styles.outOfStockBadge}>
+                          <Text style={styles.saleBadgeText}>Out of stock</Text>
+                        </View>
+                      ) : onSale ? (
+                        <View style={styles.saleBadge}>
+                          <Text style={styles.saleBadgeText}>Sale</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text numberOfLines={2} style={styles.name}>
+                      {product.name}
+                    </Text>
+                    {onSale ? (
+                      <View style={styles.priceRow}>
+                        <Text style={styles.salePrice}>{formatPrice(product.salePrice)}</Text>
+                        <Text style={styles.strikePrice}>{formatPrice(product.price)}</Text>
+                      </View>
+                    ) : product.price != null ? (
+                      <Text style={styles.price}>{formatPrice(product.price)}</Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
             </ScrollView>
           </View>
         ))}
@@ -150,29 +179,50 @@ export default function PublicBrandScreen() {
               <Text style={styles.collectionTitle}>All products</Text>
             ) : null}
             <View style={styles.grid}>
-              {products.map((product) => (
-                <Pressable
-                  key={product.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={product.name}
-                  onPress={() => setSelectedProduct(product)}
-                  style={styles.card}>
-                  {product.imageUrl ? (
-                    <Image
-                      source={{ uri: product.imageUrl }}
-                      style={styles.photo}
-                      contentFit="contain"
-                      recyclingKey={product.id}
-                    />
-                  ) : (
-                    <View style={styles.photo} />
-                  )}
-                  <Text numberOfLines={2} style={styles.name}>
-                    {product.name}
-                  </Text>
-                  {product.price != null ? <Text style={styles.price}>{formatPrice(product.price)}</Text> : null}
-                </Pressable>
-              ))}
+              {products.map((product) => {
+                const onSale = isOnSale(product);
+                return (
+                  <Pressable
+                    key={product.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={product.name}
+                    onPress={() => setSelectedProduct(product)}
+                    style={styles.card}>
+                    <View style={styles.photoWrap}>
+                      {product.imageUrl ? (
+                        <Image
+                          source={{ uri: product.imageUrl }}
+                          style={styles.photo}
+                          contentFit="contain"
+                          recyclingKey={product.id}
+                        />
+                      ) : (
+                        <View style={styles.photo} />
+                      )}
+                      {product.outOfStock ? (
+                        <View style={styles.outOfStockBadge}>
+                          <Text style={styles.saleBadgeText}>Out of stock</Text>
+                        </View>
+                      ) : onSale ? (
+                        <View style={styles.saleBadge}>
+                          <Text style={styles.saleBadgeText}>Sale</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text numberOfLines={2} style={styles.name}>
+                      {product.name}
+                    </Text>
+                    {onSale ? (
+                      <View style={styles.priceRow}>
+                        <Text style={styles.salePrice}>{formatPrice(product.salePrice)}</Text>
+                        <Text style={styles.strikePrice}>{formatPrice(product.price)}</Text>
+                      </View>
+                    ) : product.price != null ? (
+                      <Text style={styles.price}>{formatPrice(product.price)}</Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
             </View>
           </>
         ) : null}
@@ -184,6 +234,7 @@ export default function PublicBrandScreen() {
         buySource="brand_page"
         onClose={() => setSelectedProduct(null)}
       />
+      <FloatingCartButton bottom={28} />
     </SafeAreaView>
   );
 }
@@ -225,4 +276,32 @@ const styles = StyleSheet.create({
   },
   name: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
   price: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.primary },
+  photoWrap: { position: 'relative' },
+  saleBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: '#C87941',
+  },
+  saleBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#FFFFFF' },
+  outOfStockBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: '#B42318',
+  },
+  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  salePrice: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: '#B42318' },
+  strikePrice: {
+    fontFamily: Typeface.body,
+    fontSize: 12,
+    color: Colors.light.textSecondary,
+    textDecorationLine: 'line-through',
+  },
 });

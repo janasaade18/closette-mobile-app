@@ -23,6 +23,7 @@ export type PostAuthRoute =
   | '/change-password'
   | '/onboarding'
   | '/home'
+  | '/admin/dashboard'
   | '/admin/brands'
   | '/brand/dashboard'
   | '/brand/catalog'
