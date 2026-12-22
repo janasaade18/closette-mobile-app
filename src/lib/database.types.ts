@@ -82,29 +82,155 @@ export type BrandProductRow = {
   is_featured: boolean;
   featured_at: string | null;
   affiliate_url: string | null;
+  sale_price?: number | string | null;
+  sale_starts_at?: string | null;
+  sale_ends_at?: string | null;
+  hidden_by_admin?: boolean;
+  hidden_reason?: string | null;
+  hidden_by?: string | null;
+  hidden_at?: string | null;
+  out_of_stock?: boolean;
   created_at: string;
   updated_at: string;
 };
 
-export type ProductEventSource = 'shop' | 'home' | 'featured' | 'brand_page' | 'miroir';
+export type ProductOrderStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled';
+
+export type ProductOrderRow = {
+  id: string;
+  product_id: string;
+  brand_id: string;
+  user_id: string;
+  quantity: number;
+  unit_price: number | string;
+  total_amount: number | string;
+  customer_name: string;
+  customer_phone: string;
+  customer_location: string;
+  customer_email: string | null;
+  notes: string | null;
+  status: ProductOrderStatus;
+  is_read_by_admin: boolean;
+  created_at: string;
+};
+
+export type ProductOrderInsert = {
+  product_id: string;
+  quantity?: number;
+  unit_price?: number;
+  total_amount?: number;
+  customer_name: string;
+  customer_phone: string;
+  customer_location: string;
+  customer_email?: string | null;
+  notes?: string | null;
+  brand_id?: string;
+  user_id?: string;
+};
+
+export type AdminRevenueByBrandRpcRow = {
+  brand_id: string;
+  brand_name: string;
+  order_count: number;
+  units_sold: number;
+  total_revenue: number | string;
+};
+
+export type BrandRevenueSummaryRpcRow = {
+  order_count: number;
+  units_sold: number;
+  total_revenue: number | string;
+};
+
+export type BrandApplicationStatus = 'pending' | 'approved' | 'rejected';
+
+export type BrandApplicationRow = {
+  id: string;
+  brand_name: string;
+  website: string | null;
+  contact_name: string;
+  contact_email: string;
+  product_categories: string[];
+  message: string | null;
+  status: BrandApplicationStatus;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  reject_reason: string | null;
+  created_at: string;
+};
+
+export type BrandApplicationInsert = {
+  brand_name: string;
+  website?: string | null;
+  contact_name: string;
+  contact_email: string;
+  product_categories?: string[];
+  message?: string | null;
+  status?: BrandApplicationStatus;
+};
+
+export type AdminAuditLogRow = {
+  id: string;
+  admin_id: string | null;
+  action: string;
+  target_type: 'brand' | 'product' | 'user' | 'application';
+  target_id: string;
+  details: Record<string, unknown>;
+  created_at: string;
+};
+
+export type AdminDashboardSummaryRpcRow = {
+  total_users: number;
+  active_brands: number;
+  live_products: number;
+  buy_clicks_30d: number;
+  try_ons_30d: number;
+  pending_applications: number;
+  failed_tryons_today: number;
+};
+
+export type AdminDashboardDailyRpcRow = {
+  day: string;
+  signups: number;
+  buy_clicks: number;
+  try_ons: number;
+};
+
+export type ProductEventType = 'view' | 'buy_click' | 'try_on' | 'muse_suggested';
+
+export type ProductEventSource =
+  | 'shop'
+  | 'home'
+  | 'featured'
+  | 'brand_page'
+  | 'miroir'
+  | 'product_sheet'
+  | 'try_on'
+  | 'muse'
+  | 'daily';
 
 export type ProductEventRow = {
   id: string;
   product_id: string;
   brand_id: string;
-  user_id: string;
-  event_type: 'buy_click';
-  source: ProductEventSource;
+  user_id: string | null;
+  event_type: ProductEventType;
+  source: ProductEventSource | null;
   created_at: string;
 };
 
 export type ProductEventInsert = {
   product_id: string;
-  event_type: 'buy_click';
-  source: ProductEventSource;
+  event_type: ProductEventType;
+  source?: ProductEventSource | null;
   id?: string;
   brand_id?: string;
-  user_id?: string;
+  user_id?: string | null;
   created_at?: string;
 };
 
@@ -134,6 +260,50 @@ export type SavedOutfitRow = {
   recommendation_id: string | null;
   outfit_id: string | null;
   created_at: string;
+};
+
+export type BrandCollectionRow = {
+  id: string;
+  brand_id: string;
+  name: string;
+  sort_order: number;
+  created_at: string;
+};
+
+export type BrandCollectionInsert = {
+  brand_id: string;
+  name: string;
+  sort_order?: number;
+  id?: string;
+  created_at?: string;
+};
+
+export type BrandCollectionProductRow = {
+  collection_id: string;
+  product_id: string;
+  sort_order: number;
+};
+
+export type BrandProductStatsRpcRow = {
+  product_id: string;
+  product_name: string;
+  category: string | null;
+  is_active: boolean;
+  is_featured: boolean;
+  image_path: string | null;
+  image_url: string | null;
+  views: number;
+  buy_clicks: number;
+  try_ons: number;
+  muse_suggestions: number;
+};
+
+export type BrandDailyEventRpcRow = {
+  day: string;
+  views: number;
+  buy_clicks: number;
+  try_ons: number;
+  muse_suggestions: number;
 };
 
 type Relationship = {
@@ -179,6 +349,31 @@ export type Database = {
       product_events: Table<ProductEventRow, ProductEventInsert, Partial<ProductEventRow>>;
       outfit_days: Table<OutfitDayRow>;
       saved_outfits: Table<SavedOutfitRow>;
+      brand_collections: Table<
+        BrandCollectionRow,
+        BrandCollectionInsert,
+        Partial<BrandCollectionRow>
+      >;
+      brand_collection_products: Table<
+        BrandCollectionProductRow,
+        BrandCollectionProductRow,
+        Partial<BrandCollectionProductRow>
+      >;
+      brand_applications: Table<
+        BrandApplicationRow,
+        BrandApplicationInsert,
+        Partial<BrandApplicationRow>
+      >;
+      admin_audit_log: Table<
+        AdminAuditLogRow,
+        Partial<AdminAuditLogRow>,
+        Partial<AdminAuditLogRow>
+      >;
+      product_orders: Table<
+        ProductOrderRow,
+        ProductOrderInsert,
+        Partial<ProductOrderRow>
+      >;
     };
     Views: Record<string, never>;
     Functions: {
@@ -189,6 +384,58 @@ export type Database = {
       current_brand_id: {
         Args: Record<string, never>;
         Returns: string;
+      };
+      brand_product_stats: {
+        Args: {
+          p_brand_id: string;
+          p_from?: string | null;
+          p_to?: string | null;
+        };
+        Returns: BrandProductStatsRpcRow[];
+      };
+      brand_daily_event_series: {
+        Args: {
+          p_brand_id: string;
+          p_from: string;
+          p_to: string;
+        };
+        Returns: BrandDailyEventRpcRow[];
+      };
+      admin_dashboard_summary: {
+        Args: {
+          p_from: string;
+          p_to: string;
+        };
+        Returns: AdminDashboardSummaryRpcRow[];
+      };
+      admin_dashboard_daily_series: {
+        Args: {
+          p_from: string;
+          p_to: string;
+        };
+        Returns: AdminDashboardDailyRpcRow[];
+      };
+      admin_revenue_by_brand: {
+        Args: {
+          p_brand_id?: string | null;
+          p_from?: string | null;
+          p_to?: string | null;
+        };
+        Returns: AdminRevenueByBrandRpcRow[];
+      };
+      brand_revenue_summary: {
+        Args: {
+          p_brand_id: string;
+          p_from?: string | null;
+          p_to?: string | null;
+        };
+        Returns: BrandRevenueSummaryRpcRow[];
+      };
+      cancel_my_order: {
+        Args: {
+          p_order_id: string;
+        };
+        Returns: ProductOrderRow;
       };
     };
     Enums: Record<string, never>;

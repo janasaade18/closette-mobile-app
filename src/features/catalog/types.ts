@@ -74,6 +74,14 @@ export type CatalogProduct = {
   isFeatured: boolean;
   featuredAt: string | null;
   affiliateUrl: string | null;
+  salePrice: number | null;
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
+  hiddenByAdmin: boolean;
+  hiddenReason: string | null;
+  hiddenBy: string | null;
+  hiddenAt: string | null;
+  outOfStock: boolean;
   updatedAt: string;
 };
 

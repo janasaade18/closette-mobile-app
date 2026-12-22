@@ -66,6 +66,7 @@ import {
 } from '@/features/muse/services/userPlaces';
 import { sendOutfitFeedback } from '@/features/muse/services/museApi';
 import { catalogProductById } from '@/features/catalog/api';
+import { logProductEventsBatch } from '@/features/shop/productEvents';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import {
   buildDailyOutfitFromMuse,
@@ -318,6 +319,13 @@ export default function MuseChatScreen() {
             product: reply.product,
           },
         ]);
+        const chatMarketIds = [
+          ...(reply.outfit?.outfit?.marketplace_items ?? []).map((item) => item.product_id),
+          ...(reply.product?.id ? [reply.product.id] : []),
+        ];
+        if (chatMarketIds.length) {
+          void logProductEventsBatch(chatMarketIds, 'muse_suggested', 'muse');
+        }
         if (activeThreadId) {
           void appendMuseMessage({
             threadId: activeThreadId,

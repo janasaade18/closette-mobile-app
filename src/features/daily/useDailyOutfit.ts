@@ -20,6 +20,7 @@ import {
   type MuseOutfit,
   type MuseWeather,
 } from '@/features/muse/services/museApi';
+import { logProductEventsBatch } from '@/features/shop/productEvents';
 import { useTodayWeather } from '@/features/weather/useTodayWeather';
 
 import {
@@ -218,6 +219,12 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         }
 
         await saveCachedDailyOutfit(userId, built);
+        const dailyMarketIds = built.pieces
+          .filter((piece) => piece.source === 'marketplace')
+          .map((piece) => piece.id);
+        if (dailyMarketIds.length) {
+          void logProductEventsBatch(dailyMarketIds, 'muse_suggested', 'daily');
+        }
         setOutfit(built);
         setYesterdayOutfit(null);
         setStatus('ready');

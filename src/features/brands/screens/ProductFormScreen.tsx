@@ -45,6 +45,12 @@ import {
   type CatalogProduct,
   type MeasureStatus,
 } from '@/features/catalog/types';
+import { validateSaleInput } from '@/features/catalog/sale';
+
+function toDateInput(iso: string | null | undefined): string {
+  if (!iso) return '';
+  return iso.slice(0, 10);
+}
 
 function pickPhoto(): Promise<string | null> {
   if (Platform.OS === 'web') {
@@ -85,6 +91,10 @@ export default function ProductFormScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
+  const [salePrice, setSalePrice] = useState('');
+  const [saleStartsAt, setSaleStartsAt] = useState('');
+  const [saleEndsAt, setSaleEndsAt] = useState('');
+  const [saleError, setSaleError] = useState<string | null>(null);
   const [affiliateUrl, setAffiliateUrl] = useState('');
   const [affiliateError, setAffiliateError] = useState<string | null>(null);
   const [category, setCategory] = useState<string | null>(null);
@@ -109,6 +119,7 @@ export default function ProductFormScreen() {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [featured, setFeatured] = useState(false);
+  const [outOfStock, setOutOfStock] = useState(false);
   const [featuredBusy, setFeaturedBusy] = useState(false);
   const [featuredError, setFeaturedError] = useState<string | null>(null);
 
@@ -131,6 +142,9 @@ export default function ProductFormScreen() {
           setName(product.name);
           setDescription(product.description ?? '');
           setPrice(product.price == null ? '' : String(product.price));
+          setSalePrice(product.salePrice == null ? '' : String(product.salePrice));
+          setSaleStartsAt(toDateInput(product.saleStartsAt));
+          setSaleEndsAt(toDateInput(product.saleEndsAt));
           setAffiliateUrl(product.affiliateUrl ?? '');
           setCategory(product.category);
           setLengthMm(
@@ -153,6 +167,7 @@ export default function ProductFormScreen() {
           setMeasureModelVersion(product.measureModelVersion);
           setUseDisplayForMeasure(!product.measureImagePath);
           setFeatured(product.isFeatured);
+          setOutOfStock(product.outOfStock);
         }
       } catch (err) {
         if (active) setError(authErrorMessage(err));
@@ -248,9 +263,21 @@ export default function ProductFormScreen() {
     setBusy(true);
     setError(null);
     setAffiliateError(null);
+    setSaleError(null);
     setProgress(0);
     try {
       const amount = parsedPrice();
+      const saleCheck = validateSaleInput({
+        regularPrice: amount,
+        salePriceText: salePrice,
+        saleStartsAtText: saleStartsAt,
+        saleEndsAtText: saleEndsAt,
+      });
+      if (!saleCheck.ok) {
+        setSaleError(saleCheck.error);
+        setBusy(false);
+        return;
+      }
       const jewelryFields = jewelryPayload();
       const nextLink = trimmedLink || null;
       if (editing && existing) {
@@ -262,6 +289,10 @@ export default function ProductFormScreen() {
           category,
           isActive: existing.isActive,
           affiliateUrl: nextLink,
+          salePrice: saleCheck.salePrice,
+          saleStartsAt: saleCheck.saleStartsAt,
+          saleEndsAt: saleCheck.saleEndsAt,
+          outOfStock,
           imageUri,
           jewelry: jewelryFields,
           onProgress: setProgress,
@@ -275,6 +306,10 @@ export default function ProductFormScreen() {
           price: amount,
           category,
           affiliateUrl: nextLink,
+          salePrice: saleCheck.salePrice,
+          saleStartsAt: saleCheck.saleStartsAt,
+          saleEndsAt: saleCheck.saleEndsAt,
+          outOfStock,
           imageUri,
           jewelry: jewelryFields,
           onProgress: setProgress,
@@ -440,6 +475,17 @@ export default function ProductFormScreen() {
         </Pressable>
         <Text style={styles.title}>{editing ? 'Edit product' : 'Add product'}</Text>
 
+        {existing?.hiddenByAdmin ? (
+          <View style={styles.hiddenNotice}>
+            <Text style={styles.hiddenNoticeTitle}>
+              Hidden by Closette: {existing.hiddenReason ?? 'Moderation review'}
+            </Text>
+            <Text style={styles.hiddenNoticeBody}>
+              You can edit this product, but only Closette can unhide it once it meets guidelines.
+            </Text>
+          </View>
+        ) : null}
+
         <Text style={styles.sectionLabel}>Display Photo</Text>
         <Text style={styles.helper}>
           Professional product photo shown to shoppers in Shop.
@@ -467,6 +513,56 @@ export default function ProductFormScreen() {
         <Field label="Name" value={name} onChangeText={setName} />
         <Field label="Description" value={description} onChangeText={setDescription} multiline />
         <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+
+        <View style={styles.saleBox}>
+          <View style={styles.saleHeader}>
+            <Text style={styles.sectionLabel}>Timed sale (optional)</Text>
+            {salePrice || saleStartsAt || saleEndsAt ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setSalePrice('');
+                  setSaleStartsAt('');
+                  setSaleEndsAt('');
+                  setSaleError(null);
+                }}
+                style={styles.removeSaleButton}>
+                <Text style={styles.removeSaleText}>Remove sale</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Field
+            label="Sale price"
+            value={salePrice}
+            onChangeText={(value) => {
+              setSalePrice(value);
+              setSaleError(null);
+            }}
+            placeholder="Must be below regular price"
+            keyboardType="decimal-pad"
+          />
+          <Field
+            label="Sale start date"
+            value={saleStartsAt}
+            onChangeText={(value) => {
+              setSaleStartsAt(value);
+              setSaleError(null);
+            }}
+            placeholder="YYYY-MM-DD"
+            autoCapitalize="none"
+          />
+          <Field
+            label="Sale end date"
+            value={saleEndsAt}
+            onChangeText={(value) => {
+              setSaleEndsAt(value);
+              setSaleError(null);
+            }}
+            placeholder="YYYY-MM-DD"
+            autoCapitalize="none"
+          />
+          {saleError ? <Text style={styles.error}>{saleError}</Text> : null}
+        </View>
         <Field
           label="Product link"
           value={affiliateUrl}
@@ -531,6 +627,23 @@ export default function ProductFormScreen() {
                 .finally(() => setFeaturedBusy(false));
             }}
             trackColor={{ false: Colors.light.border, true: Colors.light.primary }}
+            thumbColor={Colors.light.onPrimary}
+          />
+        </View>
+
+        <View style={styles.featuredRow}>
+          <View style={styles.featuredCopy}>
+            <Text style={styles.sectionLabel}>Inventory</Text>
+            <Text style={styles.featuredLabel}>Mark as out of stock</Text>
+            <Text style={styles.helper}>
+              Shows an Out of stock badge to shoppers everywhere and pauses orders.
+            </Text>
+          </View>
+          <Switch
+            accessibilityLabel="Mark as out of stock"
+            value={outOfStock}
+            onValueChange={setOutOfStock}
+            trackColor={{ false: Colors.light.border, true: '#B42318' }}
             thumbColor={Colors.light.onPrimary}
           />
         </View>
@@ -773,4 +886,50 @@ const styles = StyleSheet.create({
   },
   secondaryText: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
   danger: { fontFamily: Typeface.bodyStrong, color: Colors.light.rust },
+  hiddenNotice: {
+    borderRadius: 18,
+    padding: 14,
+    backgroundColor: '#FFF5F5',
+    borderWidth: 1,
+    borderColor: '#F3C6C6',
+    gap: 4,
+  },
+  hiddenNoticeTitle: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 14,
+    color: '#B42318',
+  },
+  hiddenNoticeBody: {
+    fontFamily: Typeface.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#7A271A',
+  },
+  saleBox: {
+    borderRadius: 18,
+    padding: 14,
+    backgroundColor: Colors.light.backgroundElement,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    gap: 10,
+  },
+  saleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  removeSaleButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#F3C6C6',
+    backgroundColor: '#FFF5F5',
+  },
+  removeSaleText: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 12,
+    color: '#B42318',
+  },
 });

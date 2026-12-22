@@ -7,8 +7,12 @@ import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { fetchActiveBrands, fetchActiveCatalog, fetchFeaturedProducts } from '@/features/catalog/api';
+import { isOnSale } from '@/features/catalog/sale';
 import { useCatalogResource } from '@/features/catalog/useCatalogResource';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
+import { FloatingCartButton } from '@/features/orders/components/FloatingCartButton';
+import { useCart } from '@/features/orders/CartContext';
+import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 import { isSafeBuyUrl, openBuyLink } from '@/features/shop/buy';
 import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
@@ -40,12 +44,16 @@ type ShopItem = ShopIllustration & {
   id: string;
   name: string;
   price: number | null;
+  salePrice: number | null;
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
   brand: string;
   mark: string;
   category: string;
   tile: string;
   imageUrl: string | null;
   affiliateUrl: string | null;
+  outOfStock: boolean;
 };
 
 function kindFor(category: string | null): ShopIllustration['kind'] {
@@ -61,6 +69,9 @@ function toShopItem(item: CatalogProduct, index: number): ShopItem {
     id: item.id,
     name: item.name,
     price: item.price,
+    salePrice: item.salePrice,
+    saleStartsAt: item.saleStartsAt,
+    saleEndsAt: item.saleEndsAt,
     brand: item.brandName,
     mark: item.brandName.trim().slice(0, 1).toUpperCase() || '•',
     category: item.category ?? 'Shoes',
@@ -69,6 +80,7 @@ function toShopItem(item: CatalogProduct, index: number): ShopItem {
     kind: kindFor(item.category),
     imageUrl: item.imageUrl,
     affiliateUrl: item.affiliateUrl,
+    outOfStock: item.outOfStock,
   };
 }
 
@@ -86,9 +98,20 @@ function BrandMark({ mark, selected, small = false }: { mark: string; selected?:
 
 export default function ShopScreen() {
   const router = useRouter();
+  const { itemCount } = useCart();
   const catalog = useCatalogResource(fetchActiveCatalog);
   const featuredCatalog = useCatalogResource(fetchFeaturedProducts);
   const brandList = useCatalogResource(fetchActiveBrands);
+
+  useRealtimeRefresh({
+    channel: 'shop-live',
+    tables: ['brand_products', 'brands'],
+    onChange: () => {
+      void catalog.reload();
+      void featuredCatalog.reload();
+      void brandList.reload();
+    },
+  });
   const [pickedCategory, setPickedCategory] = useState<ShopCategory | null>(null);
   const [brand, setBrand] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -110,10 +133,22 @@ export default function ShopScreen() {
     categories.find((item) => products.some((product) => product.category === item)) ??
     'Shoes';
 
+  const selectedBrand = useMemo(
+    () => (brand ? brandList.data.find((b) => b.name === brand) ?? null : null),
+    [brand, brandList.data],
+  );
+
+  const selectedBrandFeatured = useMemo(() => {
+    if (!selectedBrand) return [];
+    return catalog.data.filter(
+      (item) => item.brandId === selectedBrand.id && item.isFeatured,
+    );
+  }, [catalog.data, selectedBrand]);
+
   const visibleProducts = useMemo(() => {
     const search = query.trim().toLowerCase();
     return products.filter((item) => {
-      const matchesCategory = search ? true : item.category === category;
+      const matchesCategory = search || brand ? true : item.category === category;
       const matchesSearch =
         !search || [item.name, item.brand, item.category].join(' ').toLowerCase().includes(search);
       return matchesCategory && matchesSearch && (!brand || item.brand === brand);
@@ -157,24 +192,44 @@ export default function ShopScreen() {
             ) : (
               <Text style={styles.title}>{category}</Text>
             )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={searchOpen ? 'Close search' : 'Search products'}
-              onPress={() => {
-                setSearchOpen(!searchOpen);
-                if (searchOpen) setQuery('');
-              }}
-              style={styles.searchButton}>
-              <SymbolView
-                name={{
-                  ios: searchOpen ? 'xmark' : 'magnifyingglass',
-                  android: searchOpen ? 'close' : 'search',
-                  web: searchOpen ? 'close' : 'search',
+            <View style={styles.headerActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Open cart (${itemCount} items)`}
+                onPress={() => router.push('/cart')}
+                style={styles.searchButton}>
+                <SymbolView
+                  name={{ ios: 'bag', android: 'shopping_bag', web: 'shopping_bag' }}
+                  tintColor={Colors.light.primary}
+                  size={22}
+                />
+                {itemCount > 0 ? (
+                  <View style={styles.cartBadge}>
+                    <Text style={styles.cartBadgeText}>
+                      {itemCount > 99 ? '99+' : itemCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={searchOpen ? 'Close search' : 'Search products'}
+                onPress={() => {
+                  setSearchOpen(!searchOpen);
+                  if (searchOpen) setQuery('');
                 }}
-                tintColor={Colors.light.primary}
-                size={23}
-              />
-            </Pressable>
+                style={styles.searchButton}>
+                <SymbolView
+                  name={{
+                    ios: searchOpen ? 'xmark' : 'magnifyingglass',
+                    android: searchOpen ? 'close' : 'search',
+                    web: searchOpen ? 'close' : 'search',
+                  }}
+                  tintColor={Colors.light.primary}
+                  size={23}
+                />
+              </Pressable>
+            </View>
           </View>
 
           {!featuredCatalog.loading && !featuredCatalog.error && featuredCatalog.data.length > 0 ? (
@@ -225,6 +280,51 @@ export default function ShopScreen() {
             })}
           </ScrollView>
 
+          {selectedBrand ? (
+            <View style={styles.brandSpotlight}>
+              <View style={styles.brandSpotlightHeader}>
+                <View style={styles.brandSpotlightCopy}>
+                  <Text style={styles.brandSpotlightTitle}>{selectedBrand.name}</Text>
+                  <Text style={styles.brandSpotlightSubtitle}>
+                    {selectedBrandFeatured.length > 0
+                      ? 'Featured picks'
+                      : 'Explore the full brand storefront'}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${selectedBrand.name}`}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/brands/[brandId]',
+                      params: { brandId: selectedBrand.id },
+                    })
+                  }
+                  style={styles.viewBrandButton}>
+                  <Text style={styles.viewBrandButtonText}>View brand</Text>
+                </Pressable>
+              </View>
+              {selectedBrandFeatured.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.featuredList}>
+                  {selectedBrandFeatured.map((item) => (
+                    <FeaturedProductCard
+                      key={item.id}
+                      product={item}
+                      onPress={() => setFeaturedProduct(item)}
+                    />
+                  ))}
+                </ScrollView>
+              ) : (
+                <Text style={styles.brandSpotlightEmpty}>
+                  No featured products yet — tap View brand to see all products from {selectedBrand.name}.
+                </Text>
+              )}
+            </View>
+          ) : null}
+
           {featured ? (
             <View style={styles.featuredBanner}>
               <View style={styles.bannerOrb} />
@@ -258,13 +358,23 @@ export default function ShopScreen() {
             </View>
           ) : null}
 
-          <Text style={styles.sectionTitle}>{query.trim() ? 'Search results' : 'Featured from brands'}</Text>
+          <Text style={styles.sectionTitle}>
+            {query.trim()
+              ? 'Search results'
+              : selectedBrand
+                ? `More from ${selectedBrand.name}`
+                : 'Featured from brands'}
+          </Text>
           {visibleProducts.length ? (
             <View style={styles.productGrid}>
               {visibleProducts.map((item) => (
                 <ProductCard
                   key={item.id}
                   item={item}
+                  onOpen={() => {
+                    const match = (catalog.data ?? []).find((p) => p.id === item.id);
+                    if (match) setFeaturedProduct(match);
+                  }}
                   onTryOn={() => openTryOn(item)}
                   onBuy={() => void openBuyLink({ id: item.id, affiliateUrl: item.affiliateUrl }, 'shop')}
                 />
@@ -285,27 +395,44 @@ export default function ShopScreen() {
         buySource="featured"
         onClose={() => setFeaturedProduct(null)}
       />
+      <FloatingCartButton bottom={108} />
     </SafeAreaView>
   );
 }
 
 function ProductCard({
   item,
+  onOpen,
   onTryOn,
   onBuy,
 }: {
   item: ShopItem;
+  onOpen: () => void;
   onTryOn: () => void;
   onBuy: () => void;
 }) {
   const tryOn = canTryOn(item.category);
   const buy = isSafeBuyUrl(item.affiliateUrl);
+  const onSale = isOnSale(item);
   return (
     <View style={styles.productCard}>
-      <View style={[styles.productArt, { backgroundColor: item.tile }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`View ${item.name}`}
+        onPress={onOpen}
+        style={[styles.productArt, { backgroundColor: item.tile }]}>
         <View style={styles.productBadge}>
           <BrandMark mark={item.mark} small />
         </View>
+        {item.outOfStock ? (
+          <View style={styles.outOfStockBadge}>
+            <Text style={styles.saleBadgeText}>Out of stock</Text>
+          </View>
+        ) : onSale ? (
+          <View style={styles.saleBadge}>
+            <Text style={styles.saleBadgeText}>Sale</Text>
+          </View>
+        ) : null}
         {item.imageUrl ? (
           <Image
             source={{ uri: item.imageUrl }}
@@ -316,13 +443,24 @@ function ProductCard({
         ) : (
           <ShopProductIllustration item={item} />
         )}
-      </View>
+      </Pressable>
       <View style={styles.productDetails}>
         <Text numberOfLines={1} style={styles.productName}>{item.name}</Text>
-        <Text style={styles.productPrice}>{formatPrice(item.price)}</Text>
+        {onSale ? (
+          <View style={styles.salePrices}>
+            <Text style={styles.salePriceText}>{formatPrice(item.salePrice)}</Text>
+            <Text style={styles.strikePriceText}>{formatPrice(item.price)}</Text>
+          </View>
+        ) : (
+          <Text style={styles.productPrice}>{formatPrice(item.price)}</Text>
+        )}
       </View>
       <Text style={styles.brandName}>{item.brand}</Text>
-      {tryOn || buy ? (
+      {item.outOfStock ? (
+        <View style={styles.outOfStockPill}>
+          <Text style={styles.outOfStockPillText}>Out of stock</Text>
+        </View>
+      ) : tryOn || buy ? (
         <View style={styles.cardActions}>
           {tryOn ? (
             <Pressable style={styles.trySmall} onPress={onTryOn}>
@@ -354,6 +492,20 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.warmOrb,
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cartBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E15241',
+  },
+  cartBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 10, color: '#FFFFFF' },
   title: { fontFamily: Typeface.display, fontSize: 34, lineHeight: 44, color: Colors.light.primary },
   searchButton: {
     width: 50,
@@ -483,6 +635,76 @@ const styles = StyleSheet.create({
   productDetails: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, marginTop: 9 },
   productName: { flex: 1, fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 15 },
   productPrice: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 15 },
+  saleBadge: {
+    position: 'absolute',
+    right: 8,
+    top: 8,
+    zIndex: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: '#C87941',
+  },
+  saleBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#FFFFFF' },
+  outOfStockBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: '#B42318',
+  },
+  outOfStockPill: {
+    marginTop: 8,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FEE4E2',
+  },
+  outOfStockPillText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: '#B42318' },
+  brandSpotlight: {
+    marginBottom: 16,
+    padding: 16,
+    borderRadius: 24,
+    backgroundColor: Colors.light.backgroundElement,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    gap: 12,
+  },
+  brandSpotlightHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  brandSpotlightCopy: { flex: 1, gap: 2 },
+  brandSpotlightTitle: { fontFamily: Typeface.display, fontSize: 22, color: Colors.light.primary },
+  brandSpotlightSubtitle: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
+  viewBrandButton: {
+    paddingHorizontal: 16,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.light.primary,
+  },
+  viewBrandButtonText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.onPrimary },
+  brandSpotlightEmpty: {
+    fontFamily: Typeface.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.light.textSecondary,
+  },
+  salePrices: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  salePriceText: { fontFamily: Typeface.bodyStrong, color: '#B42318', fontSize: 14 },
+  strikePriceText: {
+    fontFamily: Typeface.body,
+    color: Colors.light.textSecondary,
+    fontSize: 12,
+    textDecorationLine: 'line-through',
+  },
   brandName: { fontFamily: Typeface.body, color: Colors.light.textSecondary, fontSize: 12, marginTop: 1 },
   cardActions: { flexDirection: 'row', gap: 6, marginTop: 8 },
   trySmall: {
