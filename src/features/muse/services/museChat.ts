@@ -165,6 +165,8 @@ export async function replyToMuseChat(input: {
   ]);
   const catalog = toMuseProducts(products).slice(0, 48);
 
+  // Turned off in Settings: Muse gets no city unless the message names one.
+  const homeCity = input.profile?.weather_aware === false ? null : input.profile?.location;
   const controller = new AbortController();
   // Agent + Gemini can take ~20–40s; leave headroom for phone RTT.
   const timer = setTimeout(() => controller.abort(), 90_000);
@@ -186,7 +188,7 @@ export async function replyToMuseChat(input: {
           location:
             input.context.locationQuery ??
             input.context.location ??
-            input.profile?.location ??
+            homeCity ??
             undefined,
           latitude: input.context.latitude,
           longitude: input.context.longitude,
@@ -195,7 +197,7 @@ export async function replyToMuseChat(input: {
         location:
           input.context.locationQuery ??
           input.context.location ??
-          input.profile?.location ??
+          homeCity ??
           undefined,
         latitude: input.context.latitude,
         longitude: input.context.longitude,

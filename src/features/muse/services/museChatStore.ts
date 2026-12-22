@@ -151,6 +151,13 @@ export async function appendMuseMessage(input: {
   };
 }
 
+/** Deletes every conversation (their messages go with them) and Muse's notes. */
+export async function clearMuseHistory(userId: string): Promise<void> {
+  const { error } = await supabase.from('muse_chat_threads').delete().eq('user_id', userId);
+  if (error) throw error;
+  await saveMuseMemory(userId, { summary: '', facts: [] });
+}
+
 export async function deleteMuseThread(threadId: string): Promise<void> {
   const { error } = await supabase
     .from('muse_chat_threads')

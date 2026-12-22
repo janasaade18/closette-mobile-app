@@ -10,22 +10,21 @@ import { useCart } from '@/features/orders/CartContext';
 import { formatCurrency } from '@/features/orders/ordersApi';
 import { isSafeBuyUrl, openBuyLink, type BuySource } from '@/features/shop/buy';
 import { logProductEvent } from '@/features/shop/productEvents';
+import { isTryOnCategory } from '@/features/tryon/slots';
 
 export function FeaturedProductSheet({
   product,
-  returnTo,
   buySource,
   onClose,
 }: {
   product: CatalogProduct | null;
-  returnTo: '/shop' | '/home';
   buySource: BuySource;
   onClose: () => void;
 }) {
   const router = useRouter();
   const { addToCart, itemCount } = useCart();
   const isOutOfStock = Boolean(product?.outOfStock);
-  const canTryOn = product?.category === 'Shoes' || product?.category === 'Bags';
+  const canTryOn = isTryOnCategory(product?.category);
   const canBuy = Boolean(product && !isOutOfStock && isSafeBuyUrl(product.affiliateUrl));
 
   const [addedFeedback, setAddedFeedback] = useState(false);
@@ -140,19 +139,10 @@ export function FeaturedProductSheet({
                 accessibilityRole="button"
                 onPress={() => {
                   handleClose();
-                  router.push({
-                    pathname: '/miroir',
-                    params: {
-                      product: product.name,
-                      price: product.price == null ? '' : String(product.price),
-                      category: product.category ?? '',
-                      source: 'brand',
-                      returnTo,
-                    },
-                  });
+                  router.push({ pathname: '/see-it-on-me', params: { product: product.id } });
                 }}
                 style={styles.secondary}>
-                <Text style={styles.secondaryText}>Try on</Text>
+                <Text style={styles.secondaryText}>See it on me</Text>
               </Pressable>
             ) : null}
             {product ? (

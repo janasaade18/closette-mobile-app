@@ -104,6 +104,7 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
     daily.outfit ?? (daily.status === 'error' ? daily.yesterdayOutfit : null);
 
   const weatherChipText = (() => {
+    if (daily.weatherOff) return 'Weather off';
     if (daily.placeName && daily.temperature != null) {
       return `${daily.placeName} · ${daily.temperature}°`;
     }
@@ -154,7 +155,7 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Weather and city"
-                onPress={() => setPlacesOpen(true)}
+                onPress={() => (daily.weatherOff ? router.navigate('/profile') : setPlacesOpen(true))}
                 style={styles.weather}>
                 <SymbolView
                   name={weatherIconFor(daily.condition)}
@@ -382,7 +383,6 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
         </ScrollView>
         <FeaturedProductSheet
           product={featuredProduct}
-          returnTo="/home"
           buySource="home"
           onClose={() => setFeaturedProduct(null)}
         />

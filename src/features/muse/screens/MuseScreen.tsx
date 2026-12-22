@@ -27,6 +27,7 @@ import { buildDailyOutfitFromMuse } from '@/features/daily/dailyStore';
 import { GarmentCutoutTile } from '@/features/muse/components/GarmentCutoutTile';
 import { MarketplaceProductTile } from '@/features/muse/components/MarketplaceProductTile';
 import { catalogProductById, fetchMuseMarketplaceProducts } from '@/features/catalog/api';
+import type { CatalogProduct } from '@/features/catalog/types';
 import { logProductEventsBatch } from '@/features/shop/productEvents';
 import {
   museBaseUrl,
@@ -44,6 +45,7 @@ import {
 } from '@/features/muse/services/museApi';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
 import type { UserPlace } from '@/features/muse/services/userPlaces';
+import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
 import { encodePiece } from '@/features/tryon/slots';
 import { useTodayWeather } from '@/features/weather/useTodayWeather';
 
@@ -146,8 +148,10 @@ export default function MuseScreen() {
   const {
     weather,
     placeName: weatherPlace,
+    weatherOff,
     refresh: refreshWeather,
   } = useTodayWeather({ includeForecast: true, autoFetch: false });
+  const [shopProduct, setShopProduct] = useState<CatalogProduct | null>(null);
   const [placesManagerOpen, setPlacesManagerOpen] = useState(false);
   const [mode, setMode] = useState<MuseMode>('outfits');
   const [marketplaceOn, setMarketplaceOn] = useState(true);
@@ -419,6 +423,10 @@ export default function MuseScreen() {
       Alert.alert('Sign in', 'Sign in to manage your places.');
       return;
     }
+    if (weatherOff) {
+      router.navigate('/profile');
+      return;
+    }
     setPlacesManagerOpen(true);
   };
 
@@ -529,8 +537,13 @@ export default function MuseScreen() {
     }
   };
 
+  const openShopProduct = (productId: string) => {
+    const product = catalogProductById(productId);
+    if (product) setShopProduct(product);
+    else Alert.alert('Not available', 'This piece is no longer in the shop.');
+  };
+
   const tryOn = () => {
-    // Clothing goes to See it on me as a whole outfit; shoes-only looks keep Miroir.
     const slotByRole: Record<string, 'top' | 'bottom' | 'dress' | 'outer'> = {
       top: 'top',
       bottom: 'bottom',
@@ -548,24 +561,8 @@ export default function MuseScreen() {
       router.push({ pathname: '/see-it-on-me', params: outfitParams });
       return;
     }
-
-    const footwear = featuredPieces.find((piece) => piece.role === 'footwear')?.garment;
-    const product = footwear
-      ? garmentDisplayName(footwear)
-      : featuredPieces[0]?.garment
-        ? garmentDisplayName(featuredPieces[0].garment)
-        : 'Outfit';
-    router.push({
-      pathname: '/miroir',
-      params: {
-        product,
-        category: footwear ? 'Shoes' : 'Closet',
-        source: 'closet',
-        returnTo: '/muse',
-      },
-    });
+    Alert.alert('See it on me', 'This look has no clothes to try on.');
   };
-
   const statusMessage = (() => {
     if (error) return error;
     if (!user) return 'Sign in to get outfits from your closet.';
@@ -685,7 +682,7 @@ export default function MuseScreen() {
                 size={14}
               />
               <Text style={styles.darkChipText}>
-                {weatherChipLabel(weather, weatherPlace)}
+                {weatherOff ? 'Weather off' : weatherChipLabel(weather, weatherPlace)}
               </Text>
             </Pressable>
             <Pressable style={styles.darkChip} onPress={pickOccasion}>
@@ -758,9 +755,7 @@ export default function MuseScreen() {
                           product={product}
                           badge="Muse"
                           compact
-                          onPress={() =>
-                            Alert.alert(product.name, `${product.brand} · $${product.price}`)
-                          }
+                          onPress={() => openShopProduct(item.product_id)}
                         />
                       );
                     })}
@@ -852,12 +847,7 @@ export default function MuseScreen() {
                                 : 'Buy suggestion'
                             }
                             compact
-                            onPress={() =>
-                              Alert.alert(
-                                product.name,
-                                `${product.brand} · $${product.price}`,
-                              )
-                            }
+                            onPress={() => openShopProduct(item.product_id)}
                           />
                         );
                       })}
@@ -972,6 +962,11 @@ export default function MuseScreen() {
           ) : null}
         </ScrollView>
       </View>
+      <FeaturedProductSheet
+        product={shopProduct}
+        buySource="muse"
+        onClose={() => setShopProduct(null)}
+      />
       {user?.id ? (
         <PlacesManagerModal
           visible={placesManagerOpen}

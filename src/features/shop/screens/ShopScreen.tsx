@@ -84,10 +84,6 @@ function toShopItem(item: CatalogProduct, index: number): ShopItem {
   };
 }
 
-function canTryOn(category: string) {
-  return category === 'Shoes' || category === 'Bags' || isTryOnCategory(category);
-}
-
 function BrandMark({ mark, selected, small = false }: { mark: string; selected?: boolean; small?: boolean }) {
   return (
     <View style={[styles.brandMark, small && styles.smallMark, selected && styles.selectedBrandMark]}>
@@ -158,20 +154,7 @@ export default function ShopScreen() {
   const featured = products.find((item) => item.category === category) ?? null;
 
   const openTryOn = (item: ShopItem) => {
-    if (isTryOnCategory(item.category)) {
-      router.push({ pathname: '/see-it-on-me', params: { product: item.id } });
-      return;
-    }
-    router.push({
-      pathname: '/miroir',
-      params: {
-        product: item.name,
-        price: item.price == null ? '' : String(item.price),
-        category: item.category,
-        source: 'brand',
-        returnTo: '/shop',
-      },
-    });
+    router.push({ pathname: '/see-it-on-me', params: { product: item.id } });
   };
 
   return (
@@ -335,9 +318,9 @@ export default function ShopScreen() {
               <Text style={styles.featureName} numberOfLines={2}>
                 {featured.name}
               </Text>
-              {canTryOn(featured.category) || isSafeBuyUrl(featured.affiliateUrl) ? (
+              {isTryOnCategory(featured.category) || isSafeBuyUrl(featured.affiliateUrl) ? (
                 <View style={styles.featureActions}>
-                  {canTryOn(featured.category) ? (
+                  {isTryOnCategory(featured.category) ? (
                     <Pressable
                       style={styles.featureTry}
                       onPress={() => openTryOn(featured)}>
@@ -346,7 +329,7 @@ export default function ShopScreen() {
                   ) : null}
                   {isSafeBuyUrl(featured.affiliateUrl) ? (
                     <Pressable
-                      style={[styles.featureBuy, !canTryOn(featured.category) && styles.featureBuyWide]}
+                      style={[styles.featureBuy, !isTryOnCategory(featured.category) && styles.featureBuyWide]}
                       onPress={() =>
                         void openBuyLink({ id: featured.id, affiliateUrl: featured.affiliateUrl }, 'shop')
                       }>
@@ -391,7 +374,6 @@ export default function ShopScreen() {
       </View>
       <FeaturedProductSheet
         product={featuredProduct}
-        returnTo="/shop"
         buySource="featured"
         onClose={() => setFeaturedProduct(null)}
       />
@@ -411,7 +393,7 @@ function ProductCard({
   onTryOn: () => void;
   onBuy: () => void;
 }) {
-  const tryOn = canTryOn(item.category);
+  const tryOn = isTryOnCategory(item.category);
   const buy = isSafeBuyUrl(item.affiliateUrl);
   const onSale = isOnSale(item);
   return (
