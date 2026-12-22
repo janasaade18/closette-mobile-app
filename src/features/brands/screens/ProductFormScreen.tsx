@@ -38,6 +38,7 @@ import {
   updateProduct,
   brandImageUrl,
 } from '@/features/catalog/api';
+import { PhotoStatus } from '@/features/catalog/components/PhotoStatus';
 import {
   PRODUCT_CATEGORIES,
   computeTryOnEnabled,
@@ -487,8 +488,9 @@ export default function ProductFormScreen() {
         ) : null}
 
         <Text style={styles.sectionLabel}>Display Photo</Text>
+        {existing && !imageUri ? <PhotoStatus product={existing} /> : null}
         <Text style={styles.helper}>
-          Professional product photo shown to shoppers in Shop.
+          Closette checks every photo before the product goes on the app.
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -507,7 +509,8 @@ export default function ProductFormScreen() {
           )}
         </Pressable>
         <Text style={styles.photoTip}>
-          Front-on, plain background, the whole piece in frame. These photos are used for See it on me.
+          Show this product alone, front-on, on a plain background. Photos of a full outfit are rejected, because Muse
+          and See it on me use them too.
         </Text>
 
         <Field label="Name" value={name} onChangeText={setName} />

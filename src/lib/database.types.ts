@@ -90,6 +90,12 @@ export type BrandProductRow = {
   hidden_by?: string | null;
   hidden_at?: string | null;
   out_of_stock?: boolean;
+  photo_status?: 'pending' | 'approved' | 'rejected' | 'review';
+  photo_reasons?: { code: string; message: string }[];
+  photo_tips?: { code: string; message: string }[];
+  photo_checked_at?: string | null;
+  photo_decided_by?: string | null;
+  photo_check_requested?: boolean;
   created_at: string;
   updated_at: string;
 };

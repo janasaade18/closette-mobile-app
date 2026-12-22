@@ -25,7 +25,7 @@ import {
 } from '@/features/admin/portalApi';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { analyticsDateWindow, type AnalyticsRange } from '@/features/brands/analyticsApi';
-import { fetchActiveBrands } from '@/features/catalog/api';
+import { countPhotosToReview, fetchActiveBrands } from '@/features/catalog/api';
 import type { CatalogBrand } from '@/features/catalog/types';
 import {
   fetchAdminRevenueByBrand,
@@ -54,6 +54,7 @@ export default function AdminDashboardScreen() {
   const [revenueBrandId, setRevenueBrandId] = useState<string>('all');
   const [revenueRange, setRevenueRange] = useState<AnalyticsRange>('30d');
   const [unreadOrders, setUnreadOrders] = useState(0);
+  const [photosToReview, setPhotosToReview] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +89,7 @@ export default function AdminDashboardScreen() {
       setSeries(nextSeries);
       setBrands(brandList);
       await loadRevenue();
+      setPhotosToReview(await countPhotosToReview().catch(() => 0));
       try {
         const status = await fetchAdminTryOnStatus();
         setTryOn(status);
@@ -148,8 +150,15 @@ export default function AdminDashboardScreen() {
   const attentionItems: {
     label: string;
     badge: string;
-    href: '/admin/applications' | '/admin/tryon' | '/admin/orders';
+    href: '/admin/applications' | '/admin/tryon' | '/admin/orders' | '/admin/products?filter=review';
   }[] = [];
+  if (photosToReview > 0) {
+    attentionItems.push({
+      label: `${photosToReview} product ${photosToReview === 1 ? 'photo needs' : 'photos need'} a decision`,
+      badge: 'Review',
+      href: '/admin/products?filter=review',
+    });
+  }
   if (unreadOrders > 0) {
     attentionItems.push({
       label: `${unreadOrders} unread customer ${unreadOrders === 1 ? 'order' : 'orders'}`,
