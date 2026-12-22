@@ -220,7 +220,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
 
         await saveCachedDailyOutfit(userId, built);
         const dailyMarketIds = built.pieces
-          .filter((piece) => piece.source === 'marketplace')
+          .filter((piece) => piece.source === 'shop')
           .map((piece) => piece.id);
         if (dailyMarketIds.length) {
           void logProductEventsBatch(dailyMarketIds, 'muse_suggested', 'daily');
