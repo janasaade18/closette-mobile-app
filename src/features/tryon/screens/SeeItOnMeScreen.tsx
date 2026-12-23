@@ -60,6 +60,8 @@ type Params = {
 };
 
 const PHOTO_TIPS = 'Stand straight, facing the camera, arms a little away from your body. Plain background, good light, head to feet in frame.';
+// Try-ons run on an outside AI service, so people should know before they upload.
+const PHOTO_NOTICE = "Other people on Closette can't see it. We send it to an outside AI service to make your looks.";
 
 async function pickPhoto(fromCamera: boolean) {
   const permission = fromCamera
@@ -283,7 +285,7 @@ export default function SeeItOnMeScreen() {
                 </View>
                 <View style={styles.photoCopy}>
                   <Text style={styles.photoTitle}>Your photo</Text>
-                  <Text style={styles.photoText}>Only you can see it. Looks are made on this photo.</Text>
+                  <Text style={styles.photoText}>{PHOTO_NOTICE}</Text>
                 </View>
                 <Pressable accessibilityRole="button" onPress={choosePhoto} disabled={photoBusy} style={styles.linkButton}>
                   {photoBusy ? <ActivityIndicator color={Colors.light.primary} /> : <Text style={styles.linkText}>Change</Text>}
@@ -298,6 +300,7 @@ export default function SeeItOnMeScreen() {
                 />
                 <Text style={styles.photoTitle}>Add a full-body photo</Text>
                 <Text style={[styles.photoText, styles.centerText]}>{PHOTO_TIPS}</Text>
+                <Text style={[styles.photoText, styles.centerText]}>{PHOTO_NOTICE}</Text>
                 {photoBusy ? (
                   <ActivityIndicator color={Colors.light.primary} />
                 ) : (
