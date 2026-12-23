@@ -29,6 +29,7 @@ import { formatWeatherCondition } from '@/features/weather/useTodayWeather';
 import { OccasionChips } from '../components/OccasionChips';
 import { OutfitCollage } from '../components/OutfitCollage';
 import { consumeDailyUpdateNotice } from '../dailyStore';
+import { wornRecentlyLabel } from '../recentOutfits';
 import { DAILY_SLOT_LABELS, type DailyOutfitPiece } from '../types';
 import { useDailyOutfit } from '../useDailyOutfit';
 
@@ -322,6 +323,32 @@ export default function TodayOutfitScreen() {
                     </View>
                   ) : null}
 
+                  {daily.planNotice ? (
+                    <View style={styles.planNoticeBanner}>
+                      <Text style={styles.planNoticeText}>{daily.planNotice}</Text>
+                    </View>
+                  ) : null}
+
+                  {activeOutfit.planned ? (
+                    <View style={styles.plannedBlock}>
+                      <View style={styles.yesterdayTag}>
+                        <Text style={styles.yesterdayTagText}>Planned for today</Text>
+                      </View>
+                      {activeOutfit.planNote ? (
+                        <Text style={styles.planNoteText}>{activeOutfit.planNote}</Text>
+                      ) : null}
+                    </View>
+                  ) : daily.canRestorePlan ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        void daily.restorePlan();
+                      }}
+                      style={styles.backToPlanBtn}>
+                      <Text style={styles.backToPlanText}>Back to my plan</Text>
+                    </Pressable>
+                  ) : null}
+
                   <OccasionChips
                     selectedChipId={daily.selectedChip.id}
                     disabled={daily.changingOccasion || daily.shuffling}
@@ -384,39 +411,48 @@ export default function TodayOutfitScreen() {
 
                   <Text style={styles.sectionTitle}>The pieces</Text>
                   <View style={styles.piecesCard}>
-                    {activeOutfit.pieces.map((piece, idx) => (
-                      <Pressable
-                        key={piece.id}
-                        accessibilityRole="button"
-                        onPress={() => handlePiecePress(piece)}
-                        style={[
-                          styles.pieceRow,
-                          idx < activeOutfit.pieces.length - 1 && styles.pieceRowBorder,
-                        ]}>
-                        <PieceThumbnail piece={piece} />
-                        <View style={styles.pieceInfo}>
-                          <Text style={styles.pieceName} numberOfLines={1}>
-                            {piece.name}
-                          </Text>
-                          <Text style={styles.pieceMeta} numberOfLines={1}>
-                            {DAILY_SLOT_LABELS[piece.slot]} ·{' '}
-                            {piece.source === 'closet'
-                              ? 'My closet'
-                              : piece.brandName || 'Closette Shop'}
-                          </Text>
-                        </View>
+                    {activeOutfit.pieces.map((piece, idx) => {
+                      const wornLabel = wornRecentlyLabel(piece, daily.wornDaysAgoById);
+                      return (
                         <Pressable
+                          key={piece.id}
                           accessibilityRole="button"
-                          accessibilityLabel={`Swap ${piece.name}`}
-                          onPress={(event) => {
-                            event.stopPropagation();
-                            handleSwapPiece(piece);
-                          }}
-                          style={styles.swapBtn}>
-                          <Text style={styles.swapBtnText}>Swap</Text>
+                          onPress={() => handlePiecePress(piece)}
+                          style={[
+                            styles.pieceRow,
+                            idx < activeOutfit.pieces.length - 1 && styles.pieceRowBorder,
+                          ]}>
+                          <PieceThumbnail piece={piece} />
+                          <View style={styles.pieceInfo}>
+                            <Text style={styles.pieceName} numberOfLines={1}>
+                              {piece.name}
+                            </Text>
+                            <Text style={styles.pieceMeta} numberOfLines={1}>
+                              {DAILY_SLOT_LABELS[piece.slot]} ·{' '}
+                              {piece.source === 'closet'
+                                ? 'My closet'
+                                : piece.brandName || 'Closette Shop'}
+                            </Text>
+                            {piece.shopUnavailable ? (
+                              <Text style={styles.pieceMutedNote}>No longer in the shop</Text>
+                            ) : null}
+                            {wornLabel ? (
+                              <Text style={styles.pieceMutedNote}>{wornLabel}</Text>
+                            ) : null}
+                          </View>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Swap ${piece.name}`}
+                            onPress={(event) => {
+                              event.stopPropagation();
+                              handleSwapPiece(piece);
+                            }}
+                            style={styles.swapBtn}>
+                            <Text style={styles.swapBtnText}>Swap</Text>
+                          </Pressable>
                         </Pressable>
-                      </Pressable>
-                    ))}
+                      );
+                    })}
                   </View>
 
                   <View style={styles.museCard}>
@@ -599,6 +635,47 @@ const styles = StyleSheet.create({
     color: Colors.light.primary,
     fontFamily: Typeface.bodyStrong,
     fontSize: 12,
+  },
+  plannedBlock: {
+    gap: 6,
+  },
+  planNoteText: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: Typeface.body,
+    color: Colors.light.textSecondary,
+  },
+  planNoticeBanner: {
+    backgroundColor: Colors.light.sand,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  planNoticeText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: Typeface.bodyStrong,
+    color: Colors.light.primary,
+  },
+  backToPlanBtn: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: Colors.light.backgroundElement,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
+  backToPlanText: {
+    fontSize: 13,
+    fontFamily: Typeface.bodyStrong,
+    color: Colors.light.primary,
+  },
+  pieceMutedNote: {
+    fontSize: 12,
+    fontFamily: Typeface.body,
+    color: Colors.light.textSecondary,
+    marginTop: 2,
   },
   reasonText: {
     fontSize: 15,

@@ -79,6 +79,7 @@ import {
   replacePieceInDailyCache,
   setDailyUpdateNotice,
 } from '@/features/daily/dailyStore';
+import { buildRecentOutfits } from '@/features/daily/recentOutfits';
 import { slotFromMuseRole, type DailyPieceSlot } from '@/features/daily/types';
 
 type Message = {
@@ -272,6 +273,7 @@ export default function MuseChatScreen() {
             role: entry.from === 'user' ? ('user' as const) : ('assistant' as const),
             content: entry.text,
           }));
+        const recentOutfits = await buildRecentOutfits({ userId: user.id });
         const reply = await replyToMuseChat({
           text: prompt,
           userId: user.id,
@@ -281,6 +283,7 @@ export default function MuseChatScreen() {
           history,
           memorySummary: memoryRef.current.summary,
           memoryFacts: memoryRef.current.facts,
+          recentOutfits,
         });
         setContext(reply.context);
         contextRef.current = reply.context;

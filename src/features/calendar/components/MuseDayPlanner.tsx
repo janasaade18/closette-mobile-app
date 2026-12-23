@@ -7,6 +7,7 @@ import { authErrorMessage } from '@/features/auth/userProfile';
 import type { ClosetGarment } from '@/features/closet/types';
 import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 import { buildDailyOutfitFromMuse } from '@/features/daily/dailyStore';
+import { buildRecentOutfits } from '@/features/daily/recentOutfits';
 import type { DailyOutfitData } from '@/features/daily/types';
 import { recommendOutfits } from '@/features/muse/services/museApi';
 
@@ -68,6 +69,10 @@ export function MuseDayPlanner({
       });
       if (cancelled) return;
       try {
+        const recentOutfits = await buildRecentOutfits({
+          userId: input.userId,
+          targetDate: input.day,
+        });
         const reply = await recommendOutfits({
           userId: input.userId,
           wardrobe: input.garments,
@@ -75,6 +80,7 @@ export function MuseDayPlanner({
           weather,
           limit: 6,
           profile: input.profile,
+          recentOutfits,
         });
         const options = (reply.recommendations ?? [])
           .map((outfit) =>

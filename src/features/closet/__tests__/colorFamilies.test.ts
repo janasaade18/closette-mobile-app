@@ -1,5 +1,7 @@
 /// <reference types="jest" />
 
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+
 import type { ClosetGarment } from '@/features/closet/types';
 
 import {

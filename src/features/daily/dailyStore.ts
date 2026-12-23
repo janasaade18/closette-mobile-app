@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { localDateKey } from '@/features/calendar/dates';
+import { piecesKey } from '@/features/calendar/outfits';
 import {
   garmentColorName,
   garmentDisplayName,
@@ -12,6 +13,8 @@ import type {
   MuseWeather,
 } from '@/features/muse/services/museApi';
 
+import type { OccasionChipId } from './occasion';
+import { recordShownOutfit } from './recentOutfits';
 import {
   slotFromMuseRole,
   sortDailyPieces,
@@ -19,7 +22,6 @@ import {
   type DailyOutfitPiece,
   type DailyPieceSlot,
 } from './types';
-import type { OccasionChipId } from './occasion';
 
 type DailyListener = (outfit: DailyOutfitData | null) => void;
 
@@ -101,6 +103,10 @@ export async function loadCachedDailyOutfit(
       weather: parsed.weather,
       worn: Boolean(parsed.worn),
       saved: Boolean(parsed.saved),
+      planned: Boolean(parsed.planned),
+      planNote: typeof parsed.planNote === 'string' ? parsed.planNote : null,
+      dismissedPlanKey:
+        typeof parsed.dismissedPlanKey === 'string' ? parsed.dismissedPlanKey : null,
     };
   } catch {
     return null;
@@ -126,6 +132,13 @@ export async function saveCachedDailyOutfit(
 ): Promise<void> {
   const key = dailyStorageKey(userId, outfit.dateKey);
   await AsyncStorage.setItem(key, JSON.stringify(outfit));
+  if (!outfit.isYesterdayFallback && outfit.pieces.length > 0) {
+    void recordShownOutfit(
+      userId,
+      outfit.dateKey,
+      outfit.pieces.map((piece) => piece.id),
+    );
+  }
   emitDailyOutfit(userId, outfit);
 }
 
@@ -219,6 +232,10 @@ export async function replacePieceInDailyCache(
     return piece;
   });
 
+  const nextDismissedPlanKey = current.planned
+    ? piecesKey(current.pieces)
+    : (current.dismissedPlanKey ?? null);
+
   if (!replaced) {
     // If swapping into a dress, clear top and bottom; if swapping top/bottom, clear dress.
     const filtered = updatedPieces.filter((piece) => {
@@ -232,6 +249,9 @@ export async function replacePieceInDailyCache(
       pieces: sortDailyPieces(filtered),
       worn: false,
       saved: false,
+      planned: false,
+      planNote: null,
+      dismissedPlanKey: nextDismissedPlanKey,
     };
     await saveCachedDailyOutfit(userId, next);
     return next;
@@ -242,6 +262,9 @@ export async function replacePieceInDailyCache(
     pieces: sortDailyPieces(updatedPieces),
     worn: false,
     saved: false,
+    planned: false,
+    planNote: null,
+    dismissedPlanKey: nextDismissedPlanKey,
   };
   await saveCachedDailyOutfit(userId, next);
   return next;
@@ -251,10 +274,20 @@ export async function replaceOutfitInDailyCache(
   userId: string,
   nextOutfit: DailyOutfitData,
 ): Promise<DailyOutfitData> {
+  const current = await loadCachedDailyOutfit(userId);
+  const dismissedPlanKey =
+    nextOutfit.dismissedPlanKey !== undefined
+      ? nextOutfit.dismissedPlanKey
+      : current?.planned
+        ? piecesKey(current.pieces)
+        : (current?.dismissedPlanKey ?? null);
   const normalized: DailyOutfitData = {
     ...nextOutfit,
     dateKey: localDateKey(),
     pieces: sortDailyPieces(nextOutfit.pieces),
+    planned: Boolean(nextOutfit.planned),
+    planNote: nextOutfit.planned ? (nextOutfit.planNote ?? null) : null,
+    dismissedPlanKey,
     isYesterdayFallback: false,
   };
   await saveCachedDailyOutfit(userId, normalized);

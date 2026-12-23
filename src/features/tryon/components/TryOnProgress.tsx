@@ -68,9 +68,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: Colors.light.primary,
   },
-  photo: { ...StyleSheet.absoluteFillObject },
+  photo: { ...StyleSheet.absoluteFill },
   veil: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: Colors.light.cameraOverlay,
     alignItems: 'center',
     justifyContent: 'center',

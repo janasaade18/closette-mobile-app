@@ -6,10 +6,12 @@ import {
   recommendOutfits,
   type MuseOccasion,
   type MuseOutfit,
+  type MuseRecentOutfit,
   type MuseWeather,
 } from '@/features/muse/services/museApi';
 
 import { buildDailyOutfitFromMuse, saveCachedDailyOutfit } from './dailyStore';
+import { buildRecentOutfits } from './recentOutfits';
 import type { DailyOutfitData } from './types';
 
 export type OccasionChipId =
@@ -199,8 +201,11 @@ export async function fetchDailyOutfitForOccasion(input: {
   weather: MuseWeather;
   profile: Parameters<typeof recommendOutfits>[0]['profile'];
   date?: Date;
+  dismissedPlanKey?: string | null;
+  recentOutfits?: MuseRecentOutfit[];
 }): Promise<SwitchOccasionResult> {
-  const todayKey = localDateKey(input.date ?? new Date());
+  const now = input.date ?? new Date();
+  const todayKey = localDateKey(now);
   await saveTodayOccasion(
     input.userId,
     { chipId: input.chip.id, occasion: input.chip.occasion },
@@ -210,6 +215,12 @@ export async function fetchDailyOutfitForOccasion(input: {
   const byId = new Map<string, ClosetGarment>();
   for (const item of input.wardrobe) byId.set(item.id, item);
 
+  const recentOutfits =
+    input.recentOutfits ??
+    (await buildRecentOutfits({ userId: input.userId, targetDate: now }).catch(
+      () => [] as MuseRecentOutfit[],
+    ));
+
   const rec = await recommendOutfits({
     userId: input.userId,
     wardrobe: input.wardrobe,
@@ -217,6 +228,7 @@ export async function fetchDailyOutfitForOccasion(input: {
     weather: input.weather,
     limit: 3,
     profile: input.profile,
+    recentOutfits,
   });
 
   const list = rec.recommendations ?? [];
@@ -240,6 +252,9 @@ export async function fetchDailyOutfitForOccasion(input: {
     weather: input.weather,
     dateKey: todayKey,
   });
+  built.planned = false;
+  built.planNote = null;
+  built.dismissedPlanKey = input.dismissedPlanKey ?? null;
 
   if (built.pieces.length === 0) {
     return { status: 'too_few_pieces' };

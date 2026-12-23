@@ -41,6 +41,8 @@ export type DailyOutfitPiece = {
   currency?: string | null;
   /** Original Muse role key if different from DailyPieceSlot. */
   museRole?: string;
+  /** True when a planned shop piece is no longer approved/active in the shop. */
+  shopUnavailable?: boolean;
 };
 
 export type DailyOutfitData = {
@@ -59,6 +61,9 @@ export type DailyOutfitData = {
   weather?: MuseWeather;
   worn?: boolean;
   saved?: boolean;
+  planned?: boolean;
+  planNote?: string | null;
+  dismissedPlanKey?: string | null;
   isYesterdayFallback?: boolean;
 };
 

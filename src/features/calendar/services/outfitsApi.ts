@@ -73,6 +73,22 @@ export async function fetchMonth(userId: string, month: Month): Promise<OutfitDa
   return (data ?? []).map(asDay);
 }
 
+export async function fetchDaysInRange(
+  userId: string,
+  first: DayKey,
+  last: DayKey,
+): Promise<OutfitDay[]> {
+  const { data, error } = await supabase
+    .from('outfit_days')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('day', first)
+    .lte('day', last)
+    .order('day', { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map(asDay);
+}
+
 export async function fetchDay(userId: string, day: DayKey): Promise<OutfitDay | null> {
   const { data, error } = await supabase
     .from('outfit_days')

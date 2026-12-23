@@ -23,6 +23,8 @@ jest.mock('@/features/muse/services/museApi', () => ({
   sendOutfitFeedback: (...args: unknown[]) => mockSendOutfitFeedback(...args),
 }));
 
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+
 import type { ClosetGarment } from '@/features/closet/types';
 
 import {

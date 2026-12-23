@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  result: { ...StyleSheet.absoluteFillObject },
+  result: { ...StyleSheet.absoluteFill },
   missing: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary, padding: 24, textAlign: 'center' },
   share: {
     position: 'absolute',
