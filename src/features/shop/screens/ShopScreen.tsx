@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { useAuth } from '@/features/auth/AuthContext';
 import { fetchActiveBrands, fetchActiveCatalog, fetchFeaturedProducts } from '@/features/catalog/api';
 import { isOnSale } from '@/features/catalog/sale';
 import { useCatalogResource } from '@/features/catalog/useCatalogResource';
@@ -16,7 +17,9 @@ import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 import { isSafeBuyUrl, openBuyLink } from '@/features/shop/buy';
 import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
+import { SizeFitLabel } from '@/features/shop/components/SizeFitLabel';
 import ShopProductIllustration, { type ShopIllustration } from '@/features/shop/components/ShopProductIllustration';
+import { sizeFit, sortBySizeFit, type SizeFit } from '@/features/shop/sizeFit';
 import { isTryOnCategory } from '@/features/tryon/slots';
 
 const baseCategories = ['Shoes', 'Tops', 'Bottoms', 'Bags'] as const;
@@ -50,6 +53,9 @@ type ShopItem = ShopIllustration & {
   brand: string;
   mark: string;
   category: string;
+  rawCategory: string | null;
+  subcategory: string | null;
+  sizes: string[];
   tile: string;
   imageUrl: string | null;
   affiliateUrl: string | null;
@@ -75,6 +81,9 @@ function toShopItem(item: CatalogProduct, index: number): ShopItem {
     brand: item.brandName,
     mark: item.brandName.trim().slice(0, 1).toUpperCase() || '•',
     category: item.category ?? 'Shoes',
+    rawCategory: item.category,
+    subcategory: item.subcategory,
+    sizes: item.sizes,
     tone: look.tone,
     tile: look.tile,
     kind: kindFor(item.category),
@@ -94,6 +103,7 @@ function BrandMark({ mark, selected, small = false }: { mark: string; selected?:
 
 export default function ShopScreen() {
   const router = useRouter();
+  const { profile } = useAuth();
   const { itemCount } = useCart();
   const catalog = useCatalogResource(fetchActiveCatalog);
   const featuredCatalog = useCatalogResource(fetchFeaturedProducts);
@@ -134,24 +144,43 @@ export default function ShopScreen() {
     [brand, brandList.data],
   );
 
+  const sortedFeaturedCatalog = useMemo(
+    () => sortBySizeFit(featuredCatalog.data, (item) => sizeFit(item, profile)),
+    [featuredCatalog.data, profile],
+  );
+
   const selectedBrandFeatured = useMemo(() => {
     if (!selectedBrand) return [];
-    return catalog.data.filter(
+    const list = catalog.data.filter(
       (item) => item.brandId === selectedBrand.id && item.isFeatured,
     );
-  }, [catalog.data, selectedBrand]);
+    return sortBySizeFit(list, (item) => sizeFit(item, profile));
+  }, [catalog.data, selectedBrand, profile]);
+
+  const itemFit = (item: ShopItem): SizeFit =>
+    sizeFit({ category: item.rawCategory, subcategory: item.subcategory, sizes: item.sizes }, profile);
 
   const visibleProducts = useMemo(() => {
     const search = query.trim().toLowerCase();
-    return products.filter((item) => {
+    const filtered = products.filter((item) => {
       const matchesCategory = search || brand ? true : item.category === category;
       const matchesSearch =
         !search || [item.name, item.brand, item.category].join(' ').toLowerCase().includes(search);
       return matchesCategory && matchesSearch && (!brand || item.brand === brand);
     });
-  }, [products, category, brand, query]);
+    return sortBySizeFit(filtered, (item) =>
+      sizeFit({ category: item.rawCategory, subcategory: item.subcategory, sizes: item.sizes }, profile),
+    );
+  }, [products, category, brand, query, profile]);
 
-  const featured = products.find((item) => item.category === category) ?? null;
+  const featured = useMemo(() => {
+    const candidates = products.filter((item) => item.category === category);
+    return (
+      sortBySizeFit(candidates, (item) =>
+        sizeFit({ category: item.rawCategory, subcategory: item.subcategory, sizes: item.sizes }, profile),
+      )[0] ?? null
+    );
+  }, [products, category, profile]);
 
   const openTryOn = (item: ShopItem) => {
     router.push({ pathname: '/see-it-on-me', params: { product: item.id } });
@@ -215,12 +244,17 @@ export default function ShopScreen() {
             </View>
           </View>
 
-          {!featuredCatalog.loading && !featuredCatalog.error && featuredCatalog.data.length > 0 ? (
+          {!featuredCatalog.loading && !featuredCatalog.error && sortedFeaturedCatalog.length > 0 ? (
             <View style={styles.featuredSection}>
               <Text style={styles.sectionTitle}>Featured</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.featuredList}>
-                {featuredCatalog.data.map((item) => (
-                  <FeaturedProductCard key={item.id} product={item} onPress={() => setFeaturedProduct(item)} />
+                {sortedFeaturedCatalog.map((item) => (
+                  <FeaturedProductCard
+                    key={item.id}
+                    product={item}
+                    fit={sizeFit(item, profile)}
+                    onPress={() => setFeaturedProduct(item)}
+                  />
                 ))}
               </ScrollView>
             </View>
@@ -318,6 +352,7 @@ export default function ShopScreen() {
               <Text style={styles.featureName} numberOfLines={2}>
                 {featured.name}
               </Text>
+              <SizeFitLabel fit={itemFit(featured)} />
               {isTryOnCategory(featured.category) || isSafeBuyUrl(featured.affiliateUrl) ? (
                 <View style={styles.featureActions}>
                   {isTryOnCategory(featured.category) ? (
@@ -354,6 +389,7 @@ export default function ShopScreen() {
                 <ProductCard
                   key={item.id}
                   item={item}
+                  fit={itemFit(item)}
                   onOpen={() => {
                     const match = (catalog.data ?? []).find((p) => p.id === item.id);
                     if (match) setFeaturedProduct(match);
@@ -384,11 +420,13 @@ export default function ShopScreen() {
 
 function ProductCard({
   item,
+  fit,
   onOpen,
   onTryOn,
   onBuy,
 }: {
   item: ShopItem;
+  fit: SizeFit;
   onOpen: () => void;
   onTryOn: () => void;
   onBuy: () => void;
@@ -438,6 +476,7 @@ function ProductCard({
         )}
       </View>
       <Text style={styles.brandName}>{item.brand}</Text>
+      <SizeFitLabel fit={fit} />
       {item.outOfStock ? (
         <View style={styles.outOfStockPill}>
           <Text style={styles.outOfStockPillText}>Out of stock</Text>

@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { goBackOr } from '@/lib/navigation';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { resetBrandPassword, setBrandActive } from '@/features/brands/adminApi';
 import { Field, PasswordField, PrimaryButton, StatusBlock } from '@/components/FormKit';
@@ -148,7 +149,7 @@ export default function BrandAdminDetailScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/admin/brands')} style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             tintColor={Colors.light.primary}

@@ -6,6 +6,7 @@ import { SymbolView } from 'expo-symbols';
 
 import { PrimaryButton, StatusBlock } from '@/components/FormKit';
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { goBackOr } from '@/lib/navigation';
 import {
   approveBrandApplication,
   fetchBrandApplication,
@@ -108,7 +109,7 @@ export default function AdminApplicationDetailScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.back()}
+          onPress={() => goBackOr(router, '/admin/applications')}
           style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}

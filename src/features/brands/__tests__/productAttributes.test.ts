@@ -47,27 +47,31 @@ describe('sizes validation', () => {
     expect(validateSize('39', 'Bottoms')).toBeNull();
   });
 
-  it('accepts EU 35–46 including half sizes for Shoes and rejects others', () => {
-    expect(validateSize('35', 'Shoes')).toBe('EU 35');
-    expect(validateSize('38.5', 'Shoes')).toBe('EU 38.5');
-    expect(validateSize('EU 40', 'Shoes')).toBe('EU 40');
-    expect(validateSize('eu 45.5', 'Shoes')).toBe('EU 45.5');
-    expect(validateSize('EU 46', 'Shoes')).toBe('EU 46');
+  it('accepts EU 35–46 including half sizes for Shoes, stores plain numbers, and rejects others', () => {
+    expect(validateSize('35', 'Shoes')).toBe('35');
+    expect(validateSize('38.5', 'Shoes')).toBe('38.5');
+    expect(validateSize('38.0', 'Shoes')).toBe('38');
+    expect(validateSize('EU 38', 'Shoes')).toBe('38');
+    expect(validateSize('EU 40', 'Shoes')).toBe('40');
+    expect(validateSize('eu 45.5', 'Shoes')).toBe('45.5');
+    expect(validateSize('EU 46', 'Shoes')).toBe('46');
 
     expect(validateSize('34.5', 'Shoes')).toBeNull();
     expect(validateSize('46.5', 'Shoes')).toBeNull();
+    expect(validateSize('47', 'Shoes')).toBeNull();
     expect(validateSize('39.2', 'Shoes')).toBeNull();
     expect(validateSize('M', 'Shoes')).toBeNull();
+    expect(validateSize('XXL', 'Shoes')).toBeNull();
   });
 
   it('parses comma-separated sizes column per category', () => {
-    expect(parseSizesColumn('XS, M, XL', 'Tops')).toEqual({
+    expect(parseSizesColumn('XS, M, XL, XXL', 'Tops')).toEqual({
       sizes: ['XS', 'M', 'XL'],
-      invalid: [],
+      invalid: ['XXL'],
     });
-    expect(parseSizesColumn('38, EU 39.5, 48', 'Shoes')).toEqual({
-      sizes: ['EU 38', 'EU 39.5'],
-      invalid: ['48'],
+    expect(parseSizesColumn('EU 38, 38.0, 38.5, 47', 'Shoes')).toEqual({
+      sizes: ['38', '38.5'],
+      invalid: ['47'],
     });
   });
 });

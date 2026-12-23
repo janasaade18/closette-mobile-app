@@ -13,10 +13,12 @@ import { useRouter } from 'expo-router';
 import * as XLSX from 'xlsx';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { goBackOr } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
 import {
+  formatSizeLabel,
   isShoesCategory,
   parseGender,
   parseSizesColumn,
@@ -288,7 +290,7 @@ export default function BrandImportProductsScreen() {
           </View>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.back()}
+            onPress={() => goBackOr(router, '/brand/catalog')}
             style={styles.ghostButton}>
             <Text style={styles.ghostButtonText}>Back to catalog</Text>
           </Pressable>
@@ -412,7 +414,9 @@ export default function BrandImportProductsScreen() {
                       <Text style={styles.rowMeta} numberOfLines={1}>
                         {[
                           row.styleTags.length ? `Styles: ${row.styleTags.join(', ')}` : null,
-                          row.sizes.length ? `Sizes: ${row.sizes.join(', ')}` : null,
+                          row.sizes.length
+                            ? `Sizes: ${row.sizes.map((s) => formatSizeLabel(s, row.category)).join(', ')}`
+                            : null,
                         ]
                           .filter(Boolean)
                           .join(' · ')}
