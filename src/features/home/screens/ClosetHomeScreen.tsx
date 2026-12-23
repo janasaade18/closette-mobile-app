@@ -1,8 +1,8 @@
 import { Image as ExpoImage } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -85,6 +85,18 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
   const daily = useDailyOutfit();
   const [placesOpen, setPlacesOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const hasFocusedOnce = useRef(false);
+
+  // Reload from today's calendar plan / dailyStore on focus without calling Muse again.
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasFocusedOnce.current) {
+        hasFocusedOnce.current = true;
+        return;
+      }
+      void daily.refresh({ forceNew: false, silent: true });
+    }, [daily.refresh]),
+  );
   const featured = useCatalogResource(fetchFeaturedProducts);
   const [featuredProduct, setFeaturedProduct] = useState<CatalogProduct | null>(null);
 
@@ -229,6 +241,25 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
                     }}>
                     <Text style={styles.fallbackRetry}>Try again</Text>
                   </Pressable>
+                </View>
+              ) : null}
+
+              {daily.planNotice ? (
+                <View style={styles.fallbackBanner}>
+                  <Text style={styles.fallbackText}>{daily.planNotice}</Text>
+                </View>
+              ) : null}
+
+              {activeOutfit.planned ? (
+                <View style={styles.plannedRow}>
+                  <View style={styles.plannedPill}>
+                    <Text style={styles.plannedPillText}>Planned for today</Text>
+                  </View>
+                  {activeOutfit.planNote ? (
+                    <Text style={styles.plannedNote} numberOfLines={1}>
+                      {activeOutfit.planNote}
+                    </Text>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -545,6 +576,29 @@ const styles = StyleSheet.create({
     fontFamily: Typeface.display,
     color: Colors.light.primary,
     textDecorationLine: 'underline',
+  },
+  plannedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  plannedPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Colors.light.sand,
+  },
+  plannedPillText: {
+    fontSize: 12,
+    fontFamily: Typeface.bodyStrong,
+    color: Colors.light.primary,
+  },
+  plannedNote: {
+    fontSize: 12,
+    fontFamily: Typeface.body,
+    color: Colors.light.textSecondary,
+    flex: 1,
   },
   cardTop: {
     flexDirection: 'row',

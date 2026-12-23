@@ -18,6 +18,7 @@ import {
   closetGarmentToMuse,
   type MuseOccasion,
   type MuseOutfit,
+  type MuseRecentOutfit,
   type MuseRecommendResponse,
   type MuseWeather,
 } from './museApi';
@@ -154,6 +155,7 @@ export async function replyToMuseChat(input: {
   history?: MuseChatHistoryItem[];
   memorySummary?: string;
   memoryFacts?: string[];
+  recentOutfits?: MuseRecentOutfit[];
 }): Promise<MuseChatReply> {
   const text = input.text.trim();
   const headers = await authHeader('Sign in to chat with Muse.');
@@ -205,6 +207,7 @@ export async function replyToMuseChat(input: {
         longitude: input.context.longitude,
         memorySummary: input.memorySummary ?? '',
         memoryFacts: input.memoryFacts ?? [],
+        ...(input.recentOutfits?.length ? { recent_outfits: input.recentOutfits } : {}),
       }),
       signal: controller.signal,
     });

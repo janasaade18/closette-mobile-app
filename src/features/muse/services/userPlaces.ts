@@ -213,7 +213,20 @@ export async function updateUserPlace(input: {
   latitude?: number | null;
   longitude?: number | null;
 }): Promise<UserPlace> {
-  const patch: Record<string, unknown> = {
+  const patch: Partial<
+    Pick<
+      UserPlace,
+      | 'kind'
+      | 'label'
+      | 'query_name'
+      | 'nickname'
+      | 'notes'
+      | 'for_date'
+      | 'latitude'
+      | 'longitude'
+      | 'updated_at'
+    >
+  > = {
     updated_at: new Date().toISOString(),
   };
   if (input.kind) patch.kind = input.kind;

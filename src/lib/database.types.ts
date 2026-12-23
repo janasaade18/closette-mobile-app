@@ -316,6 +316,48 @@ export type BrandDailyEventRpcRow = {
   muse_suggestions: number;
 };
 
+export type MuseUserMemoryRow = {
+  user_id: string;
+  summary: string | null;
+  facts: string[] | null;
+  updated_at: string;
+};
+
+export type MuseChatThreadRow = {
+  id: string;
+  user_id: string;
+  title: string;
+  context: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MuseChatMessageRow = {
+  id: string;
+  thread_id: string;
+  user_id: string;
+  role: string;
+  content: string | null;
+  payload: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export type MuseUserPlaceRow = {
+  id: string;
+  user_id: string;
+  kind: string;
+  label: string;
+  query_name: string;
+  nickname: string | null;
+  notes: string | null;
+  for_date: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
 type Relationship = {
   foreignKeyName: string;
   columns: string[];
@@ -384,6 +426,10 @@ export type Database = {
         ProductOrderInsert,
         Partial<ProductOrderRow>
       >;
+      muse_user_memory: Table<MuseUserMemoryRow>;
+      muse_chat_threads: Table<MuseChatThreadRow>;
+      muse_chat_messages: Table<MuseChatMessageRow>;
+      muse_user_places: Table<MuseUserPlaceRow>;
     };
     Views: Record<string, never>;
     Functions: {

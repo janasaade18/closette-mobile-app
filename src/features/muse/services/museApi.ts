@@ -9,6 +9,12 @@ export type MuseWeather = {
   condition?: string;
 };
 
+export type MuseRecentOutfit = {
+  days_ago: number;
+  items: string[];
+  worn: boolean;
+};
+
 export type MuseGarment = {
   id: string;
   category?: string;
@@ -370,6 +376,7 @@ export async function recommendOutfits(input: {
   preferencesOverride?: MusePreferencesOverride;
   marketplace?: MuseMarketplaceOptions;
   marketplaceProducts?: MuseGarment[];
+  recentOutfits?: MuseRecentOutfit[];
 }): Promise<MuseRecommendResponse> {
   const body: Record<string, unknown> = {
     user_id: input.userId,
@@ -385,6 +392,9 @@ export async function recommendOutfits(input: {
   if (input.marketplace) body.marketplace = input.marketplace;
   if (input.marketplaceProducts?.length) {
     body.marketplace_products = input.marketplaceProducts;
+  }
+  if (input.recentOutfits?.length) {
+    body.recent_outfits = input.recentOutfits;
   }
 
   const response = await museFetch('/v1/outfits/recommend', body);
