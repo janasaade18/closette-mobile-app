@@ -40,11 +40,9 @@ export async function saveOnboardingProfile(
 ) {
   const payload: OnboardingProfileInput = {
     display_name: preferences.name?.trim() || null,
-    age_range: preferences.ageRange ?? null,
     gender: preferences.gender ?? null,
     location: preferences.location ?? null,
     preferred_units: preferences.preferredUnits ?? null,
-    height_cm: preferences.heightCm ?? null,
     top_size: preferences.topSize ?? null,
     bottom_size: preferences.bottomSize ?? null,
     accent_color: preferences.accentColor ?? null,

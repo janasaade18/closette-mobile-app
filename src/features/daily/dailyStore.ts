@@ -7,7 +7,6 @@ import {
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import type {
-  MuseMarketplaceItem,
   MuseOccasion,
   MuseOutfit,
   MuseWeather,
@@ -20,6 +19,7 @@ import {
   type DailyOutfitPiece,
   type DailyPieceSlot,
 } from './types';
+import type { OccasionChipId } from './occasion';
 
 type DailyListener = (outfit: DailyOutfitData | null) => void;
 
@@ -94,6 +94,10 @@ export async function loadCachedDailyOutfit(
       reasons: Array.isArray(parsed.reasons) ? parsed.reasons : [],
       score: typeof parsed.score === 'number' ? parsed.score : null,
       occasion: parsed.occasion ?? 'casual',
+      occasionChipId: parsed.occasionChipId,
+      occasionRequested: parsed.occasionRequested,
+      occasionUsed: parsed.occasionUsed,
+      occasionFallback: Boolean(parsed.occasionFallback),
       weather: parsed.weather,
       worn: Boolean(parsed.worn),
       saved: Boolean(parsed.saved),
@@ -139,14 +143,13 @@ export function buildDailyOutfitFromMuse(input: {
   recommendationId: string;
   wardrobeById: Map<string, ClosetGarment>;
   occasion?: MuseOccasion;
+  occasionChipId?: OccasionChipId;
+  occasionRequested?: MuseOccasion;
+  occasionUsed?: MuseOccasion;
+  occasionFallback?: boolean;
   weather?: MuseWeather;
   dateKey?: string;
 }): DailyOutfitData {
-  const marketById = new Map<string, MuseMarketplaceItem>();
-  for (const item of input.outfit.marketplace_items ?? []) {
-    marketById.set(item.product_id, item);
-  }
-
   const roleById = new Map<string, string>();
   for (const [role, id] of Object.entries(input.outfit.roles ?? {})) {
     if (typeof id === 'string') {
@@ -154,6 +157,7 @@ export function buildDailyOutfitFromMuse(input: {
     }
   }
 
+  // Home daily outfits are strictly closet-only (never include shop pieces).
   const pieces: DailyOutfitPiece[] = [];
   for (const id of input.outfit.items ?? []) {
     const role = roleById.get(id);
@@ -166,26 +170,6 @@ export function buildDailyOutfitFromMuse(input: {
         imageUrl: garment.cutout_url ?? null,
         source: 'closet',
         museRole: role,
-      });
-      continue;
-    }
-
-    const market = marketById.get(id);
-    if (market) {
-      pieces.push({
-        id: market.product_id,
-        slot: slotFromMuseRole(
-          role ?? market.role,
-          market.category,
-          market.subcategory,
-        ),
-        name: market.name?.trim() || market.subcategory || market.category || 'Shop piece',
-        imageUrl: market.image_url ?? null,
-        source: 'shop',
-        brandName: market.brand ?? 'Closette Shop',
-        price: typeof market.price === 'number' ? market.price : null,
-        currency: market.currency ?? 'USD',
-        museRole: role ?? market.role,
       });
     }
   }
@@ -208,6 +192,10 @@ export function buildDailyOutfitFromMuse(input: {
     reasons,
     score: typeof input.outfit.score === 'number' ? input.outfit.score : null,
     occasion: input.occasion ?? 'casual',
+    occasionChipId: input.occasionChipId,
+    occasionRequested: input.occasionRequested,
+    occasionUsed: input.occasionUsed,
+    occasionFallback: Boolean(input.occasionFallback),
     weather: input.weather,
     worn: false,
     saved: false,

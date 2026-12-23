@@ -104,6 +104,8 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
     formality: row.formality ?? null,
     gender: row.gender ?? null,
     styleTags: row.style_tags ?? [],
+    sizes: row.sizes ?? [],
+    correctedFields: row.corrected_fields ?? [],
     pattern: row.pattern ?? null,
     temperatureMinC:
       typeof row.temperature_min_c === 'number' ? row.temperature_min_c : null,
@@ -232,6 +234,7 @@ export async function fetchActiveCatalog() {
     .select('*, brands!inner(name, is_active)')
     .eq('is_active', true)
     .eq('hidden_by_admin', false)
+    .eq('photo_status', 'approved')
     .eq('brands.is_active', true)
     .order('created_at', { ascending: false });
 
@@ -388,6 +391,9 @@ export type BulkProductInput = {
   saleStartsAt: string | null;
   saleEndsAt: string | null;
   outOfStock: boolean;
+  gender?: string | null;
+  styleTags?: string[];
+  sizes?: string[];
 };
 
 export async function bulkCreateProducts(
@@ -409,6 +415,9 @@ export async function bulkCreateProducts(
     sale_starts_at: row.saleStartsAt,
     sale_ends_at: row.saleEndsAt,
     out_of_stock: row.outOfStock,
+    ...(row.gender !== undefined ? { gender: row.gender } : {}),
+    ...(row.styleTags !== undefined ? { style_tags: row.styleTags } : {}),
+    ...(row.sizes !== undefined ? { sizes: row.sizes } : {}),
     is_active: true,
   }));
 
@@ -731,6 +740,13 @@ export async function createProduct(input: {
   description: string | null;
   price: number | null;
   category: string | null;
+  subcategory?: string | null;
+  primaryColor?: string | null;
+  pattern?: string | null;
+  gender?: string | null;
+  styleTags?: string[];
+  sizes?: string[];
+  correctedFields?: string[];
   affiliateUrl?: string | null;
   salePrice?: number | null;
   saleStartsAt?: string | null;
@@ -744,7 +760,7 @@ export async function createProduct(input: {
     ? input.jewelry
     : {
         jewelryKind: null,
-        subcategory: null,
+        subcategory: input.subcategory ?? null,
         necklaceLengthMm: null,
         necklaceWidthMm: null,
         pendantDiameterMm: null,
@@ -768,6 +784,12 @@ export async function createProduct(input: {
       sale_starts_at: input.saleStartsAt ?? null,
       sale_ends_at: input.saleEndsAt ?? null,
       out_of_stock: Boolean(input.outOfStock),
+      ...(input.primaryColor !== undefined ? { primary_color: input.primaryColor } : {}),
+      ...(input.pattern !== undefined ? { pattern: input.pattern } : {}),
+      ...(input.gender !== undefined ? { gender: input.gender } : {}),
+      ...(input.styleTags !== undefined ? { style_tags: input.styleTags } : {}),
+      ...(input.sizes !== undefined ? { sizes: input.sizes } : {}),
+      ...(input.correctedFields !== undefined ? { corrected_fields: input.correctedFields } : {}),
       ...jewelryPatch(jewelry),
     })
     .select('*')
@@ -822,6 +844,13 @@ export async function updateProduct(input: {
   description: string | null;
   price: number | null;
   category: string | null;
+  subcategory?: string | null;
+  primaryColor?: string | null;
+  pattern?: string | null;
+  gender?: string | null;
+  styleTags?: string[];
+  sizes?: string[];
+  correctedFields?: string[];
   isActive: boolean;
   affiliateUrl?: string | null;
   salePrice?: number | null;
@@ -849,7 +878,8 @@ export async function updateProduct(input: {
     ? input.jewelry
     : {
         jewelryKind: null,
-        subcategory: null,
+        subcategory:
+          input.subcategory !== undefined ? input.subcategory : input.product.subcategory,
         necklaceLengthMm: null,
         necklaceWidthMm: null,
         pendantDiameterMm: null,
@@ -891,6 +921,12 @@ export async function updateProduct(input: {
         : {}),
       ...(input.saleEndsAt !== undefined ? { sale_ends_at: input.saleEndsAt } : {}),
       ...(input.outOfStock !== undefined ? { out_of_stock: input.outOfStock } : {}),
+      ...(input.primaryColor !== undefined ? { primary_color: input.primaryColor } : {}),
+      ...(input.pattern !== undefined ? { pattern: input.pattern } : {}),
+      ...(input.gender !== undefined ? { gender: input.gender } : {}),
+      ...(input.styleTags !== undefined ? { style_tags: input.styleTags } : {}),
+      ...(input.sizes !== undefined ? { sizes: input.sizes } : {}),
+      ...(input.correctedFields !== undefined ? { corrected_fields: input.correctedFields } : {}),
       ...jewelryPatch(jewelry, input.product),
     })
     .eq('id', input.product.id)
@@ -1016,10 +1052,9 @@ export function toMuseProducts(products: CatalogProduct[]): MuseGarment[] {
   return products.map((product) => {
     const category = museCategory(product);
     const subcategory = museSubcategory(product);
-    const tags = [
-      ...(product.styleTags ?? []),
-      ...(product.category ? [product.category.toLowerCase()] : []),
-    ];
+    const tags = (product.styleTags ?? [])
+      .map((tag) => tag.trim().toLowerCase())
+      .filter(Boolean);
     const min =
       typeof product.temperatureMinC === 'number' ? product.temperatureMinC : -5;
     const max =
@@ -1037,7 +1072,7 @@ export function toMuseProducts(products: CatalogProduct[]): MuseGarment[] {
       },
       pattern: product.pattern ?? undefined,
       formality: inferProductFormality(product, subcategory),
-      style_tags: Array.from(new Set(tags.map((tag) => tag.toLowerCase()))),
+      style_tags: Array.from(new Set(tags)),
       price: product.price ?? undefined,
       currency: 'USD',
       brand: product.brandName,

@@ -922,31 +922,77 @@ export default function MuseChatScreen() {
     }
   };
 
+  // Closet collage only — marketplace items are rendered as separate product cards below.
   const outfitPieces = (payload: ChatOutfitPayload) => {
     const roles = payload.outfit.roles ?? {};
     const order = ['top', 'one_piece', 'bottom', 'outerwear', 'footwear', 'accessory'];
     const pieces: Array<{
       role: string;
-      garment?: ClosetGarment;
-      market?: CatalogProduct;
+      garment: ClosetGarment;
     }> = [];
     const seen = new Set<string>();
     for (const role of order) {
       const id = roles[role];
       if (!id || seen.has(id)) continue;
-      seen.add(id);
       const garment = garmentById.get(id);
-      const market = !garment ? catalogProductById(id) : undefined;
-      pieces.push({ role, garment, market });
-    }
-    for (const item of payload.outfit.marketplace_items ?? []) {
-      if (seen.has(item.product_id)) continue;
-      const market = catalogProductById(item.product_id);
-      if (!market) continue;
-      seen.add(item.product_id);
-      pieces.push({ role: item.role ?? 'accessory', market });
+      if (!garment) continue;
+      seen.add(id);
+      pieces.push({ role, garment });
     }
     return pieces.slice(0, 4);
+  };
+
+  const messageShopPicks = (message: Message) => {
+    const picks: Array<{
+      id: string;
+      name: string;
+      brandName: string;
+      price: number | null;
+      imageUrl: string;
+      category: string | null;
+      catalogProduct?: CatalogProduct;
+    }> = [];
+    const seen = new Set<string>();
+
+    const addFromCatalog = (product: CatalogProduct) => {
+      if (seen.has(product.id)) return;
+      if (product.photoStatus !== 'approved' || !product.imageUrl) return;
+      seen.add(product.id);
+      picks.push({
+        id: product.id,
+        name: product.name,
+        brandName: product.brandName,
+        price: product.price,
+        imageUrl: product.imageUrl,
+        category: product.category,
+        catalogProduct: product,
+      });
+    };
+
+    for (const item of message.outfit?.outfit.marketplace_items ?? []) {
+      if (seen.has(item.product_id)) continue;
+      const fromCatalog = catalogProductById(item.product_id);
+      if (fromCatalog) {
+        addFromCatalog(fromCatalog);
+        continue;
+      }
+      if (!item.image_url) continue;
+      seen.add(item.product_id);
+      picks.push({
+        id: item.product_id,
+        name: item.name?.trim() || item.subcategory || item.category || 'Shop piece',
+        brandName: item.brand?.trim() || 'Closette Shop',
+        price: typeof item.price === 'number' ? item.price : null,
+        imageUrl: item.image_url,
+        category: item.category ?? null,
+      });
+    }
+
+    if (message.product) {
+      addFromCatalog(message.product);
+    }
+
+    return picks;
   };
 
   return (
@@ -1078,44 +1124,20 @@ export default function MuseChatScreen() {
                         </View>
                       </View>
                       <View style={styles.outfitRow}>
-                        {outfitPieces(message.outfit).map((piece, index) =>
-                          piece.market?.imageUrl && !piece.garment ? (
-                            <View
-                              key={`${message.outfit!.outfit.outfit_id}-${piece.role}-${index}`}
-                              style={[
-                                styles.itemTile,
-                                styles.marketTile,
-                                {
-                                  backgroundColor:
-                                    index % 2 === 0
-                                      ? Colors.light.softBlue
-                                      : Colors.light.sand,
-                                },
-                              ]}>
-                              <Image
-                                source={{ uri: piece.market.imageUrl ?? undefined }}
-                                style={styles.marketTileImage}
-                                resizeMode="cover"
-                              />
-                              <View style={styles.marketBadge}>
-                                <Text style={styles.marketBadgeText}>Shop</Text>
-                              </View>
-                            </View>
-                          ) : (
-                            <GarmentCutoutTile
-                              key={`${message.outfit!.outfit.outfit_id}-${piece.role}-${index}`}
-                              garment={piece.garment}
-                              role={piece.role}
-                              background={
-                                index % 2 === 0
-                                  ? Colors.light.softBlue
-                                  : Colors.light.sand
-                              }
-                              compact
-                              style={styles.itemTile}
-                            />
-                          ),
-                        )}
+                        {outfitPieces(message.outfit).map((piece, index) => (
+                          <GarmentCutoutTile
+                            key={`${message.outfit!.outfit.outfit_id}-${piece.role}-${index}`}
+                            garment={piece.garment}
+                            role={piece.role}
+                            background={
+                              index % 2 === 0
+                                ? Colors.light.softBlue
+                                : Colors.light.sand
+                            }
+                            compact
+                            style={styles.itemTile}
+                          />
+                        ))}
                       </View>
                       <View style={styles.cardActions}>
                         {isDailyContext ? (
@@ -1146,53 +1168,58 @@ export default function MuseChatScreen() {
                     </View>
                   ) : null}
 
-                  {message.product ? (
+                  {messageShopPicks(message).map((pick) => (
                     <Pressable
+                      key={`${message.id}-shop-${pick.id}`}
                       style={styles.productCard}
-                      onPress={() => setShopProduct(message.product!)}>
+                      onPress={() => {
+                        if (pick.catalogProduct) setShopProduct(pick.catalogProduct);
+                      }}>
                       <View style={styles.productImage}>
-                        {message.product.imageUrl ? (
-                          <Image
-                            source={{ uri: message.product.imageUrl }}
-                            style={styles.productPhoto}
-                            resizeMode="cover"
-                          />
-                        ) : null}
+                        <Image
+                          source={{ uri: pick.imageUrl }}
+                          style={styles.productPhoto}
+                          resizeMode="cover"
+                        />
                         <View style={styles.shopTag}>
-                          <Text style={styles.shopTagText}>Marketplace</Text>
+                          <Text style={styles.shopTagText}>Shop pick</Text>
                         </View>
                       </View>
                       <View style={styles.productInfo}>
                         <Text style={styles.productEyebrow}>Pairs with this outfit</Text>
                         <View style={styles.productNameRow}>
                           <Text style={styles.productName} numberOfLines={2}>
-                            {message.product.name}
+                            {pick.name}
                           </Text>
-                          <Text style={styles.productPrice}>{formatPrice(message.product.price)}</Text>
+                          {pick.price != null ? (
+                            <Text style={styles.productPrice}>{formatPrice(pick.price)}</Text>
+                          ) : null}
                         </View>
-                        <Text style={styles.productBrand}>{message.product.brandName}</Text>
-                        <View style={styles.productButtons}>
-                          {isTryOnCategory(message.product.category) && (
+                        <Text style={styles.productBrand}>{pick.brandName}</Text>
+                        {pick.catalogProduct ? (
+                          <View style={styles.productButtons}>
+                            {isTryOnCategory(pick.category) && (
+                              <Pressable
+                                style={styles.productTry}
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/see-it-on-me',
+                                    params: { product: pick.id },
+                                  })
+                                }>
+                                <Text style={styles.tryText}>Try on</Text>
+                              </Pressable>
+                            )}
                             <Pressable
-                              style={styles.productTry}
-                              onPress={() =>
-                                router.push({
-                                  pathname: '/see-it-on-me',
-                                  params: { product: message.product!.id },
-                                })
-                              }>
-                              <Text style={styles.tryText}>Try on</Text>
+                              style={styles.buyButton}
+                              onPress={() => setShopProduct(pick.catalogProduct!)}>
+                              <Text style={styles.buyText}>View</Text>
                             </Pressable>
-                          )}
-                          <Pressable
-                            style={styles.buyButton}
-                            onPress={() => setShopProduct(message.product!)}>
-                            <Text style={styles.buyText}>View</Text>
-                          </Pressable>
-                        </View>
+                          </View>
+                        ) : null}
                       </View>
                     </Pressable>
-                  ) : null}
+                  ))}
                 </View>
               </View>
             ),

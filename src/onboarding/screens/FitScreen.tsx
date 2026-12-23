@@ -6,7 +6,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
@@ -14,7 +13,7 @@ import { Colors, Typeface } from '@/constants/theme';
 import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
 import PreferenceChip from '@/onboarding/components/PreferenceChip';
 import PrimaryButton from '@/onboarding/components/PrimaryButton';
-import { SIZES, heightProblem } from '@/onboarding/options';
+import { SIZES } from '@/onboarding/options';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 interface FitScreenProps {
@@ -29,27 +28,11 @@ export default function FitScreen({
   onSignOut,
 }: FitScreenProps) {
   const { preferences, saveStep } = useOnboarding();
-  const [heightCm, setHeightCm] = useState(preferences.heightCm ?? '');
   const [topSize, setTopSize] = useState(preferences.topSize ?? '');
   const [bottomSize, setBottomSize] = useState(preferences.bottomSize ?? '');
-  const [heightError, setHeightError] = useState<string | null>(null);
-
-  const handleHeightChange = (value: string) => {
-    setHeightCm(value);
-    if (heightError) {
-      setHeightError(heightProblem(value));
-    }
-  };
 
   const handleContinue = () => {
-    const err = heightProblem(heightCm);
-    if (err) {
-      setHeightError(err);
-      return;
-    }
-    setHeightError(null);
     saveStep(4, {
-      heightCm: heightCm.trim() || undefined,
       topSize: topSize || undefined,
       bottomSize: bottomSize || undefined,
     });
@@ -74,18 +57,6 @@ export default function FitScreen({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <Text style={styles.label}>Height (cm)</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="170"
-          placeholderTextColor={Colors.light.textSecondary}
-          keyboardType="number-pad"
-          value={heightCm}
-          onChangeText={handleHeightChange}
-          onBlur={() => setHeightError(heightProblem(heightCm))}
-        />
-        {heightError ? <Text style={styles.errorText}>{heightError}</Text> : null}
-
         <Text style={styles.label}>Top size</Text>
         <View style={styles.row}>
           {SIZES.map((size) => (
@@ -137,21 +108,6 @@ const styles = StyleSheet.create({
     color: Colors.light.textSecondary,
     marginBottom: 10,
     marginTop: 18,
-  },
-  input: {
-    height: 54,
-    borderRadius: 27,
-    paddingHorizontal: 18,
-    fontSize: 16,
-    fontFamily: Typeface.body,
-    color: Colors.light.text,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  errorText: {
-    marginTop: 6,
-    fontSize: 13,
-    fontFamily: Typeface.body,
-    color: Colors.light.rust,
   },
   row: {
     flexDirection: 'row',

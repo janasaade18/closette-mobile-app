@@ -21,6 +21,7 @@ import { avatarImageUrl, fetchFeaturedProducts } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
 import { useCatalogResource } from '@/features/catalog/useCatalogResource';
 import { garmentDisplayName } from '@/features/closet/services/closetApi';
+import { OccasionChips } from '@/features/daily/components/OccasionChips';
 import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 import { useDailyOutfit } from '@/features/daily/useDailyOutfit';
 import { NoteForJana } from '@/features/home/components/NoteForJana';
@@ -230,6 +231,15 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
                   </Pressable>
                 </View>
               ) : null}
+
+              <OccasionChips
+                selectedChipId={daily.selectedChip.id}
+                disabled={daily.changingOccasion || daily.shuffling}
+                fallbackMessage={daily.occasionFallbackMessage}
+                onSelect={(chip) => {
+                  void daily.selectOccasion(chip);
+                }}
+              />
 
               <Pressable
                 accessibilityRole="button"

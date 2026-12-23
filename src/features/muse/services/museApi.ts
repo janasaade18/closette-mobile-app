@@ -2,7 +2,7 @@ import type { ClosetteUserProfile } from '@/features/auth/types';
 import type { ClosetGarment } from '@/features/closet/types';
 import { museDevBaseUrl } from '@/lib/devHost';
 
-export type MuseOccasion = 'casual' | 'smart-casual' | 'work' | 'formal' | string;
+export type MuseOccasion = 'casual' | 'smart-casual' | 'work' | 'formal' | 'athletic' | string;
 
 export type MuseWeather = {
   temperature_c?: number;
@@ -87,6 +87,9 @@ export type MuseRecommendResponse = {
     | string;
   recommendation_id: string;
   recommendations: MuseOutfit[];
+  occasion_requested?: MuseOccasion;
+  occasion_used?: MuseOccasion;
+  occasion_fallback?: boolean;
   ranking?: MuseRankingMeta;
   warnings?: Array<string | { code?: string; message?: string }>;
   excluded_items?: Array<{ item_id: string; rules: string[] }>;
