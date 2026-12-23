@@ -2,17 +2,24 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
 import { Colors, Typeface } from '@/constants/theme';
+import { useAuth } from '@/features/auth/AuthContext';
 import { isOnSale } from '@/features/catalog/sale';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
+import { SizeFitLabel } from '@/features/shop/components/SizeFitLabel';
+import { sizeFit, type SizeFit } from '@/features/shop/sizeFit';
 
 export function FeaturedProductCard({
   product,
+  fit,
   onPress,
 }: {
   product: CatalogProduct;
+  fit?: SizeFit;
   onPress: () => void;
 }) {
+  const { profile } = useAuth();
   const onSale = isOnSale(product);
+  const resolvedFit = fit !== undefined ? fit : sizeFit(product, profile);
   return (
     <Pressable
       accessibilityRole="button"
@@ -49,6 +56,7 @@ export function FeaturedProductCard({
       ) : (
         <Text style={styles.price}>{formatPrice(product.price)}</Text>
       )}
+      <SizeFitLabel fit={resolvedFit} />
     </Pressable>
   );
 }

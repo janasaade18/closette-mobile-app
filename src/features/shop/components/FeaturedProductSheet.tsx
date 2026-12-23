@@ -4,12 +4,15 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { useAuth } from '@/features/auth/AuthContext';
 import { effectivePrice, isOnSale } from '@/features/catalog/sale';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import { useCart } from '@/features/orders/CartContext';
 import { formatCurrency } from '@/features/orders/ordersApi';
 import { isSafeBuyUrl, openBuyLink, type BuySource } from '@/features/shop/buy';
+import { SizeFitLabel } from '@/features/shop/components/SizeFitLabel';
 import { logProductEvent } from '@/features/shop/productEvents';
+import { sizeFit } from '@/features/shop/sizeFit';
 import { isTryOnCategory } from '@/features/tryon/slots';
 
 export function FeaturedProductSheet({
@@ -22,10 +25,12 @@ export function FeaturedProductSheet({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const { profile } = useAuth();
   const { addToCart, itemCount } = useCart();
   const isOutOfStock = Boolean(product?.outOfStock);
   const canTryOn = isTryOnCategory(product?.category);
   const canBuy = Boolean(product && !isOutOfStock && isSafeBuyUrl(product.affiliateUrl));
+  const productSizeFit = product ? sizeFit(product, profile) : null;
 
   const [addedFeedback, setAddedFeedback] = useState(false);
 
@@ -89,6 +94,7 @@ export function FeaturedProductSheet({
             ) : (
               <Text style={styles.price}>{formatPrice(product?.price)}</Text>
             )}
+            <SizeFitLabel fit={productSizeFit} />
             {product?.description ? <Text style={styles.description}>{product.description}</Text> : null}
 
             {isOutOfStock ? (

@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { goBackOr } from '@/lib/navigation';
 import { fetchClients, resetClientPassword, setClientActive, type ClientRow } from '@/features/admin/api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
@@ -89,7 +90,7 @@ export default function UserDetailScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/admin/users')} style={styles.back}>
           <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={Colors.light.primary} size={20} />
           <Text style={styles.backText}>Users</Text>
         </Pressable>

@@ -18,8 +18,19 @@ export const CLOTHING_SIZES = ['XS', 'S', 'M', 'L', 'XL'] as const;
 
 export const SHOE_SIZES: readonly string[] = Array.from({ length: 23 }, (_, idx) => {
   const num = 35 + idx * 0.5;
-  return `EU ${Number.isInteger(num) ? String(num) : num.toFixed(1)}`;
+  return Number.isInteger(num) ? String(num) : num.toFixed(1);
 });
+
+export function formatSizeLabel(
+  size: string,
+  category: string | null | undefined,
+): string {
+  if (isShoesCategory(category)) {
+    const cleaned = size.trim().replace(/^eu\s*/i, '');
+    return `EU ${cleaned}`;
+  }
+  return size;
+}
 
 export function isShoesCategory(category: string | null | undefined): boolean {
   return (category ?? '').trim().toLowerCase() === 'shoes';
@@ -112,7 +123,7 @@ export function validateSize(
     if (!Number.isFinite(num) || num < 35 || num > 46) return null;
     // Only whole or .5 sizes allowed
     if (Math.round(num * 2) !== num * 2) return null;
-    return `EU ${Number.isInteger(num) ? String(num) : num.toFixed(1)}`;
+    return Number.isInteger(num) ? String(num) : num.toFixed(1);
   }
 
   const upper = trimmed.toUpperCase();

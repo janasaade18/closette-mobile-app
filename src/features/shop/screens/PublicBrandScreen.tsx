@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -6,6 +6,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { goBackOr } from '@/lib/navigation';
 import { FloatingCartButton } from '@/features/orders/components/FloatingCartButton';
 import { StatusBlock } from '@/components/FormKit';
 import {
@@ -19,6 +20,8 @@ import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
+import { SizeFitLabel } from '@/features/shop/components/SizeFitLabel';
+import { sizeFit, sortBySizeFit } from '@/features/shop/sizeFit';
 
 function BrandLink({ url }: { url: string }) {
   return (
@@ -30,7 +33,7 @@ function BrandLink({ url }: { url: string }) {
 
 export default function PublicBrandScreen() {
   const router = useRouter();
-  const { brandId: ownedBrandId } = useAuth();
+  const { brandId: ownedBrandId, profile } = useAuth();
   const params = useLocalSearchParams<{ brandId: string }>();
   const brandId = params.brandId || ownedBrandId;
   const [brand, setBrand] = useState<CatalogBrand | null>(null);
@@ -39,6 +42,20 @@ export default function PublicBrandScreen() {
   const [selectedProduct, setSelectedProduct] = useState<CatalogProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const sortedProducts = useMemo(
+    () => sortBySizeFit(products, (product) => sizeFit(product, profile)),
+    [products, profile],
+  );
+
+  const sortedCollections = useMemo(
+    () =>
+      collections.map((collection) => ({
+        ...collection,
+        products: sortBySizeFit(collection.products, (product) => sizeFit(product, profile)),
+      })),
+    [collections, profile],
+  );
 
   const load = useCallback(async () => {
     if (!brandId) return;
@@ -82,7 +99,7 @@ export default function PublicBrandScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/shop')} style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             tintColor={Colors.light.primary}
@@ -118,7 +135,7 @@ export default function PublicBrandScreen() {
 
         {!loading && brand && products.length === 0 ? <StatusBlock title="No products yet" /> : null}
 
-        {collections.map((collection) => (
+        {sortedCollections.map((collection) => (
           <View key={collection.id} style={styles.collectionSection}>
             <Text style={styles.collectionTitle}>{collection.name}</Text>
             <ScrollView
@@ -166,6 +183,7 @@ export default function PublicBrandScreen() {
                     ) : product.price != null ? (
                       <Text style={styles.price}>{formatPrice(product.price)}</Text>
                     ) : null}
+                    <SizeFitLabel fit={sizeFit(product, profile)} />
                   </Pressable>
                 );
               })}
@@ -173,13 +191,13 @@ export default function PublicBrandScreen() {
           </View>
         ))}
 
-        {products.length > 0 ? (
+        {sortedProducts.length > 0 ? (
           <>
-            {collections.length > 0 ? (
+            {sortedCollections.length > 0 ? (
               <Text style={styles.collectionTitle}>All products</Text>
             ) : null}
             <View style={styles.grid}>
-              {products.map((product) => {
+              {sortedProducts.map((product) => {
                 const onSale = isOnSale(product);
                 return (
                   <Pressable
@@ -220,6 +238,7 @@ export default function PublicBrandScreen() {
                     ) : product.price != null ? (
                       <Text style={styles.price}>{formatPrice(product.price)}</Text>
                     ) : null}
+                    <SizeFitLabel fit={sizeFit(product, profile)} />
                   </Pressable>
                 );
               })}

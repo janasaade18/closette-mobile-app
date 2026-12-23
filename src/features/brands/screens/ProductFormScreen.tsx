@@ -16,11 +16,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { goBackOr } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { isBrandBuyUrl } from '@/features/brands/buyLink';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
 import {
+  formatSizeLabel,
   isShoesCategory,
   mergeCorrectedFields,
   normalizeStyleTags,
@@ -381,7 +383,7 @@ export default function ProductFormScreen() {
           onProgress: setProgress,
         });
       }
-      router.back();
+      goBackOr(router, '/brand/catalog');
     } catch (err) {
       const message =
         err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
@@ -494,7 +496,7 @@ export default function ProductFormScreen() {
         category: existing.category,
         isActive: !existing.isActive,
       });
-      router.back();
+      goBackOr(router, '/brand/catalog');
     } catch (err) {
       setError(authErrorMessage(err));
       setBusy(false);
@@ -508,7 +510,7 @@ export default function ProductFormScreen() {
         if (!ok) return;
         setBusy(true);
         void deleteProduct(existing)
-          .then(() => router.back())
+          .then(() => goBackOr(router, '/brand/catalog'))
           .catch((err) => {
             setError(authErrorMessage(err));
             setBusy(false);
@@ -531,7 +533,7 @@ export default function ProductFormScreen() {
       <ScrollView
         contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}
         keyboardShouldPersistTaps="handled">
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/brand/catalog')} style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             tintColor={Colors.light.primary}
@@ -804,7 +806,9 @@ export default function ProductFormScreen() {
                   )
                 }
                 style={[styles.chip, active && styles.chipOn]}>
-                <Text style={[styles.chipText, active && styles.chipTextOn]}>{size}</Text>
+                <Text style={[styles.chipText, active && styles.chipTextOn]}>
+                  {formatSizeLabel(size, category)}
+                </Text>
               </Pressable>
             );
           })}
