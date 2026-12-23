@@ -25,7 +25,6 @@ import PrimaryButton from '@/onboarding/components/PrimaryButton';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 const GENDERS = ['Male', 'Female', 'Non-binary', 'Prefer not to say'];
-const AGE_RANGES = ['16-18', '19-24', '25-34', '35-44', '45+'];
 
 interface BasicInfoScreenProps {
   onContinue: () => void;
@@ -69,7 +68,6 @@ export default function BasicInfoScreen({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [gender, setGender] = useState(preferences.gender ?? '');
-  const [ageRange, setAgeRange] = useState(preferences.ageRange ?? '');
 
   const performUpload = async (localUri: string) => {
     if (!user?.id) {
@@ -129,7 +127,6 @@ export default function BasicInfoScreen({
       name: trimmedName,
       location: location.trim() || undefined,
       photoUri,
-      ageRange: ageRange || undefined,
       gender: gender || undefined,
       preferredUnits: preferences.preferredUnits ?? 'Metric (cm / kg)',
     });
@@ -233,18 +230,6 @@ export default function BasicInfoScreen({
               label={option}
               selected={gender === option}
               onPress={() => setGender(option)}
-            />
-          ))}
-        </View>
-
-        <Text style={styles.label}>Age range</Text>
-        <View style={styles.chips}>
-          {AGE_RANGES.map((option) => (
-            <PreferenceChip
-              key={option}
-              label={option}
-              selected={ageRange === option}
-              onPress={() => setAgeRange(option)}
             />
           ))}
         </View>

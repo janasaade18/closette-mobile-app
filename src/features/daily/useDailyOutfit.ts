@@ -34,6 +34,15 @@ import {
   subscribeDailyOutfit,
 } from './dailyStore';
 import { restoreWornToday, syncDailyFlags } from './dailySync';
+import {
+  chipById,
+  defaultChipForOccasion,
+  fetchDailyOutfitForOccasion,
+  formatOccasionFallback,
+  pickOccasion,
+  resolveTodayOccasion,
+  type OccasionChip,
+} from './occasion';
 import type {
   DailyOutfitData,
   DailyOutfitPiece,
@@ -55,10 +64,14 @@ export type UseDailyOutfitResult = {
   hasLocation: boolean;
   weatherOff: boolean;
   weatherLoading: boolean;
+  selectedChip: OccasionChip;
+  changingOccasion: boolean;
+  occasionFallbackMessage: string | null;
   shuffling: boolean;
   feedbackBusy: boolean;
   error: string | null;
   refresh: (options?: { forceNew?: boolean }) => Promise<void>;
+  selectOccasion: (chip: OccasionChip) => Promise<void>;
   shuffle: () => Promise<void>;
   replacePiece: (slot: DailyPieceSlot, piece: DailyOutfitPiece) => Promise<void>;
   replaceOutfit: (nextOutfit: DailyOutfitData) => Promise<void>;
@@ -76,14 +89,25 @@ export function useDailyOutfit(): UseDailyOutfitResult {
   const [outfit, setOutfit] = useState<DailyOutfitData | null>(null);
   const [yesterdayOutfit, setYesterdayOutfit] = useState<DailyOutfitData | null>(null);
   const [garments, setGarments] = useState<ClosetGarment[]>([]);
+  const [selectedChip, setSelectedChip] = useState<OccasionChip>(() => {
+    const picked = pickOccasion(profile?.common_occasions, new Date());
+    return defaultChipForOccasion(picked, profile?.common_occasions, new Date());
+  });
+  const [changingOccasion, setChangingOccasion] = useState(false);
   const [shuffling, setShuffling] = useState(false);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedChipRef = useRef<OccasionChip>(selectedChip);
+  selectedChipRef.current = selectedChip;
 
   const candidatesRef = useRef<{
     recommendationId: string;
     outfits: MuseOutfit[];
     index: number;
+    occasionRequested?: string;
+    occasionUsed?: string;
+    occasionFallback?: boolean;
   }>({ recommendationId: '', outfits: [], index: 0 });
   const seenOutfitIdsRef = useRef<Set<string>>(new Set());
   const weatherRef = useRef<MuseWeather>({});
@@ -101,6 +125,11 @@ export function useDailyOutfit(): UseDailyOutfitResult {
     return subscribeDailyOutfit(userId, (next) => {
       if (next) {
         setOutfit(next);
+        const chip = chipById(next.occasionChipId);
+        if (chip) {
+          selectedChipRef.current = chip;
+          setSelectedChip(chip);
+        }
         setStatus('ready');
         setError(null);
       }
@@ -122,12 +151,17 @@ export function useDailyOutfit(): UseDailyOutfitResult {
       setError(null);
 
       try {
-        const [rows, wx] = await Promise.all([
+        const now = new Date();
+        const todayKey = localDateKey(now);
+        const [rows, wx, activeChip] = await Promise.all([
           fetchClosetGarments(userId),
           refreshWeather({ includeForecast: false }),
+          resolveTodayOccasion(userId, profile?.common_occasions, now),
         ]);
         setGarments(rows);
         weatherRef.current = wx.weather;
+        selectedChipRef.current = activeChip;
+        setSelectedChip(activeChip);
 
         const byId = new Map<string, ClosetGarment>();
         for (const item of rows) byId.set(item.id, item);
@@ -138,10 +172,14 @@ export function useDailyOutfit(): UseDailyOutfitResult {
           return;
         }
 
-        const todayKey = localDateKey();
         if (!options?.forceNew) {
           const cached = await loadCachedDailyOutfit(userId, todayKey);
-          if (cached && cached.pieces.length > 0) {
+          const sameOccasion =
+            cached &&
+            (cached.occasionChipId
+              ? cached.occasionChipId === activeChip.id
+              : (cached.occasionRequested ?? cached.occasion) === activeChip.occasion);
+          if (cached && sameOccasion && cached.pieces.length > 0) {
             const allClosetPiecesExist = cached.pieces.every(
               (piece) => piece.source !== 'closet' || byId.has(piece.id),
             );
@@ -155,6 +193,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
               });
               const hydrated: DailyOutfitData = {
                 ...cached,
+                occasionChipId: cached.occasionChipId ?? activeChip.id,
                 pieces: hydratedPieces,
                 weather: wx.weatherOff || Object.keys(wx.weather).length ? wx.weather : cached.weather,
               };
@@ -180,7 +219,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         const rec = await recommendOutfits({
           userId,
           wardrobe: rows,
-          occasion: 'casual',
+          occasion: activeChip.occasion,
           weather: wx.weather,
           limit: 3,
           profile,
@@ -201,6 +240,9 @@ export function useDailyOutfit(): UseDailyOutfitResult {
           recommendationId: rec.recommendation_id,
           outfits: list,
           index: 0,
+          occasionRequested: rec.occasion_requested ?? activeChip.occasion,
+          occasionUsed: rec.occasion_used ?? activeChip.occasion,
+          occasionFallback: Boolean(rec.occasion_fallback),
         };
         seenOutfitIdsRef.current = new Set([list[0]!.outfit_id]);
 
@@ -208,7 +250,11 @@ export function useDailyOutfit(): UseDailyOutfitResult {
           outfit: list[0]!,
           recommendationId: rec.recommendation_id,
           wardrobeById: byId,
-          occasion: 'casual',
+          occasion: rec.occasion_used ?? activeChip.occasion,
+          occasionChipId: activeChip.id,
+          occasionRequested: rec.occasion_requested ?? activeChip.occasion,
+          occasionUsed: rec.occasion_used ?? activeChip.occasion,
+          occasionFallback: Boolean(rec.occasion_fallback),
           weather: wx.weather,
           dateKey: todayKey,
         });
@@ -246,11 +292,64 @@ export function useDailyOutfit(): UseDailyOutfitResult {
     return () => clearTimeout(timer);
   }, [load]);
 
+  const selectOccasion = useCallback(
+    async (chip: OccasionChip) => {
+      if (!userId || changingOccasion) return;
+      selectedChipRef.current = chip;
+      setSelectedChip(chip);
+      setChangingOccasion(true);
+      setError(null);
+      try {
+        const rows = garments.length ? garments : await fetchClosetGarments(userId);
+        if (!garments.length) setGarments(rows);
+        if (rows.length === 0) {
+          setOutfit(null);
+          setStatus('too_few_pieces');
+          return;
+        }
+
+        const result = await fetchDailyOutfitForOccasion({
+          userId,
+          chip,
+          wardrobe: rows,
+          weather: weatherRef.current,
+          profile,
+        });
+
+        if (result.status === 'too_few_pieces') {
+          setOutfit(null);
+          setStatus('too_few_pieces');
+          return;
+        }
+
+        candidatesRef.current = {
+          recommendationId: result.recommendationId,
+          outfits: result.outfits,
+          index: 0,
+          occasionRequested: result.outfit.occasionRequested,
+          occasionUsed: result.outfit.occasionUsed,
+          occasionFallback: result.outfit.occasionFallback,
+        };
+        seenOutfitIdsRef.current = new Set([result.outfit.outfitId]);
+        setOutfit(result.outfit);
+        setYesterdayOutfit(null);
+        setStatus('ready');
+        void syncDailyFlags(userId);
+      } catch (err) {
+        setError(authErrorMessage(err));
+      } finally {
+        setChangingOccasion(false);
+      }
+    },
+    [userId, changingOccasion, garments, profile],
+  );
+
   const shuffle = useCallback(async () => {
     if (!userId || shuffling) return;
     setShuffling(true);
     setError(null);
     try {
+      const activeChip = selectedChipRef.current;
       const skipped = outfit;
       if (skipped?.recommendationId && skipped.outfitId) {
         void sendOutfitFeedback({
@@ -273,7 +372,11 @@ export function useDailyOutfit(): UseDailyOutfitResult {
           outfit: candidate,
           recommendationId: pool.recommendationId,
           wardrobeById: garmentById,
-          occasion: 'casual',
+          occasion: pool.occasionUsed ?? activeChip.occasion,
+          occasionChipId: activeChip.id,
+          occasionRequested: pool.occasionRequested ?? activeChip.occasion,
+          occasionUsed: pool.occasionUsed ?? activeChip.occasion,
+          occasionFallback: Boolean(pool.occasionFallback),
           weather: weatherRef.current,
         });
         await saveCachedDailyOutfit(userId, built);
@@ -294,7 +397,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
       let rec = await recommendOutfits({
         userId,
         wardrobe: rows,
-        occasion: 'casual',
+        occasion: activeChip.occasion,
         weather: weatherRef.current,
         limit: 3,
         profile,
@@ -305,7 +408,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         rec = await recommendOutfits({
           userId,
           wardrobe: rows,
-          occasion: 'casual',
+          occasion: activeChip.occasion,
           weather: weatherRef.current,
           limit: 3,
           profile,
@@ -334,6 +437,9 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         recommendationId: rec.recommendation_id,
         outfits: fresh,
         index: pickedIdx,
+        occasionRequested: rec.occasion_requested ?? activeChip.occasion,
+        occasionUsed: rec.occasion_used ?? activeChip.occasion,
+        occasionFallback: Boolean(rec.occasion_fallback),
       };
       seenOutfitIdsRef.current.add(picked.outfit_id);
 
@@ -341,7 +447,11 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         outfit: picked,
         recommendationId: rec.recommendation_id,
         wardrobeById: byId,
-        occasion: 'casual',
+        occasion: rec.occasion_used ?? activeChip.occasion,
+        occasionChipId: activeChip.id,
+        occasionRequested: rec.occasion_requested ?? activeChip.occasion,
+        occasionUsed: rec.occasion_used ?? activeChip.occasion,
+        occasionFallback: Boolean(rec.occasion_fallback),
         weather: weatherRef.current,
       });
       await saveCachedDailyOutfit(userId, built);
@@ -443,6 +553,19 @@ export function useDailyOutfit(): UseDailyOutfitResult {
     [runOutfitAction],
   );
 
+  const occasionFallbackMessage = useMemo(
+    () =>
+      outfit
+        ? formatOccasionFallback({
+            occasionFallback: outfit.occasionFallback,
+            occasionRequested: outfit.occasionRequested,
+            occasionUsed: outfit.occasionUsed,
+            occasionChipId: outfit.occasionChipId ?? selectedChip.id,
+          })
+        : null,
+    [outfit, selectedChip.id],
+  );
+
   return {
     status,
     outfit,
@@ -457,10 +580,14 @@ export function useDailyOutfit(): UseDailyOutfitResult {
     hasLocation: todayWeather.hasLocation,
     weatherOff: todayWeather.weatherOff,
     weatherLoading: todayWeather.loading,
+    selectedChip,
+    changingOccasion,
+    occasionFallbackMessage,
     shuffling,
     feedbackBusy,
     error,
     refresh: load,
+    selectOccasion,
     shuffle,
     replacePiece,
     replaceOutfit,

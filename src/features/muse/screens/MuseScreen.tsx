@@ -107,6 +107,7 @@ function weatherChipLabel(weather: MuseWeather, place?: string | null) {
 function resolveMarketProduct(item: MuseMarketplaceItem) {
   const fromCatalog = catalogProductById(item.product_id);
   if (fromCatalog) {
+    if (fromCatalog.photoStatus !== 'approved' || !fromCatalog.imageUrl) return null;
     return {
       id: fromCatalog.id,
       name: fromCatalog.name,
@@ -114,8 +115,8 @@ function resolveMarketProduct(item: MuseMarketplaceItem) {
       price: fromCatalog.price ?? 0,
       currency: 'USD',
       category: fromCatalog.category ?? undefined,
-      image_url: fromCatalog.imageUrl ?? '',
-      in_stock: fromCatalog.isActive,
+      image_url: fromCatalog.imageUrl,
+      in_stock: fromCatalog.isActive && !fromCatalog.outOfStock,
     };
   }
   if (!item.image_url && !item.name) return null;
@@ -347,40 +348,16 @@ export default function MuseScreen() {
 
     const pushPiece = (role: string, id: string) => {
       if (!id || seen.has(id)) return;
+      // Closet collage only — shop picks are shown as product cards below.
+      const garment = garmentById.get(id);
+      if (!garment) return;
       seen.add(id);
-      const market = marketById.get(id);
-      const fromCatalog = catalogProductById(id);
-      const product = market
-        ? resolveMarketProduct(market)
-        : fromCatalog
-          ? {
-              image_url: fromCatalog.imageUrl ?? '',
-              brand: fromCatalog.brandName,
-              name: fromCatalog.name,
-              price: fromCatalog.price,
-            }
-          : null;
-      const imageUrl =
-        product?.image_url ||
-        market?.image_url ||
-        fromCatalog?.imageUrl ||
-        null;
       pieces.push({
         id,
         role,
-        garment: garmentById.get(id),
-        imageUrl,
-        source: market || fromCatalog ? 'shop' : 'closet',
-        marketplaceLabel:
-          market || fromCatalog
-            ? `${product?.brand ?? market?.brand ?? fromCatalog?.brandName ?? 'Shop'} ${
-                product?.name ?? market?.name ?? fromCatalog?.name ?? market?.subcategory ?? 'piece'
-              }${
-                (product?.price ?? market?.price ?? fromCatalog?.price) != null
-                  ? ` · $${product?.price ?? market?.price ?? fromCatalog?.price}`
-                  : ''
-              }`
-            : undefined,
+        garment,
+        imageUrl: garment.cutout_url ?? null,
+        source: 'closet',
       });
     };
 
@@ -925,12 +902,9 @@ export default function MuseScreen() {
                   <Text style={styles.moreTitle}>More from Muse</Text>
                   <View style={styles.suggestions}>
                     {moreOutfits.slice(0, 3).map((outfit) => {
-                      const firstId = outfit.items?.[0];
-                      const market = (outfit.marketplace_items ?? []).find(
-                        (item) => item.product_id === firstId,
-                      );
-                      const first = firstId ? garmentById.get(firstId) : undefined;
-                      const product = market ? resolveMarketProduct(market) : null;
+                      const first = (outfit.items ?? [])
+                        .map((id) => garmentById.get(id))
+                        .find((item): item is ClosetGarment => Boolean(item));
                       return (
                         <Pressable
                           key={outfit.outfit_id}
@@ -942,7 +916,6 @@ export default function MuseScreen() {
                           }}>
                           <GarmentCutoutTile
                             garment={first}
-                            imageUrl={product?.image_url}
                             role="top"
                             background={Colors.light.canvas}
                             compact

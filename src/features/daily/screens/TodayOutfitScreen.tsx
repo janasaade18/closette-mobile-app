@@ -26,6 +26,7 @@ import type { ClosetGarment } from '@/features/closet/types';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
 import { formatWeatherCondition } from '@/features/weather/useTodayWeather';
 
+import { OccasionChips } from '../components/OccasionChips';
 import { OutfitCollage } from '../components/OutfitCollage';
 import { consumeDailyUpdateNotice } from '../dailyStore';
 import { DAILY_SLOT_LABELS, type DailyOutfitPiece } from '../types';
@@ -320,6 +321,15 @@ export default function TodayOutfitScreen() {
                       <Text style={styles.yesterdayTagText}>Yesterday&apos;s outfit</Text>
                     </View>
                   ) : null}
+
+                  <OccasionChips
+                    selectedChipId={daily.selectedChip.id}
+                    disabled={daily.changingOccasion || daily.shuffling}
+                    fallbackMessage={daily.occasionFallbackMessage}
+                    onSelect={(chip) => {
+                      void daily.selectOccasion(chip);
+                    }}
+                  />
 
                   <OutfitCollage pieces={activeOutfit.pieces} size="full" />
 

@@ -59,6 +59,8 @@ export type CatalogProduct = {
   formality: string | null;
   gender: string | null;
   styleTags: string[];
+  sizes: string[];
+  correctedFields: string[];
   pattern: string | null;
   temperatureMinC: number | null;
   temperatureMaxC: number | null;

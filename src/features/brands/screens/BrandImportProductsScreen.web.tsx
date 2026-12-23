@@ -16,6 +16,13 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
+import {
+  isShoesCategory,
+  parseGender,
+  parseSizesColumn,
+  parseStylesColumn,
+  type ProductGender,
+} from '@/features/brands/productAttributes';
 import { bulkCreateProducts, fetchBrand, type BulkProductInput } from '@/features/catalog/api';
 import { formatPrice } from '@/features/catalog/types';
 
@@ -25,6 +32,9 @@ type ParsedRow = {
   description: string | null;
   price: number | null;
   category: string | null;
+  gender: ProductGender | null;
+  styleTags: string[];
+  sizes: string[];
   imageUrl: string | null;
   affiliateUrl: string | null;
   salePrice: number | null;
@@ -40,6 +50,9 @@ const TEMPLATE_ROWS = [
     description: 'Breathable beige linen midi dress',
     price: 89.99,
     category: 'Dresses',
+    gender: 'women',
+    styles: 'Minimal, Smart casual',
+    sizes: 'XS, S, M, L',
     image_url: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800',
     affiliate_url: 'https://example.com/products/linen-summer-dress',
     sale_price: 69.99,
@@ -52,6 +65,9 @@ const TEMPLATE_ROWS = [
     description: 'Hand-stitched tan leather loafers',
     price: 120,
     category: 'Shoes',
+    gender: 'unisex',
+    styles: 'Classic, Smart casual',
+    sizes: 'EU 39, EU 40, EU 40.5, EU 41',
     image_url: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?w=800',
     affiliate_url: 'https://example.com/products/classic-loafers',
     sale_price: '',
@@ -103,6 +119,9 @@ function parseSheetRow(rawRow: Record<string, unknown>, rowNumber: number): Pars
   const name = pickField(normalized, ['name', 'product_name', 'title', 'product']);
   const description = pickField(normalized, ['description', 'desc', 'details']) || null;
   const category = pickField(normalized, ['category', 'type', 'department']) || null;
+  const genderParsed = parseGender(pickField(normalized, ['gender']));
+  const stylesParsed = parseStylesColumn(pickField(normalized, ['styles', 'style', 'style_tags']));
+  const sizesParsed = parseSizesColumn(pickField(normalized, ['sizes', 'size']), category);
   const imageUrl =
     pickField(normalized, ['image_url', 'image', 'photo', 'photo_url', 'img', 'picture']) ||
     null;
@@ -135,6 +154,14 @@ function parseSheetRow(rawRow: Record<string, unknown>, rowNumber: number): Pars
     error = 'Sale price must be less than regular price';
   } else if (imageUrl && !/^https?:\/\//i.test(imageUrl)) {
     error = 'Image URL must start with http:// or https://';
+  } else if (genderParsed.invalid) {
+    error = 'Invalid gender (use women, men, or unisex)';
+  } else if (stylesParsed.invalid.length > 0) {
+    error = `Unknown style: ${stylesParsed.invalid.join(', ')}`;
+  } else if (sizesParsed.invalid.length > 0) {
+    error = isShoesCategory(category)
+      ? `Invalid shoe size: ${sizesParsed.invalid.join(', ')} (use EU 35–46)`
+      : `Invalid size: ${sizesParsed.invalid.join(', ')} (use XS–XL)`;
   }
 
   return {
@@ -143,6 +170,9 @@ function parseSheetRow(rawRow: Record<string, unknown>, rowNumber: number): Pars
     description,
     price: priceParsed.value,
     category,
+    gender: genderParsed.value,
+    styleTags: stylesParsed.tags,
+    sizes: sizesParsed.sizes,
     imageUrl,
     affiliateUrl,
     salePrice: saleParsed.value,
@@ -220,6 +250,9 @@ export default function BrandImportProductsScreen() {
         description: r.description,
         price: r.price,
         category: r.category,
+        gender: r.gender,
+        styleTags: r.styleTags,
+        sizes: r.sizes,
         imageUrl: r.imageUrl,
         affiliateUrl: r.affiliateUrl,
         salePrice: r.salePrice,
@@ -265,7 +298,8 @@ export default function BrandImportProductsScreen() {
           <Text style={styles.panelTitle}>1. Prepare or upload your spreadsheet</Text>
           <Text style={styles.panelBody}>
             Supported formats: .xlsx, .xls, or .csv. Columns auto-match: name, description, price,
-            category, image_url, affiliate_url, sale_price, sale_starts_at, sale_ends_at, out_of_stock.
+            category, gender, styles, sizes, image_url, affiliate_url, sale_price, sale_starts_at,
+            sale_ends_at, out_of_stock.
           </Text>
           <View style={styles.buttonRow}>
             <Pressable
@@ -370,9 +404,20 @@ export default function BrandImportProductsScreen() {
                     </View>
                     <Text style={styles.rowMeta}>
                       {row.category ?? 'Uncategorized'}
+                      {row.gender ? ` · ${row.gender}` : ''}
                       {row.price != null ? ` · ${formatPrice(row.price)}` : ' · No price'}
                       {row.salePrice != null ? ` → Sale ${formatPrice(row.salePrice)}` : ''}
                     </Text>
+                    {row.styleTags.length > 0 || row.sizes.length > 0 ? (
+                      <Text style={styles.rowMeta} numberOfLines={1}>
+                        {[
+                          row.styleTags.length ? `Styles: ${row.styleTags.join(', ')}` : null,
+                          row.sizes.length ? `Sizes: ${row.sizes.join(', ')}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    ) : null}
                     {row.description ? (
                       <Text style={styles.rowMeta} numberOfLines={1}>
                         {row.description}

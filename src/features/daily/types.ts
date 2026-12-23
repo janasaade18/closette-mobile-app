@@ -1,6 +1,8 @@
 import type { ClosetGarment } from '@/features/closet/types';
 import type { MuseOccasion, MuseWeather } from '@/features/muse/services/museApi';
 
+import type { OccasionChipId } from './occasion';
+
 export type DailyPieceSlot =
   | 'outer'
   | 'top'
@@ -50,6 +52,10 @@ export type DailyOutfitData = {
   reasons: string[];
   score?: number | null;
   occasion: MuseOccasion;
+  occasionChipId?: OccasionChipId;
+  occasionRequested?: MuseOccasion;
+  occasionUsed?: MuseOccasion;
+  occasionFallback?: boolean;
   weather?: MuseWeather;
   worn?: boolean;
   saved?: boolean;

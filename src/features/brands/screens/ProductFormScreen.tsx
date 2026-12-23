@@ -20,6 +20,18 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { isBrandBuyUrl } from '@/features/brands/buyLink';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
+import {
+  isShoesCategory,
+  mergeCorrectedFields,
+  normalizeStyleTags,
+  parseGender,
+  PRODUCT_GENDERS,
+  PRODUCT_STYLE_OPTIONS,
+  sizeOptionsForCategory,
+  validateSize,
+  type DetectedFieldValues,
+  type ProductGender,
+} from '@/features/brands/productAttributes';
 import { Field, PrimaryButton, ProgressLabel } from '@/components/FormKit';
 import { confirmAsync, notify } from '@/features/portal/dialog';
 import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
@@ -99,6 +111,17 @@ export default function ProductFormScreen() {
   const [affiliateUrl, setAffiliateUrl] = useState('');
   const [affiliateError, setAffiliateError] = useState<string | null>(null);
   const [category, setCategory] = useState<string | null>(null);
+  const [subcategory, setSubcategory] = useState('');
+  const [primaryColor, setPrimaryColor] = useState('');
+  const [pattern, setPattern] = useState('');
+  const [initialDetected, setInitialDetected] = useState<DetectedFieldValues>({
+    subcategory: null,
+    primaryColor: null,
+    pattern: null,
+  });
+  const [gender, setGender] = useState<ProductGender | null>(null);
+  const [styleTags, setStyleTags] = useState<string[]>([]);
+  const [sizes, setSizes] = useState<string[]>([]);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [measureUri, setMeasureUri] = useState<string | null>(null);
   const [useDisplayForMeasure, setUseDisplayForMeasure] = useState(true);
@@ -148,6 +171,21 @@ export default function ProductFormScreen() {
           setSaleEndsAt(toDateInput(product.saleEndsAt));
           setAffiliateUrl(product.affiliateUrl ?? '');
           setCategory(product.category);
+          setSubcategory(product.subcategory ?? '');
+          setPrimaryColor(product.primaryColor ?? '');
+          setPattern(product.pattern ?? '');
+          setInitialDetected({
+            subcategory: product.subcategory ?? null,
+            primaryColor: product.primaryColor ?? null,
+            pattern: product.pattern ?? null,
+          });
+          setGender(parseGender(product.gender).value);
+          setStyleTags(normalizeStyleTags(product.styleTags));
+          setSizes(
+            product.sizes
+              .map((size) => validateSize(size, product.category))
+              .filter((size): size is string => Boolean(size)),
+          );
           setLengthMm(
             product.necklaceLengthMm == null
               ? ''
@@ -281,6 +319,19 @@ export default function ProductFormScreen() {
       }
       const jewelryFields = jewelryPayload();
       const nextLink = trimmedLink || null;
+      const nextDetected: DetectedFieldValues = {
+        subcategory: subcategory.trim() || null,
+        primaryColor: primaryColor.trim() || null,
+        pattern: pattern.trim() || null,
+      };
+      const nextCorrectedFields = mergeCorrectedFields(
+        existing?.correctedFields,
+        initialDetected,
+        nextDetected,
+      );
+      const validSizes = sizes
+        .map((size) => validateSize(size, category))
+        .filter((size): size is string => Boolean(size));
       if (editing && existing) {
         await updateProduct({
           product: existing,
@@ -288,6 +339,13 @@ export default function ProductFormScreen() {
           description: description.trim() || null,
           price: amount,
           category,
+          subcategory: nextDetected.subcategory,
+          primaryColor: nextDetected.primaryColor,
+          pattern: nextDetected.pattern,
+          gender,
+          styleTags: normalizeStyleTags(styleTags),
+          sizes: validSizes,
+          correctedFields: nextCorrectedFields,
           isActive: existing.isActive,
           affiliateUrl: nextLink,
           salePrice: saleCheck.salePrice,
@@ -306,6 +364,13 @@ export default function ProductFormScreen() {
           description: description.trim() || null,
           price: amount,
           category,
+          subcategory: nextDetected.subcategory,
+          primaryColor: nextDetected.primaryColor,
+          pattern: nextDetected.pattern,
+          gender,
+          styleTags: normalizeStyleTags(styleTags),
+          sizes: validSizes,
+          correctedFields: nextCorrectedFields,
           affiliateUrl: nextLink,
           salePrice: saleCheck.salePrice,
           saleStartsAt: saleCheck.saleStartsAt,
@@ -587,6 +652,11 @@ export default function ProductFormScreen() {
               onPress={() => {
                 const next = category === item ? null : item;
                 setCategory(next);
+                setSizes((prev) =>
+                  prev
+                    .map((size) => validateSize(size, next))
+                    .filter((size): size is string => Boolean(size)),
+                );
                 if (!isJewelryCategory(next)) {
                   setMeasureStatus(null);
                   setMeasureConfidence(null);
@@ -603,6 +673,141 @@ export default function ProductFormScreen() {
               <Text style={[styles.chipText, category === item && styles.chipTextOn]}>{item}</Text>
             </Pressable>
           ))}
+        </View>
+
+        <View style={styles.saleBox}>
+          <Text style={styles.sectionLabel}>Detected attributes</Text>
+          <Text style={styles.helper}>
+            Auto-detected from the product photo. Change any value if it looks off.
+          </Text>
+          <View style={styles.detectedField}>
+            <View style={styles.detectedHeader}>
+              <Text style={styles.fieldLabel}>Type</Text>
+              {initialDetected.subcategory &&
+              !existing?.correctedFields.includes('subcategory') ? (
+                <View style={styles.detectedBadge}>
+                  <Text style={styles.detectedBadgeText}>Detected</Text>
+                </View>
+              ) : null}
+            </View>
+            <TextInput
+              accessibilityLabel="Product type"
+              value={subcategory}
+              onChangeText={setSubcategory}
+              placeholder="e.g. t-shirt, jeans, sneakers"
+              placeholderTextColor={Colors.light.textSecondary}
+              autoCapitalize="none"
+              style={styles.input}
+            />
+          </View>
+          <View style={styles.detectedField}>
+            <View style={styles.detectedHeader}>
+              <Text style={styles.fieldLabel}>Color</Text>
+              {initialDetected.primaryColor &&
+              !existing?.correctedFields.includes('primary_color') ? (
+                <View style={styles.detectedBadge}>
+                  <Text style={styles.detectedBadgeText}>Detected</Text>
+                </View>
+              ) : null}
+            </View>
+            <TextInput
+              accessibilityLabel="Primary color"
+              value={primaryColor}
+              onChangeText={setPrimaryColor}
+              placeholder="e.g. black, navy, beige"
+              placeholderTextColor={Colors.light.textSecondary}
+              autoCapitalize="none"
+              style={styles.input}
+            />
+          </View>
+          <View style={styles.detectedField}>
+            <View style={styles.detectedHeader}>
+              <Text style={styles.fieldLabel}>Pattern</Text>
+              {initialDetected.pattern &&
+              !existing?.correctedFields.includes('pattern') ? (
+                <View style={styles.detectedBadge}>
+                  <Text style={styles.detectedBadgeText}>Detected</Text>
+                </View>
+              ) : null}
+            </View>
+            <TextInput
+              accessibilityLabel="Pattern"
+              value={pattern}
+              onChangeText={setPattern}
+              placeholder="e.g. solid, striped, floral"
+              placeholderTextColor={Colors.light.textSecondary}
+              autoCapitalize="none"
+              style={styles.input}
+            />
+          </View>
+        </View>
+
+        <Text style={styles.sectionLabel}>Gender</Text>
+        <View style={styles.categories}>
+          {PRODUCT_GENDERS.map((item) => {
+            const label = item.charAt(0).toUpperCase() + item.slice(1);
+            const active = gender === item;
+            return (
+              <Pressable
+                key={item}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setGender(active ? null : item)}
+                style={[styles.chip, active && styles.chipOn]}>
+                <Text style={[styles.chipText, active && styles.chipTextOn]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text style={styles.sectionLabel}>Styles</Text>
+        <View style={styles.categories}>
+          {PRODUCT_STYLE_OPTIONS.map((option) => {
+            const active = styleTags.includes(option.tag);
+            return (
+              <Pressable
+                key={option.tag}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() =>
+                  setStyleTags((prev) =>
+                    prev.includes(option.tag)
+                      ? prev.filter((tag) => tag !== option.tag)
+                      : [...prev, option.tag],
+                  )
+                }
+                style={[styles.chip, active && styles.chipOn]}>
+                <Text style={[styles.chipText, active && styles.chipTextOn]}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text style={styles.sectionLabel}>
+          {isShoesCategory(category) ? 'Sizes (EU 35–46)' : 'Sizes (XS–XL)'}
+        </Text>
+        <View style={styles.categories}>
+          {sizeOptionsForCategory(category).map((size) => {
+            const active = sizes.includes(size);
+            return (
+              <Pressable
+                key={size}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() =>
+                  setSizes((prev) =>
+                    prev.includes(size)
+                      ? prev.filter((item) => item !== size)
+                      : [...prev, size],
+                  )
+                }
+                style={[styles.chip, active && styles.chipOn]}>
+                <Text style={[styles.chipText, active && styles.chipTextOn]}>{size}</Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <View style={styles.featuredRow}>
@@ -934,5 +1139,25 @@ const styles = StyleSheet.create({
     fontFamily: Typeface.bodyStrong,
     fontSize: 12,
     color: '#B42318',
+  },
+  detectedField: {
+    gap: 6,
+  },
+  detectedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  detectedBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: Colors.light.softBlue,
+  },
+  detectedBadgeText: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 11,
+    color: Colors.light.primary,
   },
 });
