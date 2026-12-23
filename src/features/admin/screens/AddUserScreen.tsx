@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { goBackOr } from '@/lib/navigation';
 import { createClientAccount } from '@/features/admin/api';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { Field, PasswordField, PrimaryButton } from '@/components/FormKit';
@@ -41,7 +42,7 @@ export default function AddUserScreen() {
         'User ready',
         `${created.user.email} can sign in with the password you typed. They will be asked to choose a new one. It is not stored in the app.`,
       );
-      router.back();
+      goBackOr(router, '/admin/users');
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -52,7 +53,7 @@ export default function AddUserScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/admin/users')} style={styles.back}>
           <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={Colors.light.primary} size={20} />
           <Text style={styles.backText}>Users</Text>
         </Pressable>

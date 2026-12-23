@@ -2,7 +2,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -28,6 +28,7 @@ import { NoteForJana } from '@/features/home/components/NoteForJana';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
 import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
+import { sizeFit, sortBySizeFit } from '@/features/shop/sizeFit';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 interface ClosetHomeScreenProps {
@@ -98,6 +99,10 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
     }, [daily.refresh]),
   );
   const featured = useCatalogResource(fetchFeaturedProducts);
+  const sortedFeatured = useMemo(
+    () => sortBySizeFit(featured.data, (item) => sizeFit(item, profile)),
+    [featured.data, profile],
+  );
   const [featuredProduct, setFeaturedProduct] = useState<CatalogProduct | null>(null);
 
   const name =
@@ -371,17 +376,18 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
             />
           </View>
 
-          {!featured.loading && !featured.error && featured.data.length > 0 ? (
+          {!featured.loading && !featured.error && sortedFeatured.length > 0 ? (
             <View style={styles.featuredSection}>
               <Text style={styles.sectionTitle}>Featured in the shop</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.recentItems}>
-                {featured.data.map((item) => (
+                {sortedFeatured.map((item) => (
                   <FeaturedProductCard
                     key={item.id}
                     product={item}
+                    fit={sizeFit(item, profile)}
                     onPress={() => setFeaturedProduct(item)}
                   />
                 ))}

@@ -67,6 +67,8 @@ import { sendOutfitFeedback } from '@/features/muse/services/museApi';
 import { tryOnParams } from '@/features/calendar/outfits';
 import { catalogProductById } from '@/features/catalog/api';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
+import { SizeFitLabel } from '@/features/shop/components/SizeFitLabel';
+import { sizeFit, sortBySizeFit, type SizeFit } from '@/features/shop/sizeFit';
 import { isTryOnCategory } from '@/features/tryon/slots';
 import { logProductEventsBatch } from '@/features/shop/productEvents';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
@@ -953,6 +955,7 @@ export default function MuseChatScreen() {
       price: number | null;
       imageUrl: string;
       category: string | null;
+      fit: SizeFit;
       catalogProduct?: CatalogProduct;
     }> = [];
     const seen = new Set<string>();
@@ -968,6 +971,7 @@ export default function MuseChatScreen() {
         price: product.price,
         imageUrl: product.imageUrl,
         category: product.category,
+        fit: sizeFit(product, profile),
         catalogProduct: product,
       });
     };
@@ -988,6 +992,14 @@ export default function MuseChatScreen() {
         price: typeof item.price === 'number' ? item.price : null,
         imageUrl: item.image_url,
         category: item.category ?? null,
+        fit: sizeFit(
+          {
+            category: item.category ?? null,
+            subcategory: item.subcategory ?? null,
+            sizes: item.sizes ?? [],
+          },
+          profile,
+        ),
       });
     }
 
@@ -995,7 +1007,7 @@ export default function MuseChatScreen() {
       addFromCatalog(message.product);
     }
 
-    return picks;
+    return sortBySizeFit(picks, (pick) => pick.fit);
   };
 
   return (
@@ -1199,6 +1211,7 @@ export default function MuseChatScreen() {
                           ) : null}
                         </View>
                         <Text style={styles.productBrand}>{pick.brandName}</Text>
+                        <SizeFitLabel fit={pick.fit} />
                         {pick.catalogProduct ? (
                           <View style={styles.productButtons}>
                             {isTryOnCategory(pick.category) && (

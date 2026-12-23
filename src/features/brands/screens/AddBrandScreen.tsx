@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { goBackOr } from '@/lib/navigation';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { createBrandAccount } from '@/features/brands/adminApi';
 import { Field, PasswordField, PrimaryButton, ProgressLabel } from '@/components/FormKit';
@@ -86,7 +87,7 @@ export default function AddBrandScreen() {
       <ScrollView
         contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}
         keyboardShouldPersistTaps="handled">
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
+        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/admin/brands')} style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             tintColor={Colors.light.primary}
