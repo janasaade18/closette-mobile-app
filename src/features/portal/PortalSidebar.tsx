@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 export type PortalTabHref =
   | '/admin/dashboard'
   | '/admin/orders'
+  | '/admin/finance'
   | '/admin/applications'
   | '/admin/products'
   | '/admin/brands'
@@ -16,6 +17,7 @@ export type PortalTabHref =
   | '/admin/profile'
   | '/brand/dashboard'
   | '/brand/orders'
+  | '/brand/finance'
   | '/brand/catalog'
   | '/brand/collections'
   | '/brand/analytics'

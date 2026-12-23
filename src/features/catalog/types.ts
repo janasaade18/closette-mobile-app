@@ -77,7 +77,6 @@ export type CatalogProduct = {
   isActive: boolean;
   isFeatured: boolean;
   featuredAt: string | null;
-  affiliateUrl: string | null;
   salePrice: number | null;
   saleStartsAt: string | null;
   saleEndsAt: string | null;

@@ -15,7 +15,7 @@ export type AdminDashboardSummary = {
   totalUsers: number;
   activeBrands: number;
   liveProducts: number;
-  buyClicks30d: number;
+  ordersPaid30d: number;
   tryOns30d: number;
   pendingApplications: number;
   failedTryonsToday: number;
@@ -25,7 +25,7 @@ export type AdminDashboardDailyPoint = {
   day: string;
   label: string;
   signups: number;
-  buyClicks: number;
+  ordersPaid: number;
   tryOns: number;
 };
 
@@ -219,7 +219,7 @@ export async function fetchAdminDashboardSummary(
     totalUsers: Number(row?.total_users) || 0,
     activeBrands: Number(row?.active_brands) || 0,
     liveProducts: Number(row?.live_products) || 0,
-    buyClicks30d: Number(row?.buy_clicks_30d) || 0,
+    ordersPaid30d: Number(row?.orders_paid_30d) || 0,
     tryOns30d: Number(row?.try_ons_30d) || 0,
     pendingApplications: Number(row?.pending_applications) || 0,
     failedTryonsToday: Number(row?.failed_tryons_today) || 0,
@@ -239,7 +239,7 @@ export async function fetchAdminDashboardDailySeries(
     day: row.day,
     label: formatDayLabel(row.day),
     signups: Number(row.signups) || 0,
-    buyClicks: Number(row.buy_clicks) || 0,
+    ordersPaid: Number(row.orders_paid) || 0,
     tryOns: Number(row.try_ons) || 0,
   }));
 }

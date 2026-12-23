@@ -9,19 +9,23 @@ import { effectivePrice, isOnSale } from '@/features/catalog/sale';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import { useCart } from '@/features/orders/CartContext';
 import { formatCurrency } from '@/features/orders/ordersApi';
-import { isSafeBuyUrl, openBuyLink, type BuySource } from '@/features/shop/buy';
 import { SizeFitLabel } from '@/features/shop/components/SizeFitLabel';
 import { logProductEvent } from '@/features/shop/productEvents';
-import { sizeFit } from '@/features/shop/sizeFit';
+import { sizeFit, sizeKind } from '@/features/shop/sizeFit';
+import { sizeLabel } from '@/features/shop/sizeLabel';
 import { isTryOnCategory } from '@/features/tryon/slots';
+import type { OrderSource } from '@/lib/database.types';
+
+/** Where the sheet was opened from. Saved with views, cart taps and orders. */
+export type SheetSource = OrderSource | 'home';
 
 export function FeaturedProductSheet({
   product,
-  buySource,
+  source,
   onClose,
 }: {
   product: CatalogProduct | null;
-  buySource: BuySource;
+  source: SheetSource;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -29,26 +33,42 @@ export function FeaturedProductSheet({
   const { addToCart, itemCount } = useCart();
   const isOutOfStock = Boolean(product?.outOfStock);
   const canTryOn = isTryOnCategory(product?.category);
-  const canBuy = Boolean(product && !isOutOfStock && isSafeBuyUrl(product.affiliateUrl));
   const productSizeFit = product ? sizeFit(product, profile) : null;
 
+  const sizes = product?.sizes ?? [];
   const [addedFeedback, setAddedFeedback] = useState(false);
+  const [pickedSize, setPickedSize] = useState<{ productId: string; size: string } | null>(null);
+  const [askSize, setAskSize] = useState(false);
 
   const productId = product?.id ?? null;
+  const kind = product ? sizeKind(product) : null;
+  const ownSize = (kind === 'top' ? profile?.top_size : kind === 'bottom' ? profile?.bottom_size : null)?.trim();
+  // Their own size is chosen for them when the product has it.
+  const size =
+    pickedSize && pickedSize.productId === productId
+      ? pickedSize.size
+      : (sizes.find((item) => item === ownSize) ?? null);
 
   useEffect(() => {
     if (!productId) return;
-    void logProductEvent(productId, 'view', buySource);
-  }, [productId, buySource]);
+    void logProductEvent(productId, 'view', source);
+  }, [productId, source]);
 
   const handleClose = () => {
     setAddedFeedback(false);
+    setAskSize(false);
+    setPickedSize(null);
     onClose();
   };
 
   const handleAddToCart = () => {
     if (!product || isOutOfStock) return;
-    addToCart(product, 1);
+    if (sizes.length > 0 && !size) {
+      setAskSize(true);
+      return;
+    }
+    addToCart(product, { size, source: source === 'home' ? 'featured' : source });
+    void logProductEvent(product.id, 'add_to_cart', source);
     setAddedFeedback(true);
   };
 
@@ -106,6 +126,33 @@ export function FeaturedProductSheet({
               </View>
             ) : null}
 
+            {!isOutOfStock && sizes.length > 0 ? (
+              <View style={styles.sizes}>
+                <Text style={[styles.sizesTitle, askSize && !size && styles.sizesAsk]}>
+                  {askSize && !size ? 'Choose a size first' : 'Size'}
+                </Text>
+                <View style={styles.sizeRow}>
+                  {sizes.map((item) => {
+                    const active = item === size;
+                    return (
+                      <Pressable
+                        key={item}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Size ${sizeLabel(item)}`}
+                        accessibilityState={{ selected: active }}
+                        onPress={() => {
+                          if (productId) setPickedSize({ productId, size: item });
+                          setAddedFeedback(false);
+                        }}
+                        style={[styles.sizeChip, active && styles.sizeChipOn]}>
+                        <Text style={[styles.sizeText, active && styles.sizeTextOn]}>{sizeLabel(item)}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
             {addedFeedback ? (
               <View style={styles.addedBox}>
                 <Text style={styles.addedText}>Added to your cart</Text>
@@ -132,14 +179,6 @@ export function FeaturedProductSheet({
               </Pressable>
             ) : null}
 
-            {canBuy && product ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => void openBuyLink(product, buySource)}
-                style={styles.secondary}>
-                <Text style={styles.secondaryText}>Buy on brand store</Text>
-              </Pressable>
-            ) : null}
             {canTryOn && product ? (
               <Pressable
                 accessibilityRole="button"
@@ -228,6 +267,24 @@ const styles = StyleSheet.create({
   },
   outOfStockNoticeTitle: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: '#B42318' },
   outOfStockNoticeBody: { fontFamily: Typeface.body, fontSize: 13, color: '#7A271A', lineHeight: 18 },
+  sizes: { gap: 8, marginTop: 4 },
+  sizesTitle: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
+  sizesAsk: { color: '#B42318' },
+  sizeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sizeChip: {
+    minWidth: 48,
+    height: 40,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    backgroundColor: Colors.light.backgroundElement,
+  },
+  sizeChipOn: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
+  sizeText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
+  sizeTextOn: { color: Colors.light.onPrimary },
   addedBox: {
     flexDirection: 'row',
     alignItems: 'center',

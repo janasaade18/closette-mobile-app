@@ -14,9 +14,8 @@ import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import { FloatingCartButton } from '@/features/orders/components/FloatingCartButton';
 import { useCart } from '@/features/orders/CartContext';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
-import { isSafeBuyUrl, openBuyLink } from '@/features/shop/buy';
 import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
-import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
+import { FeaturedProductSheet, type SheetSource } from '@/features/shop/components/FeaturedProductSheet';
 import { SizeFitLabel } from '@/features/shop/components/SizeFitLabel';
 import ShopProductIllustration, { type ShopIllustration } from '@/features/shop/components/ShopProductIllustration';
 import { sizeFit, sortBySizeFit, type SizeFit } from '@/features/shop/sizeFit';
@@ -58,7 +57,6 @@ type ShopItem = ShopIllustration & {
   sizes: string[];
   tile: string;
   imageUrl: string | null;
-  affiliateUrl: string | null;
   outOfStock: boolean;
 };
 
@@ -88,7 +86,6 @@ function toShopItem(item: CatalogProduct, index: number): ShopItem {
     tile: look.tile,
     kind: kindFor(item.category),
     imageUrl: item.imageUrl,
-    affiliateUrl: item.affiliateUrl,
     outOfStock: item.outOfStock,
   };
 }
@@ -122,7 +119,12 @@ export default function ShopScreen() {
   const [brand, setBrand] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [featuredProduct, setFeaturedProduct] = useState<CatalogProduct | null>(null);
+  const [opened, setOpened] = useState<{ product: CatalogProduct; source: SheetSource } | null>(null);
+  const openFeatured = (product: CatalogProduct) => setOpened({ product, source: 'featured' });
+  const openItem = (item: ShopItem) => {
+    const product = catalog.data.find((entry) => entry.id === item.id);
+    if (product) setOpened({ product, source: 'shop' });
+  };
 
   const products = useMemo(
     () => catalog.data.map((item, index) => toShopItem(item, index)),
@@ -253,7 +255,7 @@ export default function ShopScreen() {
                     key={item.id}
                     product={item}
                     fit={sizeFit(item, profile)}
-                    onPress={() => setFeaturedProduct(item)}
+                    onPress={() => openFeatured(item)}
                   />
                 ))}
               </ScrollView>
@@ -330,7 +332,7 @@ export default function ShopScreen() {
                     <FeaturedProductCard
                       key={item.id}
                       product={item}
-                      onPress={() => setFeaturedProduct(item)}
+                      onPress={() => openFeatured(item)}
                     />
                   ))}
                 </ScrollView>
@@ -353,26 +355,19 @@ export default function ShopScreen() {
                 {featured.name}
               </Text>
               <SizeFitLabel fit={itemFit(featured)} />
-              {isTryOnCategory(featured.category) || isSafeBuyUrl(featured.affiliateUrl) ? (
-                <View style={styles.featureActions}>
-                  {isTryOnCategory(featured.category) ? (
-                    <Pressable
-                      style={styles.featureTry}
-                      onPress={() => openTryOn(featured)}>
-                      <Text style={styles.featureTryText}>Try on</Text>
-                    </Pressable>
-                  ) : null}
-                  {isSafeBuyUrl(featured.affiliateUrl) ? (
-                    <Pressable
-                      style={[styles.featureBuy, !isTryOnCategory(featured.category) && styles.featureBuyWide]}
-                      onPress={() =>
-                        void openBuyLink({ id: featured.id, affiliateUrl: featured.affiliateUrl }, 'shop')
-                      }>
-                      <Text style={styles.featureBuyText}>Buy</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
+              <View style={styles.featureActions}>
+                {isTryOnCategory(featured.category) ? (
+                  <Pressable accessibilityRole="button" style={styles.featureTry} onPress={() => openTryOn(featured)}>
+                    <Text style={styles.featureTryText}>Try on</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  style={[styles.featureBuy, !isTryOnCategory(featured.category) && styles.featureBuyWide]}
+                  onPress={() => openItem(featured)}>
+                  <Text style={styles.featureBuyText}>Shop</Text>
+                </Pressable>
+              </View>
             </View>
           ) : null}
 
@@ -390,12 +385,8 @@ export default function ShopScreen() {
                   key={item.id}
                   item={item}
                   fit={itemFit(item)}
-                  onOpen={() => {
-                    const match = (catalog.data ?? []).find((p) => p.id === item.id);
-                    if (match) setFeaturedProduct(match);
-                  }}
+                  onOpen={() => openItem(item)}
                   onTryOn={() => openTryOn(item)}
-                  onBuy={() => void openBuyLink({ id: item.id, affiliateUrl: item.affiliateUrl }, 'shop')}
                 />
               ))}
             </View>
@@ -409,9 +400,9 @@ export default function ShopScreen() {
         </ScrollView>
       </View>
       <FeaturedProductSheet
-        product={featuredProduct}
-        buySource="featured"
-        onClose={() => setFeaturedProduct(null)}
+        product={opened?.product ?? null}
+        source={opened?.source ?? 'shop'}
+        onClose={() => setOpened(null)}
       />
       <FloatingCartButton bottom={108} />
     </SafeAreaView>
@@ -423,16 +414,13 @@ function ProductCard({
   fit,
   onOpen,
   onTryOn,
-  onBuy,
 }: {
   item: ShopItem;
   fit: SizeFit;
   onOpen: () => void;
   onTryOn: () => void;
-  onBuy: () => void;
 }) {
   const tryOn = isTryOnCategory(item.category);
-  const buy = isSafeBuyUrl(item.affiliateUrl);
   const onSale = isOnSale(item);
   return (
     <View style={styles.productCard}>
@@ -481,20 +469,22 @@ function ProductCard({
         <View style={styles.outOfStockPill}>
           <Text style={styles.outOfStockPillText}>Out of stock</Text>
         </View>
-      ) : tryOn || buy ? (
+      ) : (
         <View style={styles.cardActions}>
           {tryOn ? (
             <Pressable style={styles.trySmall} onPress={onTryOn}>
               <Text style={styles.trySmallText}>Try on</Text>
             </Pressable>
           ) : null}
-          {buy ? (
-            <Pressable style={[styles.buySmall, !tryOn && styles.buyWide]} onPress={onBuy}>
-              <Text style={styles.buySmallText}>Buy</Text>
-            </Pressable>
-          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Shop ${item.name}`}
+            style={[styles.buySmall, !tryOn && styles.buyWide]}
+            onPress={onOpen}>
+            <Text style={styles.buySmallText}>Shop</Text>
+          </Pressable>
         </View>
-      ) : null}
+      )}
     </View>
   );
 }

@@ -42,7 +42,6 @@ function makeProduct(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
     isActive: true,
     isFeatured: false,
     featuredAt: null,
-    affiliateUrl: null,
     salePrice: null,
     saleStartsAt: null,
     saleEndsAt: null,

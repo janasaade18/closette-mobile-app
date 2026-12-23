@@ -3,22 +3,38 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 
 import { useAuth } from '@/features/auth/AuthContext';
 import { fetchActiveCatalog } from '@/features/catalog/api';
-import { effectivePrice } from '@/features/catalog/sale';
 import type { CatalogProduct } from '@/features/catalog/types';
+import type { OrderSource } from '@/lib/database.types';
 
-export type CartItem = {
-  product: CatalogProduct;
-  quantity: number;
-};
+import {
+  addLine,
+  cartLineKey,
+  cartTotalCents,
+  readCart,
+  withoutBought,
+  type BoughtLine,
+  type CartItem,
+} from './cart';
+import { fetchCheckoutStatus } from './checkoutApi';
+
+export type { CartItem } from './cart';
 
 type CartContextValue = {
   items: CartItem[];
   itemCount: number;
   subtotal: number;
-  addToCart: (product: CatalogProduct, quantity?: number) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
-  removeFromCart: (productId: string) => void;
-  clearCart: () => void;
+  addToCart: (product: CatalogProduct, options: { size: string | null; source: OrderSource }) => void;
+  updateQuantity: (key: string, quantity: number) => void;
+  setSize: (key: string, size: string) => void;
+  removeFromCart: (key: string) => void;
+  /** Reads today's prices and drops products that are gone. */
+  refreshCart: () => Promise<void>;
+  /** Remembers what is being paid for, in case the app closes before it is confirmed. */
+  startPayment: (checkoutId: string) => Promise<void>;
+  /** The payment still waiting for an answer, if there is one. */
+  pendingPayment: () => Promise<string | null>;
+  /** The payment was confirmed (its lines leave the cart) or is over (they stay). */
+  endPayment: (paid: boolean) => Promise<void>;
 };
 
 const CartContext = createContext<CartContextValue>({
@@ -27,12 +43,31 @@ const CartContext = createContext<CartContextValue>({
   subtotal: 0,
   addToCart: () => undefined,
   updateQuantity: () => undefined,
+  setSize: () => undefined,
   removeFromCart: () => undefined,
-  clearCart: () => undefined,
+  refreshCart: async () => undefined,
+  startPayment: async () => undefined,
+  pendingPayment: async () => null,
+  endPayment: async () => undefined,
 });
 
 /** Each account has its own cart on this phone. */
 const cartKey = (userId: string) => `closette:cart:${userId}`;
+const paymentKey = (userId: string) => `closette:payment:${userId}`;
+
+type PendingPayment = { checkoutId: string; lines: BoughtLine[] };
+
+async function readPayment(userId: string): Promise<PendingPayment | null> {
+  try {
+    const raw = await AsyncStorage.getItem(paymentKey(userId));
+    const value = raw ? (JSON.parse(raw) as Partial<PendingPayment>) : null;
+    return typeof value?.checkoutId === 'string' && Array.isArray(value.lines)
+      ? (value as PendingPayment)
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -40,6 +75,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   /** Whose saved cart is in `items`. Nothing is saved before it has been read. */
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+
+  const refreshCart = useCallback(async () => {
+    const catalog = await fetchActiveCatalog().catch(() => null);
+    if (!catalog) return;
+    const current = new Map(catalog.map((product) => [product.id, product]));
+    setItems((prev) =>
+      prev.flatMap((entry) => {
+        const product = current.get(entry.product.id);
+        return product ? [{ ...entry, product }] : [];
+      }),
+    );
+  }, []);
 
   useEffect(() => {
     setItems([]);
@@ -51,29 +98,27 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       const saved = readCart(raw);
       // Keep anything added while the saved cart was loading.
-      setItems((added) => [
-        ...saved.filter((entry) => !added.some((item) => item.product.id === entry.product.id)),
-        ...added,
-      ]);
+      setItems((added) => added.reduce(addLine, saved));
       setLoadedFor(userId);
-      if (!saved.length) return;
+
+      // The app closed while a payment was being confirmed: find out how it ended,
+      // so nobody pays twice for the same cart.
+      const payment = await readPayment(userId);
+      if (payment) {
+        const status = await fetchCheckoutStatus(payment.checkoutId).catch(() => null);
+        if (cancelled) return;
+        if (status === 'paid') setItems((prev) => withoutBought(prev, payment.lines));
+        if (status === 'paid' || status === 'closed') {
+          await AsyncStorage.removeItem(paymentKey(userId)).catch(() => undefined);
+        }
+      }
       // Prices may have changed since, and products may be gone.
-      const savedIds = new Set(saved.map((entry) => entry.product.id));
-      const catalog = await fetchActiveCatalog().catch(() => null);
-      if (cancelled || !catalog) return;
-      const current = new Map(catalog.map((product) => [product.id, product]));
-      setItems((prev) =>
-        prev.flatMap((entry) => {
-          const product = current.get(entry.product.id);
-          if (product) return [{ ...entry, product }];
-          return savedIds.has(entry.product.id) ? [] : [entry];
-        }),
-      );
+      if (saved.length && !cancelled) await refreshCart();
     })();
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, refreshCart]);
 
   useEffect(() => {
     if (!userId || loadedFor !== userId) return;
@@ -84,55 +129,61 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     ).catch(() => undefined);
   }, [items, userId, loadedFor]);
 
-  const addToCart = useCallback((product: CatalogProduct, quantity = 1) => {
-    const qty = Math.max(1, Math.min(99, Math.floor(quantity) || 1));
+  const addToCart = useCallback<CartContextValue['addToCart']>((product, { size, source }) => {
+    setItems((prev) => addLine(prev, { product, size, source, quantity: 1 }));
+  }, []);
+
+  const updateQuantity = useCallback((key: string, quantity: number) => {
+    setItems((prev) =>
+      quantity <= 0
+        ? prev.filter((entry) => cartLineKey(entry) !== key)
+        : prev.map((entry) =>
+            cartLineKey(entry) === key ? { ...entry, quantity: Math.min(99, Math.floor(quantity)) } : entry,
+          ),
+    );
+  }, []);
+
+  const setSize = useCallback((key: string, size: string) => {
     setItems((prev) => {
-      const idx = prev.findIndex((entry) => entry.product.id === product.id);
-      if (idx === -1) {
-        return [...prev, { product, quantity: qty }];
-      }
-      return prev.map((entry, i) =>
-        i === idx
-          ? { product, quantity: Math.min(99, entry.quantity + qty) }
-          : entry,
+      const line = prev.find((entry) => cartLineKey(entry) === key);
+      if (!line) return prev;
+      return addLine(
+        prev.filter((entry) => entry !== line),
+        { ...line, size },
       );
     });
   }, []);
 
-  const updateQuantity = useCallback((productId: string, quantity: number) => {
-    if (quantity <= 0) {
-      setItems((prev) => prev.filter((entry) => entry.product.id !== productId));
-      return;
-    }
-    const clamped = Math.max(1, Math.min(99, Math.floor(quantity)));
-    setItems((prev) =>
-      prev.map((entry) =>
-        entry.product.id === productId ? { ...entry, quantity: clamped } : entry,
-      ),
-    );
+  const removeFromCart = useCallback((key: string) => {
+    setItems((prev) => prev.filter((entry) => cartLineKey(entry) !== key));
   }, []);
 
-  const removeFromCart = useCallback((productId: string) => {
-    setItems((prev) => prev.filter((entry) => entry.product.id !== productId));
-  }, []);
-
-  const clearCart = useCallback(() => {
-    setItems([]);
-  }, []);
-
-  const itemCount = useMemo(
-    () => items.reduce((sum, entry) => sum + entry.quantity, 0),
-    [items],
+  const startPayment = useCallback(
+    async (checkoutId: string) => {
+      if (!userId) return;
+      const lines = items.map((entry) => ({ key: cartLineKey(entry), quantity: entry.quantity }));
+      await AsyncStorage.setItem(paymentKey(userId), JSON.stringify({ checkoutId, lines })).catch(() => undefined);
+    },
+    [items, userId],
   );
 
-  const subtotal = useMemo(
-    () =>
-      items.reduce((sum, entry) => {
-        const unit = effectivePrice(entry.product) ?? 0;
-        return sum + unit * entry.quantity;
-      }, 0),
-    [items],
+  const pendingPayment = useCallback(
+    async () => (userId ? ((await readPayment(userId))?.checkoutId ?? null) : null),
+    [userId],
   );
+
+  const endPayment = useCallback(
+    async (paid: boolean) => {
+      if (!userId) return;
+      const payment = await readPayment(userId);
+      if (paid && payment) setItems((prev) => withoutBought(prev, payment.lines));
+      await AsyncStorage.removeItem(paymentKey(userId)).catch(() => undefined);
+    },
+    [userId],
+  );
+
+  const itemCount = useMemo(() => items.reduce((sum, entry) => sum + entry.quantity, 0), [items]);
+  const subtotal = useMemo(() => cartTotalCents(items) / 100, [items]);
 
   const value = useMemo<CartContextValue>(
     () => ({
@@ -141,10 +192,26 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       subtotal,
       addToCart,
       updateQuantity,
+      setSize,
       removeFromCart,
-      clearCart,
+      refreshCart,
+      startPayment,
+      pendingPayment,
+      endPayment,
     }),
-    [items, itemCount, subtotal, addToCart, updateQuantity, removeFromCart, clearCart],
+    [
+      items,
+      itemCount,
+      subtotal,
+      addToCart,
+      updateQuantity,
+      setSize,
+      removeFromCart,
+      refreshCart,
+      startPayment,
+      pendingPayment,
+      endPayment,
+    ],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
@@ -152,19 +219,4 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
 export function useCart() {
   return useContext(CartContext);
-}
-
-/** The saved cart, without anything that can't be read. */
-export function readCart(raw: string | null): CartItem[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return (parsed as Partial<CartItem>[]).filter(
-      (entry): entry is CartItem =>
-        typeof entry?.product?.id === 'string' && Number.isInteger(entry.quantity) && (entry.quantity ?? 0) > 0,
-    );
-  } catch {
-    return [];
-  }
 }

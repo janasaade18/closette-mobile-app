@@ -37,3 +37,7 @@ Set these in Vercel:
 Set this in the mobile app env so brand and admin accounts on the phone can open the portal:
 
 - `EXPO_PUBLIC_PORTAL_URL` — the public portal URL, for example the Vercel deployment URL
+
+## Payments
+
+Stripe sends people back to this site: shoppers to `/payment-done`, brands to `/brand/finance`. Give its address to the payment functions as `PORTAL_URL`. The rest of the setup is in `docs/payments.md` in the backend repository.

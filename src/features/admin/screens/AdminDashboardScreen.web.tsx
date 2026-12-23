@@ -218,7 +218,7 @@ export default function AdminDashboardScreen() {
               <StatTile label="Total users" value={summary.totalUsers} isWide={isWide} />
               <StatTile label="Active brands" value={summary.activeBrands} isWide={isWide} />
               <StatTile label="Live products" value={summary.liveProducts} isWide={isWide} />
-              <StatTile label="Buy clicks (30d)" value={summary.buyClicks30d} isWide={isWide} />
+              <StatTile label="Paid orders (30d)" value={summary.ordersPaid30d} isWide={isWide} />
               <StatTile label="Try-ons (30d)" value={summary.tryOns30d} isWide={isWide} />
             </View>
 
@@ -394,7 +394,7 @@ export default function AdminDashboardScreen() {
             </View>
 
             <View style={styles.panel}>
-              <Text style={styles.panelTitle}>Buy clicks & Try-ons per day</Text>
+              <Text style={styles.panelTitle}>Paid orders and try-ons per day</Text>
               <Text style={styles.panelMeta}>Shopper activity over the last 30 days</Text>
               <View style={styles.chartWrap}>
                 <ResponsiveContainer width="100%" height={260}>
@@ -421,8 +421,8 @@ export default function AdminDashboardScreen() {
                     <Legend wrapperStyle={{ fontSize: 13 }} />
                     <Line
                       type="monotone"
-                      dataKey="buyClicks"
-                      name="Buy clicks"
+                      dataKey="ordersPaid"
+                      name="Paid orders"
                       stroke="#C87941"
                       strokeWidth={2.5}
                       dot={false}

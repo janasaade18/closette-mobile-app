@@ -1322,7 +1322,7 @@ export default function MuseChatScreen() {
 
       <FeaturedProductSheet
         product={shopProduct}
-        buySource="muse"
+        source="muse"
         onClose={() => setShopProduct(null)}
       />
       {user?.id ? (

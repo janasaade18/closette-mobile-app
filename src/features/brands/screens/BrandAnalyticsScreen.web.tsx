@@ -20,10 +20,12 @@ import {
   buildAnalyticsCsv,
   downloadCsvWeb,
   fetchBrandProductStats,
-  formatCtr,
+  fetchSalesBySource,
+  formatConversion,
   summarizeProductStats,
   type AnalyticsRange,
   type ProductStatRow,
+  type SourceSales,
 } from '@/features/brands/analyticsApi';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
 import {
@@ -41,7 +43,7 @@ const RANGES: { id: AnalyticsRange; label: string }[] = [
 ];
 
 type StatusFilter = 'all' | 'featured' | 'active' | 'hidden' | 'active_events';
-type SortBy = 'views' | 'buyClicks' | 'ctr' | 'tryOns' | 'museSuggestions' | 'name';
+type SortBy = 'views' | 'cartAdds' | 'ordersPaid' | 'conversion' | 'tryOns' | 'museSuggestions' | 'name';
 
 const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -53,8 +55,9 @@ const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
 
 const SORT_OPTIONS: { id: SortBy; label: string }[] = [
   { id: 'views', label: 'Views' },
-  { id: 'buyClicks', label: 'Buy clicks' },
-  { id: 'ctr', label: 'CTR' },
+  { id: 'cartAdds', label: 'Added to cart' },
+  { id: 'ordersPaid', label: 'Paid orders' },
+  { id: 'conversion', label: 'Conversion' },
   { id: 'tryOns', label: 'Try-ons' },
   { id: 'museSuggestions', label: 'Muse' },
   { id: 'name', label: 'Name' },
@@ -76,6 +79,7 @@ export default function BrandAnalyticsScreen() {
     unitsSold: 0,
     totalRevenue: 0,
   });
+  const [sources, setSources] = useState<SourceSales[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,12 +89,14 @@ export default function BrandAnalyticsScreen() {
     try {
       setError(null);
       const win = analyticsDateWindow(range);
-      const [stats, rev] = await Promise.all([
+      const [stats, rev, bySource] = await Promise.all([
         fetchBrandProductStats(brandId, range, win),
         fetchBrandRevenueSummary(brandId, { from: win.from, to: win.to }),
+        fetchSalesBySource(brandId, win),
       ]);
       setRows(stats);
       setRevenue(rev);
+      setSources(bySource);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -129,7 +135,7 @@ export default function BrandAnalyticsScreen() {
       if (statusFilter === 'hidden' && row.isActive) return false;
       if (
         statusFilter === 'active_events' &&
-        row.views + row.buyClicks + row.tryOns + row.museSuggestions === 0
+        row.views + row.cartAdds + row.ordersPaid + row.tryOns + row.museSuggestions === 0
       ) {
         return false;
       }
@@ -352,18 +358,34 @@ export default function BrandAnalyticsScreen() {
               <MiniMetric label="Orders" value={String(revenue.orderCount)} />
               <MiniMetric label="Matching products" value={String(filteredRows.length)} />
               <MiniMetric label="Views" value={String(summary.views)} />
-              <MiniMetric label="Buy clicks" value={String(summary.buyClicks)} />
-              <MiniMetric label="CTR" value={formatCtr(summary.buyClicks, summary.views)} />
+              <MiniMetric label="Added to cart" value={String(summary.cartAdds)} />
+              <MiniMetric label="Orders placed" value={String(summary.ordersPlaced)} />
+              <MiniMetric label="Paid" value={String(summary.ordersPaid)} />
+              <MiniMetric label="Conversion" value={formatConversion(summary.ordersPaid, summary.views)} />
               <MiniMetric label="Try-ons" value={String(summary.tryOns)} />
               <MiniMetric label="Muse suggestions" value={String(summary.museSuggestions)} />
             </View>
+
+            {sources.length > 0 ? (
+              <View style={styles.sources}>
+                <Text style={styles.sourcesTitle}>Where paid orders came from</Text>
+                {sources.map((item) => (
+                  <View key={item.source} style={styles.sourceRow}>
+                    <Text style={styles.sourceName}>{item.source}</Text>
+                    <Text style={styles.sourceValue}>
+                      {item.orders} {item.orders === 1 ? 'order' : 'orders'} · {formatCurrency(item.sales)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
 
             {filteredRows.length === 0 ? (
               <StatusBlock
                 title={rows.length === 0 ? 'No products yet' : 'No matching products'}
                 body={
                   rows.length === 0
-                    ? 'Add products in Catalog to start tracking views, Buy clicks, try-ons, and Muse suggestions.'
+                    ? 'Add products in Catalog to start tracking views, orders, try-ons, and Muse suggestions.'
                     : 'Adjust or reset your product filters to view analytics.'
                 }
               />
@@ -372,8 +394,10 @@ export default function BrandAnalyticsScreen() {
                 <View style={styles.tableHeader}>
                   <Text style={[styles.th, styles.colProduct]}>Product</Text>
                   <Text style={[styles.th, styles.colNum]}>Views</Text>
-                  <Text style={[styles.th, styles.colNum]}>Buy clicks</Text>
-                  <Text style={[styles.th, styles.colNum]}>CTR</Text>
+                  <Text style={[styles.th, styles.colNum]}>In cart</Text>
+                  <Text style={[styles.th, styles.colNum]}>Placed</Text>
+                  <Text style={[styles.th, styles.colNum]}>Paid</Text>
+                  <Text style={[styles.th, styles.colNum]}>Conversion</Text>
                   <Text style={[styles.th, styles.colNum]}>Try-ons</Text>
                   <Text style={[styles.th, styles.colNum]}>Muse</Text>
                 </View>
@@ -405,9 +429,11 @@ export default function BrandAnalyticsScreen() {
                       </View>
                     </View>
                     <Text style={[styles.td, styles.colNum]}>{row.views}</Text>
-                    <Text style={[styles.tdStrong, styles.colNum]}>{row.buyClicks}</Text>
+                    <Text style={[styles.td, styles.colNum]}>{row.cartAdds}</Text>
+                    <Text style={[styles.td, styles.colNum]}>{row.ordersPlaced}</Text>
+                    <Text style={[styles.tdStrong, styles.colNum]}>{row.ordersPaid}</Text>
                     <Text style={[styles.td, styles.colNum]}>
-                      {formatCtr(row.buyClicks, row.views)}
+                      {formatConversion(row.ordersPaid, row.views)}
                     </Text>
                     <Text style={[styles.td, styles.colNum]}>{row.tryOns}</Text>
                     <Text style={[styles.td, styles.colNum]}>{row.museSuggestions}</Text>
@@ -445,8 +471,8 @@ export default function BrandAnalyticsScreen() {
                     </View>
                     <View style={styles.cardMetrics}>
                       <MiniMetric label="Views" value={String(row.views)} />
-                      <MiniMetric label="Buy" value={String(row.buyClicks)} />
-                      <MiniMetric label="CTR" value={formatCtr(row.buyClicks, row.views)} />
+                      <MiniMetric label="In cart" value={String(row.cartAdds)} />
+                      <MiniMetric label="Paid" value={String(row.ordersPaid)} />
                       <MiniMetric label="Try-ons" value={String(row.tryOns)} />
                       <MiniMetric label="Muse" value={String(row.museSuggestions)} />
                     </View>
@@ -471,6 +497,18 @@ function MiniMetric({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  sources: {
+    padding: 18,
+    borderRadius: 20,
+    backgroundColor: Colors.light.backgroundElement,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    gap: 10,
+  },
+  sourcesTitle: { fontFamily: Typeface.display, fontSize: 18, color: Colors.light.primary },
+  sourceRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  sourceName: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.primary },
+  sourceValue: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
   safe: { flex: 1, backgroundColor: Colors.light.canvas },
   content: { paddingHorizontal: PageGutter, paddingTop: 18, paddingBottom: 48, gap: 14 },
   header: {

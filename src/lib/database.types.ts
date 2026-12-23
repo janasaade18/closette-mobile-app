@@ -83,7 +83,6 @@ export type BrandProductRow = {
   is_active: boolean;
   is_featured: boolean;
   featured_at: string | null;
-  affiliate_url: string | null;
   sale_price?: number | string | null;
   sale_starts_at?: string | null;
   sale_ends_at?: string | null;
@@ -107,7 +106,22 @@ export type ProductOrderStatus =
   | 'confirmed'
   | 'shipped'
   | 'delivered'
-  | 'cancelled';
+  | 'cancelled'
+  | 'returned';
+
+/** before_payments: placed before the app took payments. */
+export type PaymentStatus =
+  | 'before_payments'
+  | 'unpaid'
+  | 'expired'
+  | 'failed'
+  | 'paid'
+  | 'refunding'
+  | 'refund_failed'
+  | 'refunded';
+
+/** Where in the app the product was added to the cart. */
+export type OrderSource = 'shop' | 'muse' | 'try_on' | 'featured' | 'brand_page';
 
 export type ProductOrderRow = {
   id: string;
@@ -129,18 +143,91 @@ export type ProductOrderRow = {
   status: ProductOrderStatus;
   is_read_by_admin: boolean;
   created_at: string;
+  checkout_id: string | null;
+  payment_status: PaymentStatus;
+  size: string | null;
+  source: OrderSource | null;
+  paid_at: string | null;
+  delivered_at: string | null;
+  problem_status: 'open' | 'resolved' | null;
+  problem_note: string | null;
+  refund_error: string | null;
 };
 
-export type ProductOrderInsert = {
-  product_id: string;
-  quantity?: number;
-  unit_price?: number;
-  total_amount?: number;
-  customer_name: string;
-  customer_phone: string;
-  customer_location: string;
-  customer_email?: string | null;
-  notes?: string | null;
+export type OrderAlertRow = {
+  id: string;
+  order_id: string;
+  brand_id: string | null;
+  kind: 'new' | 'cancelled' | 'returned' | 'problem';
+  created_at: string;
+};
+
+export type PayoutRow = {
+  id: string;
+  brand_id: string | null;
+  brand_name: string;
+  order_id: string | null;
+  method: 'stripe' | 'bank_transfer' | 'cash' | 'other' | 'deducted';
+  amount_cents: number;
+  reversed_cents: number;
+  status: 'sending' | 'paid' | 'failed' | 'cancelled';
+  paid_on: string | null;
+  reference: string | null;
+  failure_reason: string | null;
+  created_at: string;
+};
+
+export type StripeStatus = 'not_connected' | 'details_needed' | 'ready';
+
+export type FinanceByBrandRpcRow = {
+  brand_id: string;
+  brand_name: string;
+  commission_rate: number | string;
+  stripe_status: StripeStatus;
+  payouts_paused: boolean;
+  order_count: number;
+  sales_cents: number;
+  refunds_cents: number;
+  commission_cents: number;
+  pending_cents: number;
+  on_hold_cents: number;
+  ready_cents: number;
+  paid_out_cents: number;
+};
+
+export type FinanceOrderRpcRow = {
+  order_id: string;
+  brand_id: string | null;
+  brand_name: string;
+  product_name: string;
+  size: string | null;
+  quantity: number;
+  source: OrderSource | null;
+  paid_at: string;
+  delivered_at: string | null;
+  order_status: ProductOrderStatus;
+  payment_status: PaymentStatus;
+  problem_status: 'open' | 'resolved' | null;
+  total_cents: number;
+  commission_rate: number | string;
+  commission_cents: number;
+  brand_cents: number;
+  owed_cents: number;
+  money_status: 'pending' | 'on_hold' | 'ready' | 'paid_out' | 'refunded' | 'owes_closette';
+};
+
+export type BrandStatementRpcRow = {
+  opening_cents: number;
+  sales_cents: number;
+  refunds_cents: number;
+  payouts_cents: number;
+  closing_cents: number;
+};
+
+export type BrandSalesBySourceRpcRow = {
+  source: OrderSource | 'other';
+  order_count: number;
+  sales_cents: number;
 };
 
 export type AdminRevenueByBrandRpcRow = {
@@ -188,7 +275,7 @@ export type AdminAuditLogRow = {
   id: string;
   admin_id: string | null;
   action: string;
-  target_type: 'brand' | 'product' | 'user' | 'application';
+  target_type: 'brand' | 'product' | 'user' | 'application' | 'order';
   target_id: string;
   details: Record<string, unknown>;
   created_at: string;
@@ -198,7 +285,7 @@ export type AdminDashboardSummaryRpcRow = {
   total_users: number;
   active_brands: number;
   live_products: number;
-  buy_clicks_30d: number;
+  orders_paid_30d: number;
   try_ons_30d: number;
   pending_applications: number;
   failed_tryons_today: number;
@@ -207,11 +294,11 @@ export type AdminDashboardSummaryRpcRow = {
 export type AdminDashboardDailyRpcRow = {
   day: string;
   signups: number;
-  buy_clicks: number;
+  orders_paid: number;
   try_ons: number;
 };
 
-export type ProductEventType = 'view' | 'buy_click' | 'try_on' | 'muse_suggested';
+export type ProductEventType = 'view' | 'add_to_cart' | 'try_on' | 'muse_suggested';
 
 export type ProductEventSource =
   | 'shop'
@@ -303,7 +390,9 @@ export type BrandProductStatsRpcRow = {
   image_path: string | null;
   image_url: string | null;
   views: number;
-  buy_clicks: number;
+  cart_adds: number;
+  orders_placed: number;
+  orders_paid: number;
   try_ons: number;
   muse_suggestions: number;
 };
@@ -311,7 +400,7 @@ export type BrandProductStatsRpcRow = {
 export type BrandDailyEventRpcRow = {
   day: string;
   views: number;
-  buy_clicks: number;
+  orders_paid: number;
   try_ons: number;
   muse_suggestions: number;
 };
@@ -421,11 +510,11 @@ export type Database = {
         Partial<AdminAuditLogRow>,
         Partial<AdminAuditLogRow>
       >;
-      product_orders: Table<
-        ProductOrderRow,
-        ProductOrderInsert,
-        Partial<ProductOrderRow>
-      >;
+      product_orders: Table<ProductOrderRow>;
+      order_alerts: Table<OrderAlertRow>;
+      checkouts: Table<{ id: string; status: string; receipt_url: string | null; created_at: string }>;
+      payouts: Table<PayoutRow>;
+      payment_settings: Table<{ id: boolean; hold_days: number }>;
       muse_user_memory: Table<MuseUserMemoryRow>;
       muse_chat_threads: Table<MuseChatThreadRow>;
       muse_chat_messages: Table<MuseChatMessageRow>;
@@ -479,6 +568,37 @@ export type Database = {
         };
         Returns: AdminRevenueByBrandRpcRow[];
       };
+      finance_by_brand: {
+        Args: { p_brand_id?: string | null; p_from?: string | null; p_to?: string | null };
+        Returns: FinanceByBrandRpcRow[];
+      };
+      finance_orders: {
+        Args: { p_brand_id?: string | null; p_from?: string | null; p_to?: string | null };
+        Returns: FinanceOrderRpcRow[];
+      };
+      brand_statement: {
+        Args: { p_brand_id: string; p_from: string; p_to: string };
+        Returns: BrandStatementRpcRow[];
+      };
+      brand_sales_by_source: {
+        Args: { p_brand_id: string; p_from?: string | null; p_to?: string | null };
+        Returns: BrandSalesBySourceRpcRow[];
+      };
+      admin_record_payout: {
+        Args: {
+          p_brand_id: string;
+          p_amount_cents: number;
+          p_paid_on: string;
+          p_method: string;
+          p_reference: string | null;
+        };
+        Returns: string;
+      };
+      admin_set_commission: { Args: { p_brand_id: string; p_rate: number }; Returns: null };
+      admin_pause_payouts: { Args: { p_brand_id: string; p_paused: boolean }; Returns: null };
+      admin_set_hold_days: { Args: { p_days: number }; Returns: null };
+      admin_release_problem: { Args: { p_order_id: string }; Returns: null };
+      report_order_problem: { Args: { p_order_id: string; p_note: string }; Returns: null };
       brand_revenue_summary: {
         Args: {
           p_brand_id: string;

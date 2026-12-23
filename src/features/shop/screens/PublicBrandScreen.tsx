@@ -249,7 +249,7 @@ export default function PublicBrandScreen() {
 
       <FeaturedProductSheet
         product={selectedProduct}
-        buySource="brand_page"
+        source="brand_page"
         onClose={() => setSelectedProduct(null)}
       />
       <FloatingCartButton bottom={28} />

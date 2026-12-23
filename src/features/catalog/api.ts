@@ -130,7 +130,6 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
     isActive: row.is_active,
     isFeatured: Boolean(row.is_featured),
     featuredAt: row.featured_at ?? null,
-    affiliateUrl: row.affiliate_url ?? null,
     salePrice: money(row.sale_price ?? null),
     saleStartsAt: row.sale_starts_at ?? null,
     saleEndsAt: row.sale_ends_at ?? null,
@@ -165,7 +164,6 @@ export function mapProductForShop(
     necklaceLengthMm: null,
     necklaceWidthMm: null,
     pendantDiameterMm: null,
-    affiliateUrl: product.affiliateUrl,
     // Keep jewelryKind + tryOnEnabled for Shop/AR eligibility; strip measure internals.
   };
 }
@@ -386,7 +384,6 @@ export type BulkProductInput = {
   price: number | null;
   category: string | null;
   imageUrl: string | null;
-  affiliateUrl: string | null;
   salePrice: number | null;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
@@ -410,7 +407,6 @@ export async function bulkCreateProducts(
     category: row.category?.trim() || null,
     image_path: null,
     image_url: row.imageUrl?.trim() || null,
-    affiliate_url: row.affiliateUrl?.trim() || null,
     sale_price: row.salePrice,
     sale_starts_at: row.saleStartsAt,
     sale_ends_at: row.saleEndsAt,
@@ -747,7 +743,6 @@ export async function createProduct(input: {
   styleTags?: string[];
   sizes?: string[];
   correctedFields?: string[];
-  affiliateUrl?: string | null;
   salePrice?: number | null;
   saleStartsAt?: string | null;
   saleEndsAt?: string | null;
@@ -779,7 +774,6 @@ export async function createProduct(input: {
       category: input.category,
       image_path: null,
       is_active: true,
-      affiliate_url: input.affiliateUrl?.trim() || null,
       sale_price: input.salePrice ?? null,
       sale_starts_at: input.saleStartsAt ?? null,
       sale_ends_at: input.saleEndsAt ?? null,
@@ -852,7 +846,6 @@ export async function updateProduct(input: {
   sizes?: string[];
   correctedFields?: string[];
   isActive: boolean;
-  affiliateUrl?: string | null;
   salePrice?: number | null;
   saleStartsAt?: string | null;
   saleEndsAt?: string | null;
@@ -912,9 +905,6 @@ export async function updateProduct(input: {
       // The link would still win over the photo that was just uploaded.
       ...(input.imageUri ? { image_url: null } : {}),
       measure_image_path: measureImagePath,
-      ...(input.affiliateUrl !== undefined
-        ? { affiliate_url: input.affiliateUrl?.trim() || null }
-        : {}),
       ...(input.salePrice !== undefined ? { sale_price: input.salePrice } : {}),
       ...(input.saleStartsAt !== undefined
         ? { sale_starts_at: input.saleStartsAt }
