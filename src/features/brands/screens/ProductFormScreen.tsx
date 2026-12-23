@@ -19,7 +19,6 @@ import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { goBackOr } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
-import { isBrandBuyUrl } from '@/features/brands/buyLink';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
 import {
   formatSizeLabel,
@@ -110,8 +109,6 @@ export default function ProductFormScreen() {
   const [saleStartsAt, setSaleStartsAt] = useState('');
   const [saleEndsAt, setSaleEndsAt] = useState('');
   const [saleError, setSaleError] = useState<string | null>(null);
-  const [affiliateUrl, setAffiliateUrl] = useState('');
-  const [affiliateError, setAffiliateError] = useState<string | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [subcategory, setSubcategory] = useState('');
   const [primaryColor, setPrimaryColor] = useState('');
@@ -171,7 +168,6 @@ export default function ProductFormScreen() {
           setSalePrice(product.salePrice == null ? '' : String(product.salePrice));
           setSaleStartsAt(toDateInput(product.saleStartsAt));
           setSaleEndsAt(toDateInput(product.saleEndsAt));
-          setAffiliateUrl(product.affiliateUrl ?? '');
           setCategory(product.category);
           setSubcategory(product.subcategory ?? '');
           setPrimaryColor(product.primaryColor ?? '');
@@ -296,14 +292,8 @@ export default function ProductFormScreen() {
       );
       return;
     }
-    const trimmedLink = affiliateUrl.trim();
-    if (trimmedLink && !isBrandBuyUrl(trimmedLink)) {
-      setAffiliateError('Enter a link that starts with https://');
-      return;
-    }
     setBusy(true);
     setError(null);
-    setAffiliateError(null);
     setSaleError(null);
     setProgress(0);
     try {
@@ -320,7 +310,6 @@ export default function ProductFormScreen() {
         return;
       }
       const jewelryFields = jewelryPayload();
-      const nextLink = trimmedLink || null;
       const nextDetected: DetectedFieldValues = {
         subcategory: subcategory.trim() || null,
         primaryColor: primaryColor.trim() || null,
@@ -349,7 +338,6 @@ export default function ProductFormScreen() {
           sizes: validSizes,
           correctedFields: nextCorrectedFields,
           isActive: existing.isActive,
-          affiliateUrl: nextLink,
           salePrice: saleCheck.salePrice,
           saleStartsAt: saleCheck.saleStartsAt,
           saleEndsAt: saleCheck.saleEndsAt,
@@ -373,7 +361,6 @@ export default function ProductFormScreen() {
           styleTags: normalizeStyleTags(styleTags),
           sizes: validSizes,
           correctedFields: nextCorrectedFields,
-          affiliateUrl: nextLink,
           salePrice: saleCheck.salePrice,
           saleStartsAt: saleCheck.saleStartsAt,
           saleEndsAt: saleCheck.saleEndsAt,
@@ -385,15 +372,7 @@ export default function ProductFormScreen() {
       }
       goBackOr(router, '/brand/catalog');
     } catch (err) {
-      const message =
-        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
-          ? err.message
-          : '';
-      if (message.includes('brand_products_affiliate_url_check')) {
-        setAffiliateError('Enter a link that starts with https://');
-      } else {
-        setError(authErrorMessage(err));
-      }
+      setError(authErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -633,20 +612,6 @@ export default function ProductFormScreen() {
           />
           {saleError ? <Text style={styles.error}>{saleError}</Text> : null}
         </View>
-        <Field
-          label="Product link"
-          value={affiliateUrl}
-          onChangeText={(value) => {
-            setAffiliateUrl(value);
-            setAffiliateError(null);
-          }}
-          placeholder="https://yourbrand.com/product"
-          keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Text style={styles.helper}>Buy in the Closette app opens this page.</Text>
-        {affiliateError ? <Text style={styles.error}>{affiliateError}</Text> : null}
         <View style={styles.categories}>
           {PRODUCT_CATEGORIES.map((item) => (
             <Pressable

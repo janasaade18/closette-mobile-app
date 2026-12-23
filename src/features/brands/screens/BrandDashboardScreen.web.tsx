@@ -21,7 +21,6 @@ import {
   analyticsDateWindow,
   fetchBrandDailySeries,
   fetchBrandProductStats,
-  formatCtr,
   summarizeProductStats,
   type AnalyticsRange,
   type DailyEventPoint,
@@ -96,7 +95,7 @@ export default function BrandDashboardScreen() {
   const topFive = useMemo(() => {
     return [...rows]
       .sort((a, b) => {
-        if (b.buyClicks !== a.buyClicks) return b.buyClicks - a.buyClicks;
+        if (b.ordersPaid !== a.ordersPaid) return b.ordersPaid - a.ordersPaid;
         if (b.views !== a.views) return b.views - a.views;
         return a.productName.localeCompare(b.productName);
       })
@@ -156,7 +155,7 @@ export default function BrandDashboardScreen() {
               <SummaryTile label="Orders" value={revenue.orderCount} />
               <SummaryTile label="Products live" value={summary.productsLive} />
               <SummaryTile label="Views" value={summary.views} />
-              <SummaryTile label="Buy clicks" value={summary.buyClicks} />
+              <SummaryTile label="Added to cart" value={summary.cartAdds} />
               <SummaryTile label="Try-ons" value={summary.tryOns} />
             </View>
 
@@ -166,7 +165,7 @@ export default function BrandDashboardScreen() {
                   No activity yet. Featured products get seen first.
                 </Text>
                 <Text style={styles.emptyBody}>
-                  Once shoppers view, try on, or tap Buy on your pieces, daily trends and top performers appear here.
+                  Once shoppers view, try on, or buy your pieces, daily trends and top performers appear here.
                 </Text>
                 <Pressable
                   accessibilityRole="button"
@@ -178,7 +177,7 @@ export default function BrandDashboardScreen() {
             ) : (
               <>
                 <View style={styles.panel}>
-                  <Text style={styles.panelTitle}>Views & Buy clicks per day</Text>
+                  <Text style={styles.panelTitle}>Views and paid orders per day</Text>
                   <Text style={styles.panelMeta}>Daily totals over the last 30 days</Text>
                   <View style={styles.chartWrap}>
                     <ResponsiveContainer width="100%" height={280}>
@@ -216,8 +215,8 @@ export default function BrandDashboardScreen() {
                         />
                         <Line
                           type="monotone"
-                          dataKey="buyClicks"
-                          name="Buy clicks"
+                          dataKey="ordersPaid"
+                          name="Paid orders"
                           stroke="#C87941"
                           strokeWidth={2.5}
                           dot={false}
@@ -229,7 +228,7 @@ export default function BrandDashboardScreen() {
                 </View>
 
                 <View style={styles.panel}>
-                  <Text style={styles.panelTitle}>Top 5 products by Buy clicks</Text>
+                  <Text style={styles.panelTitle}>Top 5 products by paid orders</Text>
                   <View style={styles.topList}>
                     {topFive.map((item, idx) => (
                       <Pressable
@@ -253,12 +252,12 @@ export default function BrandDashboardScreen() {
                             {item.productName}
                           </Text>
                           <Text style={styles.topMeta} numberOfLines={1}>
-                            {item.views} views · {formatCtr(item.buyClicks, item.views)} CTR · {item.tryOns} try-ons
+                            {item.views} views · {item.cartAdds} added to cart · {item.tryOns} try-ons
                           </Text>
                         </View>
                         <View style={styles.topMetric}>
-                          <Text style={styles.topCount}>{item.buyClicks}</Text>
-                          <Text style={styles.topCountLabel}>Buy clicks</Text>
+                          <Text style={styles.topCount}>{item.ordersPaid}</Text>
+                          <Text style={styles.topCountLabel}>Paid orders</Text>
                         </View>
                       </Pressable>
                     ))}

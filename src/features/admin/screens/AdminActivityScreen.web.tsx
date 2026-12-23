@@ -31,6 +31,12 @@ const ACTION_LABELS: Record<string, string> = {
   user_activated: 'Reactivated user',
   user_deleted: 'Deleted user',
   user_password_reset: 'Reset user password',
+  payout_recorded: 'Recorded payout',
+  payouts_paused: 'Paused payouts',
+  payouts_resumed: 'Resumed payouts',
+  commission_changed: 'Changed commission',
+  order_refunded: 'Refunded order',
+  problem_released: 'Closed order problem',
 };
 
 const ACTION_FILTERS = [
@@ -48,6 +54,9 @@ const ACTION_FILTERS = [
   { id: 'product_unfeatured', label: 'Product unfeatured' },
   { id: 'user_deactivated', label: 'User deactivated' },
   { id: 'user_deleted', label: 'User deleted' },
+  { id: 'payout_recorded', label: 'Payout recorded' },
+  { id: 'commission_changed', label: 'Commission changed' },
+  { id: 'order_refunded', label: 'Order refunded' },
 ];
 
 const RANGES: { id: AnalyticsRange; label: string }[] = [
@@ -73,7 +82,11 @@ function detailSummary(entry: AdminAuditLogRow): string {
       ? d.reason
       : typeof d.reject_reason === 'string'
         ? d.reject_reason
-        : '';
+        : typeof d.from === 'number' && typeof d.to === 'number'
+          ? `${d.from}% to ${d.to}%`
+          : typeof d.amount === 'number'
+            ? `$${d.amount.toFixed(2)}`
+            : '';
   if (name && reason) return `${name} — ${reason}`;
   if (name) return name;
   if (reason) return reason;
@@ -131,7 +144,9 @@ export default function AdminActivityScreen() {
   }, [admins]);
 
   const openTarget = (entry: AdminAuditLogRow) => {
-    if (entry.target_type === 'brand') {
+    if (entry.target_type === 'order') {
+      router.navigate('/admin/orders');
+    } else if (entry.target_type === 'brand') {
       router.push({ pathname: '/admin/brand/[brandId]', params: { brandId: entry.target_id } });
     } else if (entry.target_type === 'user') {
       router.push({ pathname: '/admin/user/[userId]', params: { userId: entry.target_id } });

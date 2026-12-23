@@ -16,7 +16,6 @@ import {
   setProductFeatured,
   setProductOutOfStock,
 } from '@/features/catalog/api';
-import { isBrandBuyUrl } from '@/features/brands/buyLink';
 import { canFeatureMore } from '@/features/catalog/featured';
 import { isOnSale, isSaleScheduled } from '@/features/catalog/sale';
 import { PhotoStatus } from '@/features/catalog/components/PhotoStatus';
@@ -243,9 +242,6 @@ export default function BrandCatalogScreen() {
                           Hidden by Closette: {product.hiddenReason ?? 'Moderation review'}
                         </Text>
                       ) : null}
-                      {!isBrandBuyUrl(product.affiliateUrl) ? (
-                        <Text style={styles.noBuyLink}>No buy link</Text>
-                      ) : null}
                     </View>
                   </Pressable>
                   <View style={styles.cardActionRow}>
@@ -322,9 +318,6 @@ export default function BrandCatalogScreen() {
                         <Text style={styles.hiddenByClosette}>
                           Hidden by Closette: {product.hiddenReason ?? 'Moderation review'}
                         </Text>
-                      ) : null}
-                      {!isBrandBuyUrl(product.affiliateUrl) ? (
-                        <Text style={styles.noBuyLink}>No buy link</Text>
                       ) : null}
                     </View>
                   </Pressable>
@@ -431,7 +424,6 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { flex: 1, fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
   meta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  noBuyLink: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary, marginTop: 2 },
   badge: {
     paddingHorizontal: 8,
     height: 22,

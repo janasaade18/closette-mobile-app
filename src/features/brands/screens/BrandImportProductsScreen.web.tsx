@@ -38,7 +38,6 @@ type ParsedRow = {
   styleTags: string[];
   sizes: string[];
   imageUrl: string | null;
-  affiliateUrl: string | null;
   salePrice: number | null;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
@@ -56,7 +55,6 @@ const TEMPLATE_ROWS = [
     styles: 'Minimal, Smart casual',
     sizes: 'XS, S, M, L',
     image_url: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800',
-    affiliate_url: 'https://example.com/products/linen-summer-dress',
     sale_price: 69.99,
     sale_starts_at: '',
     sale_ends_at: '',
@@ -71,7 +69,6 @@ const TEMPLATE_ROWS = [
     styles: 'Classic, Smart casual',
     sizes: 'EU 39, EU 40, EU 40.5, EU 41',
     image_url: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?w=800',
-    affiliate_url: 'https://example.com/products/classic-loafers',
     sale_price: '',
     sale_starts_at: '',
     sale_ends_at: '',
@@ -127,9 +124,6 @@ function parseSheetRow(rawRow: Record<string, unknown>, rowNumber: number): Pars
   const imageUrl =
     pickField(normalized, ['image_url', 'image', 'photo', 'photo_url', 'img', 'picture']) ||
     null;
-  const affiliateUrl =
-    pickField(normalized, ['affiliate_url', 'buy_url', 'buy_link', 'url', 'link', 'product_url']) ||
-    null;
   const priceParsed = parseNumberField(pickField(normalized, ['price', 'regular_price', 'amount']));
   const saleParsed = parseNumberField(pickField(normalized, ['sale_price', 'discount_price']));
   const saleStartsAt = parseDateField(pickField(normalized, ['sale_starts_at', 'sale_start']));
@@ -176,7 +170,6 @@ function parseSheetRow(rawRow: Record<string, unknown>, rowNumber: number): Pars
     styleTags: stylesParsed.tags,
     sizes: sizesParsed.sizes,
     imageUrl,
-    affiliateUrl,
     salePrice: saleParsed.value,
     saleStartsAt,
     saleEndsAt,
@@ -256,7 +249,6 @@ export default function BrandImportProductsScreen() {
         styleTags: r.styleTags,
         sizes: r.sizes,
         imageUrl: r.imageUrl,
-        affiliateUrl: r.affiliateUrl,
         salePrice: r.salePrice,
         saleStartsAt: r.saleStartsAt,
         saleEndsAt: r.saleEndsAt,
@@ -300,7 +292,7 @@ export default function BrandImportProductsScreen() {
           <Text style={styles.panelTitle}>1. Prepare or upload your spreadsheet</Text>
           <Text style={styles.panelBody}>
             Supported formats: .xlsx, .xls, or .csv. Columns auto-match: name, description, price,
-            category, gender, styles, sizes, image_url, affiliate_url, sale_price, sale_starts_at,
+            category, gender, styles, sizes, image_url, sale_price, sale_starts_at,
             sale_ends_at, out_of_stock.
           </Text>
           <View style={styles.buttonRow}>
@@ -425,11 +417,6 @@ export default function BrandImportProductsScreen() {
                     {row.description ? (
                       <Text style={styles.rowMeta} numberOfLines={1}>
                         {row.description}
-                      </Text>
-                    ) : null}
-                    {row.affiliateUrl ? (
-                      <Text style={styles.rowMeta} numberOfLines={1}>
-                        Buy link: {row.affiliateUrl}
                       </Text>
                     ) : null}
                   </View>

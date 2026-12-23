@@ -23,12 +23,19 @@ import {
   brandCanMoveOrder,
   buildOrdersCsv,
   buildWhatsAppOrderUrl,
+  countsAsRevenue,
   fetchBrandOrders,
   formatCurrency,
   openWhatsAppChat,
+  orderName,
+  PAYMENT_LABELS,
+  refundAction,
+  refundMessage,
+  refundOrder,
   updateBrandOrderStatus,
   type OrderWithDetails,
 } from '@/features/orders/ordersApi';
+import { confirmAsync, notify } from '@/features/portal/dialog';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 import type { ProductOrderStatus } from '@/lib/database.types';
 
@@ -40,7 +47,11 @@ const STATUSES: ProductOrderStatus[] = [
   'shipped',
   'delivered',
   'cancelled',
+  'returned',
 ];
+
+/** Steps shown as buttons. Cancelling and returning a paid order has its own button. */
+const STEPS: ProductOrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered'];
 
 const STATUS_STYLE: Record<ProductOrderStatus, { bg: string; fg: string }> = {
   pending: { bg: '#FEF0C7', fg: '#B54708' },
@@ -48,6 +59,7 @@ const STATUS_STYLE: Record<ProductOrderStatus, { bg: string; fg: string }> = {
   shipped: { bg: '#EDE9FE', fg: '#5925DC' },
   delivered: { bg: '#ECFDF3', fg: '#067647' },
   cancelled: { bg: '#FEE4E2', fg: '#B42318' },
+  returned: { bg: '#FEE4E2', fg: '#B42318' },
 };
 
 function dateFromForRange(range: DateRange): string | null {
@@ -131,14 +143,14 @@ export default function BrandOrdersScreen() {
   }, [orders, query]);
 
   const pendingCount = useMemo(
-    () => visible.filter((order) => order.status === 'pending').length,
+    () => visible.filter((order) => brandCanMoveOrder(order, 'shipped')).length,
     [visible],
   );
 
   const filteredUnits = useMemo(
     () =>
       visible
-        .filter((order) => order.status !== 'cancelled')
+        .filter(countsAsRevenue)
         .reduce((sum, order) => sum + order.quantity, 0),
     [visible],
   );
@@ -146,7 +158,7 @@ export default function BrandOrdersScreen() {
   const filteredRevenue = useMemo(
     () =>
       visible
-        .filter((order) => order.status !== 'cancelled')
+        .filter(countsAsRevenue)
         .reduce((sum, order) => sum + order.totalAmount, 0),
     [visible],
   );
@@ -171,6 +183,26 @@ export default function BrandOrdersScreen() {
           order.id === orderId ? { ...order, status: nextStatus } : order,
         ),
       );
+    } catch (err) {
+      setError(authErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRefund = async (order: OrderWithDetails, action: 'cancel' | 'return') => {
+    const ok = await confirmAsync(
+      action === 'return' ? 'Return this order?' : 'Cancel this order?',
+      `${order.customerName} gets ${formatCurrency(order.totalAmount)} back for ${order.quantity} × ${orderName(order)}. This can’t be undone.`,
+      action === 'return' ? 'Return and refund' : 'Cancel and refund',
+      true,
+    );
+    if (!ok) return;
+    setBusyId(order.id);
+    setError(null);
+    try {
+      notify('Refund', refundMessage(await refundOrder(order.id)));
+      await load();
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -222,7 +254,7 @@ export default function BrandOrdersScreen() {
             <Text style={styles.summaryValue}>{visible.length}</Text>
           </View>
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>Pending</Text>
+            <Text style={styles.summaryLabel}>To send</Text>
             <Text style={[styles.summaryValue, pendingCount > 0 && styles.pendingValue]}>
               {pendingCount}
             </Text>
@@ -348,7 +380,7 @@ export default function BrandOrdersScreen() {
                     )}
                     <View style={styles.cardInfo}>
                       <View style={styles.titleRow}>
-                        <Text style={styles.productName}>{order.productName}</Text>
+                        <Text style={styles.productName}>{orderName(order)}</Text>
                         <View style={[styles.statusPill, { backgroundColor: pill.bg }]}>
                           <Text style={[styles.statusPillText, { color: pill.fg }]}>
                             {order.status}
@@ -361,7 +393,13 @@ export default function BrandOrdersScreen() {
                           {formatCurrency(order.totalAmount)}
                         </Text>
                       </Text>
-                      <Text style={styles.timeMeta}>{formatDateTime(order.createdAt)}</Text>
+                      <Text style={styles.timeMeta}>
+                        {formatDateTime(order.createdAt)} · {PAYMENT_LABELS[order.paymentStatus]}
+                      </Text>
+                      {order.problemStatus === 'open' ? (
+                        <Text style={styles.problem}>Problem reported: {order.problemNote}</Text>
+                      ) : null}
+                      {order.refundError ? <Text style={styles.problem}>Refund: {order.refundError}</Text> : null}
                     </View>
                     {canWhatsApp ? (
                       <Pressable
@@ -403,16 +441,19 @@ export default function BrandOrdersScreen() {
                   </View>
 
                   <View style={styles.actionsRow}>
-                    {STATUSES.map((status) => (
+                    {(order.paymentStatus === 'before_payments'
+                      ? [...STEPS, 'cancelled' as const]
+                      : STEPS.slice(1)
+                    ).map((status) => (
                       <Pressable
                         key={status}
-                        disabled={busy || !brandCanMoveOrder(order.status, status)}
+                        disabled={busy || !brandCanMoveOrder(order, status)}
                         onPress={() => void handleStatusChange(order.id, status)}
                         style={[
                           styles.statusBtn,
                           order.status === status && styles.statusBtnCurrent,
                           (busy ||
-                            (order.status !== status && !brandCanMoveOrder(order.status, status))) &&
+                            (order.status !== status && !brandCanMoveOrder(order, status))) &&
                             styles.disabled,
                         ]}>
                         <Text
@@ -424,6 +465,15 @@ export default function BrandOrdersScreen() {
                         </Text>
                       </Pressable>
                     ))}
+                    {refundAction(order, 'brand') ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={busy}
+                        onPress={() => void handleRefund(order, 'cancel')}
+                        style={[styles.refundBtn, busy && styles.disabled]}>
+                        <Text style={styles.refundBtnText}>{busy ? 'Working…' : 'Cancel and refund'}</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 </View>
               );
@@ -532,6 +582,16 @@ const styles = StyleSheet.create({
   statusPillText: { fontFamily: Typeface.bodyStrong, fontSize: 11, textTransform: 'capitalize' },
   brandMeta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
   totalStrong: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
+  problem: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: '#B42318' },
+  refundBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FDA29B',
+    backgroundColor: '#FEF3F2',
+  },
+  refundBtnText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: '#B42318' },
   timeMeta: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
   whatsappBtn: {
     paddingHorizontal: 14,

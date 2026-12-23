@@ -3,8 +3,8 @@
 import {
   analyticsDateWindow,
   buildAnalyticsCsv,
-  computeCtr,
-  formatCtr,
+  conversionRate,
+  formatConversion,
   summarizeProductStats,
   type ProductStatRow,
 } from '@/features/brands/analyticsApi';
@@ -31,10 +31,12 @@ const sampleRows: ProductStatRow[] = [
     isFeatured: true,
     imageUrl: null,
     views: 100,
-    buyClicks: 15,
+    cartAdds: 30,
+    ordersPlaced: 18,
+    ordersPaid: 15,
     tryOns: 8,
     museSuggestions: 22,
-    ctr: 0.15,
+    conversion: 0.15,
   },
   {
     productId: 'p2',
@@ -44,18 +46,20 @@ const sampleRows: ProductStatRow[] = [
     isFeatured: false,
     imageUrl: null,
     views: 0,
-    buyClicks: 0,
+    cartAdds: 0,
+    ordersPlaced: 0,
+    ordersPaid: 0,
     tryOns: 0,
     museSuggestions: 3,
-    ctr: 0,
+    conversion: 0,
   },
 ];
 
 describe('analyticsApi helpers', () => {
-  it('computes CTR safely when views is 0', () => {
-    expect(computeCtr(5, 0)).toBe(0);
-    expect(formatCtr(5, 0)).toBe('0.0%');
-    expect(formatCtr(15, 100)).toBe('15.0%');
+  it('computes conversion safely when views is 0', () => {
+    expect(conversionRate(5, 0)).toBe(0);
+    expect(formatConversion(5, 0)).toBe('0.0%');
+    expect(formatConversion(15, 100)).toBe('15.0%');
   });
 
   it('builds consistent 7d, 30d, and all-time windows', () => {
@@ -75,7 +79,7 @@ describe('analyticsApi helpers', () => {
     const summary = summarizeProductStats(sampleRows);
     expect(summary.productsLive).toBe(1);
     expect(summary.views).toBe(100);
-    expect(summary.buyClicks).toBe(15);
+    expect(summary.ordersPaid).toBe(15);
     expect(summary.tryOns).toBe(8);
     expect(summary.museSuggestions).toBe(25);
     expect(summary.hasActivity).toBe(true);
@@ -85,11 +89,11 @@ describe('analyticsApi helpers', () => {
     const csv = buildAnalyticsCsv(sampleRows);
     const lines = csv.split('\r\n');
     expect(lines[0]).toBe(
-      'Product,Category,Status,Views,Buy clicks,CTR,Try-ons,Muse suggestions',
+      'Product,Category,Status,Views,Added to cart,Orders placed,Paid,Views that became paid orders,Try-ons,Muse suggestions',
     );
-    expect(lines[1]).toBe('"Linen Shirt, White",Tops,Live,100,15,15.0%,8,22');
+    expect(lines[1]).toBe('"Linen Shirt, White",Tops,Live,100,30,18,15,15.0%,8,22');
     expect(lines[2]).toBe(
-      '"Leather ""Biker"" Jacket",Outerwear,Hidden,0,0,0.0%,0,3',
+      '"Leather ""Biker"" Jacket",Outerwear,Hidden,0,0,0,0,0.0%,0,3',
     );
   });
 });

@@ -5,11 +5,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
+import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
@@ -17,12 +19,18 @@ import { authErrorMessage } from '@/features/auth/userProfile';
 import {
   cancelMyOrder,
   fetchMyOrders,
+  fetchMyReceipts,
   formatCurrency,
+  orderName,
+  refundAction,
+  refundMessage,
+  refundOrder,
+  reportOrderProblem,
   type OrderWithDetails,
 } from '@/features/orders/ordersApi';
-import { confirmAsync } from '@/features/portal/dialog';
+import { confirmAsync, notify } from '@/features/portal/dialog';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
-import type { ProductOrderStatus } from '@/lib/database.types';
+import type { PaymentStatus, ProductOrderStatus } from '@/lib/database.types';
 
 const STATUS_FILTERS: (ProductOrderStatus | 'all')[] = [
   'all',
@@ -31,6 +39,7 @@ const STATUS_FILTERS: (ProductOrderStatus | 'all')[] = [
   'shipped',
   'delivered',
   'cancelled',
+  'returned',
 ];
 
 const STEPS: ProductOrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered'];
@@ -41,6 +50,14 @@ const STATUS_STYLE: Record<ProductOrderStatus, { bg: string; fg: string; label: 
   shipped: { bg: '#EDE9FE', fg: '#5925DC', label: 'Shipped' },
   delivered: { bg: '#ECFDF3', fg: '#067647', label: 'Delivered' },
   cancelled: { bg: '#FEE4E2', fg: '#B42318', label: 'Cancelled' },
+  returned: { bg: '#FEE4E2', fg: '#B42318', label: 'Returned' },
+};
+
+const PAYMENT_TEXT: Partial<Record<PaymentStatus, string>> = {
+  paid: 'Paid',
+  refunding: 'Refund on its way',
+  refund_failed: 'Refund delayed. Closette is looking into it.',
+  refunded: 'Refunded',
 };
 
 function formatDate(iso: string): string {
@@ -63,22 +80,42 @@ export default function OrderHistoryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
+  const [receipts, setReceipts] = useState<Map<string, string>>(new Map());
+  const [reporting, setReporting] = useState<{ id: string; note: string; busy: boolean } | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [rows, links] = await Promise.all([
+        fetchMyOrders(),
+        // Order history works without receipts.
+        fetchMyReceipts().catch(() => new Map<string, string>()),
+      ]);
+      setOrders(rows);
+      setReceipts(links);
+    } catch (err) {
+      setError(authErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   const handleCancelOrder = async (order: OrderWithDetails) => {
+    const paid = refundAction(order, 'shopper') === 'cancel';
     const ok = await confirmAsync(
       'Cancel order?',
-      `Cancel your order for ${order.quantity} × ${order.productName}? The brand and Closette team will be notified.`,
+      paid
+        ? `Cancel ${order.quantity} × ${orderName(order)}? You’ll get ${formatCurrency(order.totalAmount)} back. Other items you paid for stay ordered.`
+        : `Cancel your order for ${order.quantity} × ${orderName(order)}?`,
       'Cancel order',
     );
     if (!ok) return;
     setCancellingId(order.id);
     setError(null);
     try {
-      await cancelMyOrder(order.id);
-      setOrders((prev) =>
-        prev.map((item) =>
-          item.id === order.id ? { ...item, status: 'cancelled' } : item,
-        ),
-      );
+      if (paid) notify('Order cancelled', refundMessage(await refundOrder(order.id)));
+      else await cancelMyOrder(order.id);
+      await load();
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -86,16 +123,20 @@ export default function OrderHistoryScreen() {
     }
   };
 
-  const load = useCallback(async () => {
+  const sendReport = async () => {
+    if (!reporting) return;
+    setReporting({ ...reporting, busy: true });
     setError(null);
     try {
-      setOrders(await fetchMyOrders());
+      await reportOrderProblem(reporting.id, reporting.note);
+      setReporting(null);
+      notify('Thank you', 'Closette will look into it. The brand isn’t paid until it’s sorted out.');
+      await load();
     } catch (err) {
       setError(authErrorMessage(err));
-    } finally {
-      setLoading(false);
+      setReporting((prev) => (prev ? { ...prev, busy: false } : prev));
     }
-  }, []);
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -133,7 +174,7 @@ export default function OrderHistoryScreen() {
         <View>
           <Text style={styles.title}>Order history</Text>
           <Text style={styles.subtitle}>
-            Track every order live from pending to delivered.
+            Track every order from confirmed to delivered.
           </Text>
         </View>
 
@@ -201,7 +242,7 @@ export default function OrderHistoryScreen() {
                     <View style={styles.cardCopy}>
                       <View style={styles.titleRow}>
                         <Text style={styles.productName} numberOfLines={1}>
-                          {order.productName}
+                          {orderName(order)}
                         </Text>
                         <View style={[styles.statusPill, { backgroundColor: pill.bg }]}>
                           <Text style={[styles.statusPillText, { color: pill.fg }]}>
@@ -215,11 +256,14 @@ export default function OrderHistoryScreen() {
                           {formatCurrency(order.totalAmount)}
                         </Text>
                       </Text>
-                      <Text style={styles.dateMeta}>Ordered {formatDate(order.createdAt)}</Text>
+                      <Text style={styles.dateMeta}>
+                        Ordered {formatDate(order.createdAt)}
+                        {PAYMENT_TEXT[order.paymentStatus] ? ` · ${PAYMENT_TEXT[order.paymentStatus]}` : ''}
+                      </Text>
                     </View>
                   </View>
 
-                  {order.status !== 'cancelled' ? (
+                  {stepIdx >= 0 ? (
                     <View style={styles.stepper}>
                       {STEPS.map((step, idx) => {
                         const reached = stepIdx >= idx;
@@ -244,7 +288,56 @@ export default function OrderHistoryScreen() {
                     ) : null}
                   </View>
 
-                  {order.status === 'pending' ? (
+                  {order.problemStatus ? (
+                    <Text style={styles.problem}>
+                      {order.problemStatus === 'open'
+                        ? `You reported: “${order.problemNote ?? ''}” Closette is looking into it.`
+                        : 'The problem you reported is resolved.'}
+                    </Text>
+                  ) : null}
+
+                  {order.checkoutId && receipts.get(order.checkoutId) ? (
+                    <Pressable
+                      accessibilityRole="link"
+                      onPress={() => void WebBrowser.openBrowserAsync(receipts.get(order.checkoutId as string) as string)}>
+                      <Text style={styles.link}>View receipt</Text>
+                    </Pressable>
+                  ) : null}
+
+                  {reporting?.id === order.id ? (
+                    <View style={styles.reportBox}>
+                      <TextInput
+                        value={reporting.note}
+                        onChangeText={(note) => setReporting({ ...reporting, note })}
+                        placeholder="What’s wrong with your order?"
+                        placeholderTextColor={Colors.light.textSecondary}
+                        multiline
+                        maxLength={500}
+                        style={styles.reportInput}
+                      />
+                      <View style={styles.reportActions}>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={reporting.busy}
+                          onPress={() => void sendReport()}
+                          style={[styles.reportSend, reporting.busy && styles.cancelBtnDisabled]}>
+                          <Text style={styles.reportSendText}>{reporting.busy ? 'Sending…' : 'Send'}</Text>
+                        </Pressable>
+                        <Pressable accessibilityRole="button" onPress={() => setReporting(null)} style={styles.reportClose}>
+                          <Text style={styles.link}>Close</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : order.status === 'delivered' && order.paymentStatus === 'paid' && order.problemStatus !== 'open' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setReporting({ id: order.id, note: '', busy: false })}>
+                      <Text style={styles.link}>Report a problem</Text>
+                    </Pressable>
+                  ) : null}
+
+                  {refundAction(order, 'shopper') ||
+                  (order.paymentStatus === 'before_payments' && order.status === 'pending') ? (
                     <Pressable
                       accessibilityRole="button"
                       disabled={cancellingId === order.id}
@@ -351,6 +444,32 @@ const styles = StyleSheet.create({
   detailBox: { gap: 2 },
   detailText: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
   detailNotes: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
+  problem: { fontFamily: Typeface.body, fontSize: 13, color: '#B54708', lineHeight: 19 },
+  link: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary, textDecorationLine: 'underline' },
+  reportBox: { gap: 10 },
+  reportInput: {
+    minHeight: 76,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    backgroundColor: Colors.light.canvas,
+    padding: 12,
+    fontFamily: Typeface.body,
+    fontSize: 14,
+    color: Colors.light.primary,
+    textAlignVertical: 'top',
+  },
+  reportActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  reportSend: {
+    height: 38,
+    paddingHorizontal: 20,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.light.primary,
+  },
+  reportSendText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.onPrimary },
+  reportClose: { paddingVertical: 8 },
   cancelBtn: {
     height: 40,
     borderRadius: 20,

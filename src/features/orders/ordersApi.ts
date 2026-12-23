@@ -1,9 +1,13 @@
 import { Linking, Platform } from 'react-native';
 
+import { invokeFunction } from '@/features/auth/functions';
 import { brandImageUrl } from '@/features/catalog/api';
+import { sizeLabel } from '@/features/shop/sizeLabel';
 import type {
   AdminRevenueByBrandRpcRow,
   BrandRevenueSummaryRpcRow,
+  OrderSource,
+  PaymentStatus,
   ProductOrderRow,
   ProductOrderStatus,
 } from '@/lib/database.types';
@@ -28,7 +32,18 @@ export type OrderWithDetails = {
   status: ProductOrderStatus;
   isReadByAdmin: boolean;
   createdAt: string;
+  checkoutId: string | null;
+  paymentStatus: PaymentStatus;
+  size: string | null;
+  source: OrderSource | null;
+  deliveredAt: string | null;
+  problemStatus: 'open' | 'resolved' | null;
+  problemNote: string | null;
+  refundError: string | null;
 };
+
+/** Checkouts nobody paid for. Brands can't read them, and nobody lists them. */
+const NOT_PAID = '(unpaid,expired,failed)';
 
 export type BrandRevenueRow = {
   brandId: string;
@@ -79,51 +94,15 @@ function mapJoinedOrder(row: JoinedOrder): OrderWithDetails {
     status: row.status,
     isReadByAdmin: Boolean(row.is_read_by_admin),
     createdAt: row.created_at,
+    checkoutId: row.checkout_id ?? null,
+    paymentStatus: row.payment_status ?? 'before_payments',
+    size: row.size ?? null,
+    source: row.source ?? null,
+    deliveredAt: row.delivered_at ?? null,
+    problemStatus: row.problem_status ?? null,
+    problemNote: row.problem_note ?? null,
+    refundError: row.refund_error ?? null,
   };
-}
-
-export async function placeProductOrder(input: {
-  productId: string;
-  quantity: number;
-  customerName: string;
-  customerPhone: string;
-  customerLocation: string;
-  customerEmail?: string | null;
-  notes?: string | null;
-}): Promise<ProductOrderRow> {
-  const name = input.customerName.trim();
-  const phone = input.customerPhone.trim();
-  const location = input.customerLocation.trim();
-  if (!name) throw new Error('Enter your full name.');
-  if (phone.length < 3) throw new Error('Enter a valid phone number.');
-  if (location.length < 2) throw new Error('Enter your delivery location.');
-
-  const { data, error } = await supabase
-    .from('product_orders')
-    .insert({
-      product_id: input.productId,
-      quantity: Math.max(1, Math.min(99, Math.floor(input.quantity) || 1)),
-      unit_price: 0,
-      total_amount: 0,
-      customer_name: name,
-      customer_phone: phone,
-      customer_location: location,
-      customer_email: input.customerEmail?.trim() || null,
-      notes: input.notes?.trim() || null,
-    })
-    .select('*')
-    .single();
-
-  if (error) {
-    if (error.message.includes('product_out_of_stock')) {
-      throw new Error('Sorry, this product is currently out of stock.');
-    }
-    if (error.message.includes('product_unavailable')) {
-      throw new Error('This product is no longer available.');
-    }
-    throw error;
-  }
-  return data as ProductOrderRow;
 }
 
 export async function fetchAdminOrders(filters?: {
@@ -135,6 +114,7 @@ export async function fetchAdminOrders(filters?: {
   let query = supabase
     .from('product_orders')
     .select('*, brand_products(name, image_path, image_url), brands(name)')
+    .not('payment_status', 'in', NOT_PAID)
     .order('created_at', { ascending: false })
     .limit(200);
 
@@ -154,7 +134,30 @@ export async function fetchMyOrders(): Promise<OrderWithDetails[]> {
   const { data, error } = await supabase
     .from('product_orders')
     .select('*, brand_products(name, image_path, image_url), brands(name)')
+    .not('payment_status', 'in', NOT_PAID)
     .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return ((data ?? []) as unknown as JoinedOrder[]).map(mapJoinedOrder);
+}
+
+export async function fetchOrder(orderId: string): Promise<OrderWithDetails | null> {
+  const { data, error } = await supabase
+    .from('product_orders')
+    .select('*, brand_products(name, image_path, image_url), brands(name)')
+    .eq('id', orderId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? mapJoinedOrder(data as unknown as JoinedOrder) : null;
+}
+
+/** Orders an admin has to decide about: a reported problem, or a refund that failed. */
+export async function fetchOrderProblems(): Promise<OrderWithDetails[]> {
+  const { data, error } = await supabase
+    .from('product_orders')
+    .select('*, brand_products(name, image_path, image_url), brands(name)')
+    .or('problem_status.eq.open,payment_status.eq.refund_failed')
+    .order('created_at', { ascending: true })
     .limit(100);
   if (error) throw error;
   return ((data ?? []) as unknown as JoinedOrder[]).map(mapJoinedOrder);
@@ -164,6 +167,7 @@ export async function fetchUnreadAdminOrderCount(): Promise<number> {
   const { count, error } = await supabase
     .from('product_orders')
     .select('id', { count: 'exact', head: true })
+    .not('payment_status', 'in', NOT_PAID)
     .eq('is_read_by_admin', false);
   if (error) throw error;
   return count ?? 0;
@@ -193,6 +197,12 @@ export async function updateOrderStatus(
     .from('product_orders')
     .update({ status, is_read_by_admin: true })
     .eq('id', orderId);
+  if (error?.message.includes('order_already_paid_out')) {
+    throw new Error('The brand has been paid for this order, so it stays delivered. Use Return and refund instead.');
+  }
+  if (error?.message.includes('order_status_not_allowed')) {
+    throw new Error('This order has already moved on. Refresh to see its current status.');
+  }
   if (error) throw error;
 }
 
@@ -208,6 +218,7 @@ export async function fetchBrandOrders(
   let query = supabase
     .from('product_orders')
     .select('*, brand_products(name, image_path, image_url), brands(name)')
+    .not('payment_status', 'in', NOT_PAID)
     .eq('brand_id', brandId)
     .order('created_at', { ascending: false })
     .limit(200);
@@ -224,23 +235,52 @@ export async function fetchBrandOrders(
   return ((data ?? []) as unknown as JoinedOrder[]).map(mapJoinedOrder);
 }
 
+/** Orders the brand still has to send. */
 export async function fetchPendingBrandOrderCount(brandId: string): Promise<number> {
   const { count, error } = await supabase
     .from('product_orders')
     .select('id', { count: 'exact', head: true })
     .eq('brand_id', brandId)
-    .eq('status', 'pending');
+    .in('status', ['pending', 'confirmed'])
+    .in('payment_status', ['before_payments', 'paid']);
   if (error) throw error;
   return count ?? 0;
 }
 
 const ORDER_STEPS: ProductOrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered'];
 
-/** Brands move an order forward, or cancel it before it ships. The database checks this too. */
-export function brandCanMoveOrder(from: ProductOrderStatus, to: ProductOrderStatus): boolean {
-  if (from === to || from === 'cancelled') return false;
-  if (to === 'cancelled') return from === 'pending' || from === 'confirmed';
+type Movable = Pick<OrderWithDetails, 'status' | 'paymentStatus'>;
+
+const isOver = (status: ProductOrderStatus) => status === 'cancelled' || status === 'returned';
+
+/** Paid orders are cancelled or returned with a refund, not by changing the status. */
+export function refundAction(order: Movable, by: 'shopper' | 'brand' | 'admin'): 'cancel' | 'return' | null {
+  if (by === 'admin' && order.paymentStatus === 'refund_failed') {
+    return order.status === 'returned' ? 'return' : 'cancel';
+  }
+  if (order.paymentStatus !== 'paid') return null;
+  if (order.status === 'pending' || order.status === 'confirmed') return 'cancel';
+  if (by !== 'admin') return null;
+  if (order.status === 'shipped') return 'cancel';
+  return order.status === 'delivered' ? 'return' : null;
+}
+
+/** Brands move an order forward, or cancel an unpaid one before it ships. The database checks this too. */
+export function brandCanMoveOrder(order: Movable, to: ProductOrderStatus): boolean {
+  const from = order.status;
+  if (from === to || isOver(from) || to === 'returned') return false;
+  if (to === 'cancelled') {
+    return order.paymentStatus === 'before_payments' && (from === 'pending' || from === 'confirmed');
+  }
+  if (order.paymentStatus !== 'before_payments' && order.paymentStatus !== 'paid') return false;
   return ORDER_STEPS.indexOf(to) > ORDER_STEPS.indexOf(from);
+}
+
+/** Admins can also move an order back to correct a mistake. */
+export function adminCanMoveOrder(order: Movable, to: ProductOrderStatus): boolean {
+  if (order.status === to) return false;
+  if (order.paymentStatus === 'before_payments') return true;
+  return order.paymentStatus === 'paid' && to !== 'pending' && !isOver(to);
 }
 
 export async function updateBrandOrderStatus(
@@ -257,6 +297,24 @@ export async function updateBrandOrderStatus(
   if (error) throw error;
 }
 
+export type RefundResult = {
+  status: ProductOrderStatus;
+  refund: 'done' | 'on_its_way' | 'failed';
+};
+
+/** Cancels or returns a paid order and refunds the customer. */
+export function refundOrder(orderId: string): Promise<RefundResult> {
+  return invokeFunction<RefundResult>('refund-order', { orderId });
+}
+
+export function refundMessage(result: RefundResult): string {
+  const what = result.status === 'returned' ? 'returned' : 'cancelled';
+  if (result.refund === 'done') return `The order is ${what} and refunded.`;
+  if (result.refund === 'on_its_way') return `The order is ${what}. The refund is on its way.`;
+  return `The order is ${what}, but the refund didn’t go through. Closette will look into it.`;
+}
+
+/** Cancels an order from before the app took payments. */
 export async function cancelMyOrder(orderId: string): Promise<void> {
   const { error } = await supabase.rpc('cancel_my_order', {
     p_order_id: orderId,
@@ -267,6 +325,33 @@ export async function cancelMyOrder(orderId: string): Promise<void> {
     }
     throw error;
   }
+}
+
+export async function reportOrderProblem(orderId: string, note: string): Promise<void> {
+  if (note.trim().length < 3) throw new Error('Tell us what’s wrong with your order.');
+  const { error } = await supabase.rpc('report_order_problem', { p_order_id: orderId, p_note: note.trim() });
+  if (error?.message.includes('problem_not_allowed')) {
+    throw new Error('You can only report a problem with an order that was delivered.');
+  }
+  if (error) throw error;
+}
+
+/** Receipt links, one for each payment. */
+export async function fetchMyReceipts(): Promise<Map<string, string>> {
+  const { data, error } = await supabase
+    .from('checkouts')
+    .select('id, receipt_url')
+    .eq('status', 'paid')
+    .not('receipt_url', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return new Map((data ?? []).map((row) => [row.id, row.receipt_url as string]));
+}
+
+/** "Linen shirt · Size M" */
+export function orderName(order: Pick<OrderWithDetails, 'productName' | 'size'>): string {
+  return order.size ? `${order.productName} · Size ${sizeLabel(order.size)}` : order.productName;
 }
 
 export function sanitizeWhatsAppPhone(rawPhone: string): string | null {
@@ -281,7 +366,7 @@ export function buildWhatsAppOrderUrl(order: OrderWithDetails): string | null {
   if (!digits) return null;
   const lines = [
     `Hi ${order.customerName},`,
-    `Regarding your Closette order for ${order.quantity} × ${order.productName} (${order.brandName}) — Total: ${formatCurrency(order.totalAmount)}.`,
+    `Regarding your Closette order for ${order.quantity} × ${orderName(order)} (${order.brandName}) — Total: ${formatCurrency(order.totalAmount)}.`,
     `Delivery location: ${order.customerLocation}.`,
     `Current status: ${order.status}.`,
   ];
@@ -314,8 +399,10 @@ export function buildOrdersCsv(orders: OrderWithDetails[]): string {
     'Order ID',
     'Date',
     'Status',
+    'Payment',
     'Brand',
     'Product',
+    'Size',
     'Quantity',
     'Unit Price',
     'Total Amount',
@@ -332,8 +419,10 @@ export function buildOrdersCsv(orders: OrderWithDetails[]): string {
         order.id,
         order.createdAt,
         order.status,
+        order.paymentStatus,
         order.brandName,
         order.productName,
+        order.size ? sizeLabel(order.size) : '',
         order.quantity,
         order.unitPrice.toFixed(2),
         order.totalAmount.toFixed(2),
@@ -387,6 +476,20 @@ export async function fetchBrandRevenueSummary(
     totalRevenue: Number(row?.total_revenue) || 0,
   };
 }
+
+export const PAYMENT_LABELS: Record<PaymentStatus, string> = {
+  before_payments: 'Not paid in the app',
+  unpaid: 'Not paid',
+  expired: 'Not paid',
+  failed: 'Not paid',
+  paid: 'Paid',
+  refunding: 'Refund on its way',
+  refund_failed: 'Refund failed',
+  refunded: 'Refunded',
+};
+
+/** Orders that count as revenue: paid and not refunded. */
+export const countsAsRevenue = (order: Pick<OrderWithDetails, 'paymentStatus'>) => order.paymentStatus === 'paid';
 
 export function formatCurrency(amount: number): string {
   return `$${amount.toLocaleString(undefined, {

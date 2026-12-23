@@ -1,10 +1,13 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
+import { useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Typeface } from '@/constants/theme';
-import { formatPrice } from '@/features/catalog/types';
+import { catalogProductById } from '@/features/catalog/api';
+import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
+import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
 import PrimaryButton from '@/onboarding/components/PrimaryButton';
 
 import { photoSource } from '../photoSource';
@@ -18,6 +21,7 @@ type Props = {
 
 export function TryOnResult({ job, onChangePieces, onNewLook }: Props) {
   const router = useRouter();
+  const [opened, setOpened] = useState<CatalogProduct | null>(null);
   const shopPieces = job.pieces.filter((piece) => piece.source === 'shop');
 
   const share = () => {
@@ -67,12 +71,17 @@ export function TryOnResult({ job, onChangePieces, onNewLook }: Props) {
                   {[piece.brandName, formatPrice(piece.price)].filter(Boolean).join(' · ')}
                 </Text>
               </View>
-              {piece.brandId ? (
+              {catalogProductById(piece.id) || piece.brandId ? (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => router.push({ pathname: '/brands/[brandId]', params: { brandId: piece.brandId as string } })}
+                  accessibilityLabel={`Shop ${piece.name}`}
+                  onPress={() => {
+                    const product = catalogProductById(piece.id);
+                    if (product) setOpened(product);
+                    else router.push({ pathname: '/brands/[brandId]', params: { brandId: piece.brandId as string } });
+                  }}
                   style={styles.shopButton}>
-                  <Text style={styles.shopButtonText}>View</Text>
+                  <Text style={styles.shopButtonText}>Shop</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -84,6 +93,8 @@ export function TryOnResult({ job, onChangePieces, onNewLook }: Props) {
         <PrimaryButton title="Change pieces" onPress={onChangePieces} bottomSpacing={10} />
         <PrimaryButton title="Start a new look" tone="outline" onPress={onNewLook} bottomSpacing={0} />
       </View>
+
+      <FeaturedProductSheet product={opened} source="try_on" onClose={() => setOpened(null)} />
     </View>
   );
 }

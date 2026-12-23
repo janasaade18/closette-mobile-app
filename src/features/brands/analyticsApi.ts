@@ -4,6 +4,7 @@ import { brandImageUrl } from '@/features/catalog/api';
 import type {
   BrandDailyEventRpcRow,
   BrandProductStatsRpcRow,
+  BrandSalesBySourceRpcRow,
 } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
 
@@ -17,17 +18,20 @@ export type ProductStatRow = {
   isFeatured: boolean;
   imageUrl: string | null;
   views: number;
-  buyClicks: number;
+  cartAdds: number;
+  ordersPlaced: number;
+  ordersPaid: number;
   tryOns: number;
   museSuggestions: number;
-  ctr: number;
+  /** Paid orders for each view. */
+  conversion: number;
 };
 
 export type DailyEventPoint = {
   day: string;
   label: string;
   views: number;
-  buyClicks: number;
+  ordersPaid: number;
   tryOns: number;
   museSuggestions: number;
 };
@@ -35,10 +39,12 @@ export type DailyEventPoint = {
 export type BrandAnalyticsSummary = {
   productsLive: number;
   views: number;
-  buyClicks: number;
+  cartAdds: number;
+  ordersPlaced: number;
+  ordersPaid: number;
   tryOns: number;
   museSuggestions: number;
-  ctr: number;
+  conversion: number;
   hasActivity: boolean;
 };
 
@@ -63,18 +69,18 @@ export function analyticsDateWindow(
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
-export function computeCtr(buyClicks: number, views: number): number {
+export function conversionRate(ordersPaid: number, views: number): number {
   if (views <= 0) return 0;
-  return buyClicks / views;
+  return ordersPaid / views;
 }
 
-export function formatCtr(buyClicks: number, views: number): string {
-  return `${(computeCtr(buyClicks, views) * 100).toFixed(1)}%`;
+export function formatConversion(ordersPaid: number, views: number): string {
+  return `${(conversionRate(ordersPaid, views) * 100).toFixed(1)}%`;
 }
 
 function mapStatRow(row: BrandProductStatsRpcRow): ProductStatRow {
   const views = Number(row.views) || 0;
-  const buyClicks = Number(row.buy_clicks) || 0;
+  const ordersPaid = Number(row.orders_paid) || 0;
   const tryOns = Number(row.try_ons) || 0;
   const museSuggestions = Number(row.muse_suggestions) || 0;
   const external = row.image_url?.trim() || null;
@@ -86,10 +92,12 @@ function mapStatRow(row: BrandProductStatsRpcRow): ProductStatRow {
     isFeatured: Boolean(row.is_featured),
     imageUrl: external ? brandImageUrl(external) : brandImageUrl(row.image_path),
     views,
-    buyClicks,
+    cartAdds: Number(row.cart_adds) || 0,
+    ordersPlaced: Number(row.orders_placed) || 0,
+    ordersPaid,
     tryOns,
     museSuggestions,
-    ctr: computeCtr(buyClicks, views),
+    conversion: conversionRate(ordersPaid, views),
   };
 }
 
@@ -111,7 +119,7 @@ function mapDailyRow(row: BrandDailyEventRpcRow): DailyEventPoint {
     day: row.day,
     label: formatDayLabel(row.day),
     views: Number(row.views) || 0,
-    buyClicks: Number(row.buy_clicks) || 0,
+    ordersPaid: Number(row.orders_paid) || 0,
     tryOns: Number(row.try_ons) || 0,
     museSuggestions: Number(row.muse_suggestions) || 0,
   };
@@ -146,27 +154,62 @@ export async function fetchBrandDailySeries(
   return ((data ?? []) as BrandDailyEventRpcRow[]).map(mapDailyRow);
 }
 
+export const SOURCE_LABELS: Record<BrandSalesBySourceRpcRow['source'], string> = {
+  shop: 'Shop',
+  muse: 'Muse',
+  try_on: 'See it on me',
+  featured: 'Featured',
+  brand_page: 'Brand page',
+  other: 'Other',
+};
+
+export type SourceSales = { source: string; orders: number; sales: number };
+
+/** Where in the app paid orders came from. */
+export async function fetchSalesBySource(
+  brandId: string,
+  win: { from: string | null; to: string },
+): Promise<SourceSales[]> {
+  const { data, error } = await supabase.rpc('brand_sales_by_source', {
+    p_brand_id: brandId,
+    p_from: win.from,
+    p_to: win.to,
+  });
+  if (error) throw error;
+  return ((data ?? []) as BrandSalesBySourceRpcRow[]).map((row) => ({
+    source: SOURCE_LABELS[row.source] ?? 'Other',
+    orders: Number(row.order_count) || 0,
+    sales: (Number(row.sales_cents) || 0) / 100,
+  }));
+}
+
 export function summarizeProductStats(rows: ProductStatRow[]): BrandAnalyticsSummary {
   let productsLive = 0;
   let views = 0;
-  let buyClicks = 0;
+  let cartAdds = 0;
+  let ordersPlaced = 0;
+  let ordersPaid = 0;
   let tryOns = 0;
   let museSuggestions = 0;
   for (const row of rows) {
     if (row.isActive) productsLive += 1;
     views += row.views;
-    buyClicks += row.buyClicks;
+    cartAdds += row.cartAdds;
+    ordersPlaced += row.ordersPlaced;
+    ordersPaid += row.ordersPaid;
     tryOns += row.tryOns;
     museSuggestions += row.museSuggestions;
   }
-  const hasActivity = views + buyClicks + tryOns + museSuggestions > 0;
+  const hasActivity = views + cartAdds + ordersPaid + tryOns + museSuggestions > 0;
   return {
     productsLive,
     views,
-    buyClicks,
+    cartAdds,
+    ordersPlaced,
+    ordersPaid,
     tryOns,
     museSuggestions,
-    ctr: computeCtr(buyClicks, views),
+    conversion: conversionRate(ordersPaid, views),
     hasActivity,
   };
 }
@@ -185,8 +228,10 @@ export function buildAnalyticsCsv(rows: ProductStatRow[]): string {
     'Category',
     'Status',
     'Views',
-    'Buy clicks',
-    'CTR',
+    'Added to cart',
+    'Orders placed',
+    'Paid',
+    'Views that became paid orders',
     'Try-ons',
     'Muse suggestions',
   ];
@@ -198,8 +243,10 @@ export function buildAnalyticsCsv(rows: ProductStatRow[]): string {
         row.category ?? '',
         row.isActive ? 'Live' : 'Hidden',
         row.views,
-        row.buyClicks,
-        formatCtr(row.buyClicks, row.views),
+        row.cartAdds,
+        row.ordersPlaced,
+        row.ordersPaid,
+        formatConversion(row.ordersPaid, row.views),
         row.tryOns,
         row.museSuggestions,
       ]
