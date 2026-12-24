@@ -29,12 +29,32 @@ export type AdminDashboardDailyPoint = {
   tryOns: number;
 };
 
+export type AdminTryOnWorkerRole = 'main' | 'backup';
+
+export type AdminTryOnWorkerHealth = {
+  configured: boolean;
+  online: boolean;
+  engine: string | null;
+  modelLoaded: boolean | null;
+  version: string | null;
+};
+
+export type AdminTryOnLookItem = {
+  id: string;
+  status: 'queued' | 'running' | 'succeeded' | 'failed';
+  createdAt: string;
+  finishedAt: string | null;
+  worker: AdminTryOnWorkerRole | null;
+  engine: string | null;
+  totalSteps: number;
+  error: string | null;
+};
+
 export type AdminTryOnStatus = {
-  server: {
-    online: boolean;
-    engine: string | null;
-    modelLoaded: boolean | null;
-    version: string | null;
+  server: AdminTryOnWorkerHealth;
+  workers: {
+    main: AdminTryOnWorkerHealth;
+    backup: AdminTryOnWorkerHealth;
   };
   today: {
     queued: number;
@@ -43,11 +63,13 @@ export type AdminTryOnStatus = {
     failed: number;
   };
   avgSecondsPerPiece: number | null;
+  recentLooks: AdminTryOnLookItem[];
   recentFailures: {
     id: string;
     createdAt: string;
     finishedAt: string | null;
     error: string | null;
+    worker: AdminTryOnWorkerRole | null;
     engine: string | null;
     totalSteps: number;
   }[];
