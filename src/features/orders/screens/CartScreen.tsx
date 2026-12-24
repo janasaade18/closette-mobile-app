@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -120,6 +123,8 @@ export default function CartScreen() {
 
   const placeOrder = async () => {
     if (items.length === 0 || submitting) return;
+    // Otherwise the keyboard stays attached to a field here while the card form opens on top.
+    Keyboard.dismiss();
     if (!customerName.trim()) {
       setError('Enter your full name.');
       return;
@@ -206,239 +211,242 @@ export default function CartScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {step !== 'confirming' ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={styles.back}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
-              tintColor={Colors.light.primary}
-              size={20}
-            />
-            <Text style={styles.backText}>
-              {step === 'checkout' ? 'Back to cart' : 'Back'}
-            </Text>
-          </Pressable>
-        ) : null}
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {step !== 'confirming' ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={styles.back}>
+              <SymbolView
+                name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
+                tintColor={Colors.light.primary}
+                size={20}
+              />
+              <Text style={styles.backText}>
+                {step === 'checkout' ? 'Back to cart' : 'Back'}
+              </Text>
+            </Pressable>
+          ) : null}
 
-        <Text style={styles.title}>{TITLES[step]}</Text>
+          <Text style={styles.title}>{TITLES[step]}</Text>
 
-        {step === 'confirming' ? (
-          <View style={styles.waitCard}>
-            <ActivityIndicator color={Colors.light.primary} />
-            <Text style={[styles.emptyBody, styles.centerText]}>
-              This usually takes a few seconds. Keep this page open.
-            </Text>
-          </View>
-        ) : step === 'slow' ? (
-          <View style={styles.waitCard}>
-            <Text style={styles.emptyTitle}>We’re still confirming your payment</Text>
-            <Text style={styles.emptyBody}>
-              You don’t need to pay again. Your order will show in Order history as soon as it’s confirmed.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                if (checkoutId.current) void confirmPayment(checkoutId.current);
-              }}
-              style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>Check again</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => router.replace('/orders')} style={styles.secondaryBtn}>
-              <Text style={styles.secondaryBtnText}>View order history</Text>
-            </Pressable>
-          </View>
-        ) : step === 'done' ? (
-          <View style={styles.doneCard}>
-            <Text style={styles.doneTitle}>Thank you for your order!</Text>
-            <Text style={styles.doneBody}>
-              Your payment is confirmed and the brand has your order. Follow it in Order history.
-            </Text>
-            <Pressable accessibilityRole="button" onPress={() => router.replace('/orders')} style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>View order history</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => router.replace('/shop')} style={styles.secondaryBtn}>
-              <Text style={styles.secondaryBtnText}>Continue shopping</Text>
-            </Pressable>
-          </View>
-        ) : items.length === 0 ? (
-          <View style={styles.emptyCard}>
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            <Text style={styles.emptyTitle}>Your cart is empty</Text>
-            <Text style={styles.emptyBody}>Tap Add to cart on any product in Shop to build your order.</Text>
-            <Pressable accessibilityRole="button" onPress={() => router.replace('/shop')} style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>Browse Shop</Text>
-            </Pressable>
-          </View>
-        ) : step === 'cart' ? (
-          <>
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            <View style={styles.list}>
-              {items.map((entry) => {
-                const unit = effectivePrice(entry.product) ?? 0;
-                const key = cartLineKey(entry);
-                const askSize = needsSize(entry);
-                return (
-                  <View key={key} style={styles.itemCard}>
-                    {entry.product.imageUrl ? (
-                      <Image source={{ uri: entry.product.imageUrl }} style={styles.thumb} contentFit="cover" />
-                    ) : (
-                      <View style={styles.thumb} />
-                    )}
-                    <View style={styles.itemCopy}>
-                      <Text style={styles.itemName} numberOfLines={1}>
-                        {entry.product.name}
-                      </Text>
-                      <Text style={styles.itemBrand} numberOfLines={1}>
-                        {[
-                          entry.product.brandName,
-                          entry.size && !askSize ? `Size ${sizeLabel(entry.size)}` : null,
-                          formatCurrency(unit),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </Text>
-                      {askSize ? (
-                        <>
-                          <Text style={styles.sizeAsk}>
-                            {entry.size ? `${sizeLabel(entry.size)} is gone. Choose another size` : 'Choose a size'}
-                          </Text>
-                          <View style={styles.sizeRow}>
-                            {entry.product.sizes.map((size) => (
-                              <Pressable
-                                key={size}
-                                accessibilityRole="button"
-                                accessibilityLabel={`Size ${sizeLabel(size)} for ${entry.product.name}`}
-                                onPress={() => {
-                                  setError(null);
-                                  setSize(key, size);
-                                }}
-                                style={styles.sizeChip}>
-                                <Text style={styles.sizeChipText}>{sizeLabel(size)}</Text>
-                              </Pressable>
-                            ))}
-                          </View>
-                        </>
-                      ) : null}
-                      <View style={styles.qtyRow}>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Decrease quantity of ${entry.product.name}`}
-                          onPress={() => updateQuantity(key, entry.quantity - 1)}
-                          style={styles.qtyBtn}>
-                          <Text style={styles.qtyBtnText}>−</Text>
-                        </Pressable>
-                        <Text style={styles.qtyValue}>{entry.quantity}</Text>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Increase quantity of ${entry.product.name}`}
-                          onPress={() => updateQuantity(key, entry.quantity + 1)}
-                          style={styles.qtyBtn}>
-                          <Text style={styles.qtyBtnText}>+</Text>
-                        </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => removeFromCart(key)}
-                          style={styles.removeBtn}>
-                          <Text style={styles.removeBtnText}>Remove</Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                    <Text style={styles.lineTotal}>{formatCurrency(unit * entry.quantity)}</Text>
-                  </View>
-                );
-              })}
+          {step === 'confirming' ? (
+            <View style={styles.waitCard}>
+              <ActivityIndicator color={Colors.light.primary} />
+              <Text style={[styles.emptyBody, styles.centerText]}>
+                This usually takes a few seconds. Keep this page open.
+              </Text>
             </View>
-
-            <View style={styles.summaryCard}>
-              <View style={styles.summaryLine}>
-                <Text style={styles.summaryLabel}>Items ({itemCount})</Text>
-                <Text style={styles.summaryValue}>{formatCurrency(subtotal)}</Text>
-              </View>
-              <View style={styles.summaryLine}>
-                <Text style={styles.summaryTotalLabel}>Total</Text>
-                <Text style={styles.summaryTotalValue}>{formatCurrency(subtotal)}</Text>
-              </View>
-              <Pressable accessibilityRole="button" onPress={openCheckout} style={styles.primaryBtn}>
-                <Text style={styles.primaryBtnText}>Proceed to checkout</Text>
+          ) : step === 'slow' ? (
+            <View style={styles.waitCard}>
+              <Text style={styles.emptyTitle}>We’re still confirming your payment</Text>
+              <Text style={styles.emptyBody}>
+                You don’t need to pay again. Your order will show in Order history as soon as it’s confirmed.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (checkoutId.current) void confirmPayment(checkoutId.current);
+                }}
+                style={styles.primaryBtn}>
+                <Text style={styles.primaryBtnText}>Check again</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => router.replace('/orders')} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>View order history</Text>
               </Pressable>
             </View>
-          </>
-        ) : (
-          <View style={styles.checkoutCard}>
-            <Text style={styles.sectionHeading}>Delivery details</Text>
-            <TextInput
-              value={customerName}
-              onChangeText={setCustomerName}
-              placeholder="Full name *"
-              placeholderTextColor={Colors.light.textSecondary}
-              style={styles.input}
-            />
-            <TextInput
-              value={customerPhone}
-              onChangeText={setCustomerPhone}
-              placeholder="Phone number (WhatsApp) *"
-              placeholderTextColor={Colors.light.textSecondary}
-              keyboardType="phone-pad"
-              style={styles.input}
-            />
-            <TextInput
-              value={customerLocation}
-              onChangeText={setCustomerLocation}
-              placeholder="Delivery location / address *"
-              placeholderTextColor={Colors.light.textSecondary}
-              style={styles.input}
-            />
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Delivery notes (optional)"
-              placeholderTextColor={Colors.light.textSecondary}
-              style={styles.input}
-            />
-
-            <View style={styles.reviewBox}>
-              <Text style={styles.sectionHeading}>Order summary ({itemCount})</Text>
-              {items.map((entry) => {
-                const unit = effectivePrice(entry.product) ?? 0;
-                return (
-                  <View key={cartLineKey(entry)} style={styles.reviewLine}>
-                    <Text style={styles.reviewItem} numberOfLines={1}>
-                      {entry.quantity} × {entry.product.name}
-                      {entry.size ? ` · ${sizeLabel(entry.size)}` : ''}
-                    </Text>
-                    <Text style={styles.reviewPrice}>{formatCurrency(unit * entry.quantity)}</Text>
-                  </View>
-                );
-              })}
-              <View style={styles.reviewTotalLine}>
-                <Text style={styles.summaryTotalLabel}>Total</Text>
-                <Text style={styles.summaryTotalValue}>{formatCurrency(subtotal)}</Text>
-              </View>
+          ) : step === 'done' ? (
+            <View style={styles.doneCard}>
+              <Text style={styles.doneTitle}>Thank you for your order!</Text>
+              <Text style={styles.doneBody}>
+                Your payment is confirmed and the brand has your order. Follow it in Order history.
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => router.replace('/orders')} style={styles.primaryBtn}>
+                <Text style={styles.primaryBtnText}>View order history</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => router.replace('/shop')} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>Continue shopping</Text>
+              </Pressable>
             </View>
+          ) : items.length === 0 ? (
+            <View style={styles.emptyCard}>
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+              <Text style={styles.emptyTitle}>Your cart is empty</Text>
+              <Text style={styles.emptyBody}>Tap Add to cart on any product in Shop to build your order.</Text>
+              <Pressable accessibilityRole="button" onPress={() => router.replace('/shop')} style={styles.primaryBtn}>
+                <Text style={styles.primaryBtnText}>Browse Shop</Text>
+              </Pressable>
+            </View>
+          ) : step === 'cart' ? (
+            <>
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+              <View style={styles.list}>
+                {items.map((entry) => {
+                  const unit = effectivePrice(entry.product) ?? 0;
+                  const key = cartLineKey(entry);
+                  const askSize = needsSize(entry);
+                  return (
+                    <View key={key} style={styles.itemCard}>
+                      {entry.product.imageUrl ? (
+                        <Image source={{ uri: entry.product.imageUrl }} style={styles.thumb} contentFit="cover" />
+                      ) : (
+                        <View style={styles.thumb} />
+                      )}
+                      <View style={styles.itemCopy}>
+                        <Text style={styles.itemName} numberOfLines={1}>
+                          {entry.product.name}
+                        </Text>
+                        <Text style={styles.itemBrand} numberOfLines={1}>
+                          {[
+                            entry.product.brandName,
+                            entry.size && !askSize ? `Size ${sizeLabel(entry.size)}` : null,
+                            formatCurrency(unit),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </Text>
+                        {askSize ? (
+                          <>
+                            <Text style={styles.sizeAsk}>
+                              {entry.size ? `${sizeLabel(entry.size)} is gone. Choose another size` : 'Choose a size'}
+                            </Text>
+                            <View style={styles.sizeRow}>
+                              {entry.product.sizes.map((size) => (
+                                <Pressable
+                                  key={size}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Size ${sizeLabel(size)} for ${entry.product.name}`}
+                                  onPress={() => {
+                                    setError(null);
+                                    setSize(key, size);
+                                  }}
+                                  style={styles.sizeChip}>
+                                  <Text style={styles.sizeChipText}>{sizeLabel(size)}</Text>
+                                </Pressable>
+                              ))}
+                            </View>
+                          </>
+                        ) : null}
+                        <View style={styles.qtyRow}>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Decrease quantity of ${entry.product.name}`}
+                            onPress={() => updateQuantity(key, entry.quantity - 1)}
+                            style={styles.qtyBtn}>
+                            <Text style={styles.qtyBtnText}>−</Text>
+                          </Pressable>
+                          <Text style={styles.qtyValue}>{entry.quantity}</Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Increase quantity of ${entry.product.name}`}
+                            onPress={() => updateQuantity(key, entry.quantity + 1)}
+                            style={styles.qtyBtn}>
+                            <Text style={styles.qtyBtnText}>+</Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => removeFromCart(key)}
+                            style={styles.removeBtn}>
+                            <Text style={styles.removeBtnText}>Remove</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                      <Text style={styles.lineTotal}>{formatCurrency(unit * entry.quantity)}</Text>
+                    </View>
+                  );
+                })}
+              </View>
 
-            <Text style={styles.testNote}>Test payment, no real money</Text>
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+              <View style={styles.summaryCard}>
+                <View style={styles.summaryLine}>
+                  <Text style={styles.summaryLabel}>Items ({itemCount})</Text>
+                  <Text style={styles.summaryValue}>{formatCurrency(subtotal)}</Text>
+                </View>
+                <View style={styles.summaryLine}>
+                  <Text style={styles.summaryTotalLabel}>Total</Text>
+                  <Text style={styles.summaryTotalValue}>{formatCurrency(subtotal)}</Text>
+                </View>
+                <Pressable accessibilityRole="button" onPress={openCheckout} style={styles.primaryBtn}>
+                  <Text style={styles.primaryBtnText}>Proceed to checkout</Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <View style={styles.checkoutCard}>
+              <Text style={styles.sectionHeading}>Delivery details</Text>
+              <TextInput
+                value={customerName}
+                onChangeText={setCustomerName}
+                placeholder="Full name *"
+                placeholderTextColor={Colors.light.textSecondary}
+                style={styles.input}
+              />
+              <TextInput
+                value={customerPhone}
+                onChangeText={setCustomerPhone}
+                placeholder="Phone number (WhatsApp) *"
+                placeholderTextColor={Colors.light.textSecondary}
+                keyboardType="phone-pad"
+                style={styles.input}
+              />
+              <TextInput
+                value={customerLocation}
+                onChangeText={setCustomerLocation}
+                placeholder="Delivery location / address *"
+                placeholderTextColor={Colors.light.textSecondary}
+                style={styles.input}
+              />
+              <TextInput
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Delivery notes (optional)"
+                placeholderTextColor={Colors.light.textSecondary}
+                style={styles.input}
+              />
 
-            <Pressable
-              accessibilityRole="button"
-              disabled={submitting}
-              onPress={() => void placeOrder()}
-              style={[styles.primaryBtn, submitting && styles.disabled]}>
-              {submitting ? (
-                <ActivityIndicator color={Colors.light.onPrimary} size="small" />
-              ) : (
-                <Text style={styles.primaryBtnText}>Place order · {formatCurrency(subtotal)}</Text>
-              )}
-            </Pressable>
-          </View>
-        )}
-      </ScrollView>
+              <View style={styles.reviewBox}>
+                <Text style={styles.sectionHeading}>Order summary ({itemCount})</Text>
+                {items.map((entry) => {
+                  const unit = effectivePrice(entry.product) ?? 0;
+                  return (
+                    <View key={cartLineKey(entry)} style={styles.reviewLine}>
+                      <Text style={styles.reviewItem} numberOfLines={1}>
+                        {entry.quantity} × {entry.product.name}
+                        {entry.size ? ` · ${sizeLabel(entry.size)}` : ''}
+                      </Text>
+                      <Text style={styles.reviewPrice}>{formatCurrency(unit * entry.quantity)}</Text>
+                    </View>
+                  );
+                })}
+                <View style={styles.reviewTotalLine}>
+                  <Text style={styles.summaryTotalLabel}>Total</Text>
+                  <Text style={styles.summaryTotalValue}>{formatCurrency(subtotal)}</Text>
+                </View>
+              </View>
+
+              <Text style={styles.testNote}>Test payment, no real money</Text>
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+              <Pressable
+                accessibilityRole="button"
+                disabled={submitting}
+                onPress={() => void placeOrder()}
+                style={[styles.primaryBtn, submitting && styles.disabled]}>
+                {submitting ? (
+                  <ActivityIndicator color={Colors.light.onPrimary} size="small" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Place order · {formatCurrency(subtotal)}</Text>
+                )}
+              </Pressable>
+            </View>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.light.canvas },
+  fill: { flex: 1 },
   content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 48, gap: 14 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
