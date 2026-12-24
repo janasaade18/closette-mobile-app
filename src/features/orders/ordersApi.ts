@@ -2,6 +2,7 @@ import { Linking, Platform } from 'react-native';
 
 import { invokeFunction } from '@/features/auth/functions';
 import { brandImageUrl } from '@/features/catalog/api';
+import type { Payment } from '@/features/orders/receipt';
 import { sizeLabel } from '@/features/shop/sizeLabel';
 import type {
   AdminRevenueByBrandRpcRow,
@@ -336,17 +337,18 @@ export async function reportOrderProblem(orderId: string, note: string): Promise
   if (error) throw error;
 }
 
-/** Receipt links, one for each payment. */
-export async function fetchMyReceipts(): Promise<Map<string, string>> {
+/** This person's payments, for their receipts. */
+export async function fetchMyPayments(): Promise<Payment[]> {
   const { data, error } = await supabase
     .from('checkouts')
-    .select('id, receipt_url')
+    .select('id, paid_at, total_cents')
     .eq('status', 'paid')
-    .not('receipt_url', 'is', null)
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) throw error;
-  return new Map((data ?? []).map((row) => [row.id, row.receipt_url as string]));
+  return (data ?? []).flatMap((row) =>
+    row.paid_at ? [{ id: row.id, paidAt: row.paid_at, totalCents: Number(row.total_cents) }] : [],
+  );
 }
 
 /** "Linen shirt · Size M" */

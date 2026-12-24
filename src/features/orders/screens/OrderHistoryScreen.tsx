@@ -11,15 +11,15 @@ import {
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { ReceiptSheet } from '@/features/orders/components/ReceiptSheet';
 import {
   cancelMyOrder,
   fetchMyOrders,
-  fetchMyReceipts,
+  fetchMyPayments,
   formatCurrency,
   orderName,
   refundAction,
@@ -28,6 +28,7 @@ import {
   reportOrderProblem,
   type OrderWithDetails,
 } from '@/features/orders/ordersApi';
+import { buildReceipt, type Payment, type Receipt } from '@/features/orders/receipt';
 import { confirmAsync, notify } from '@/features/portal/dialog';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 import type { PaymentStatus, ProductOrderStatus } from '@/lib/database.types';
@@ -80,19 +81,20 @@ export default function OrderHistoryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
-  const [receipts, setReceipts] = useState<Map<string, string>>(new Map());
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [receiptId, setReceiptId] = useState<string | null>(null);
   const [reporting, setReporting] = useState<{ id: string; note: string; busy: boolean } | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [rows, links] = await Promise.all([
+      const [rows, paid] = await Promise.all([
         fetchMyOrders(),
         // Order history works without receipts.
-        fetchMyReceipts().catch(() => new Map<string, string>()),
+        fetchMyPayments().catch(() => [] as Payment[]),
       ]);
       setOrders(rows);
-      setReceipts(links);
+      setPayments(paid);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -149,6 +151,16 @@ export default function OrderHistoryScreen() {
     tables: ['product_orders'],
     onChange: () => void load(),
   });
+
+  const receipts = useMemo(() => {
+    const byPayment = new Map<string, Receipt>();
+    for (const payment of payments) {
+      const receipt = buildReceipt(payment, orders);
+      if (receipt) byPayment.set(payment.id, receipt);
+    }
+    return byPayment;
+  }, [payments, orders]);
+  const openReceipt = receiptId ? receipts.get(receiptId) : undefined;
 
   const visible = useMemo(() => {
     if (statusFilter === 'all') return orders;
@@ -296,10 +308,8 @@ export default function OrderHistoryScreen() {
                     </Text>
                   ) : null}
 
-                  {order.checkoutId && receipts.get(order.checkoutId) ? (
-                    <Pressable
-                      accessibilityRole="link"
-                      onPress={() => void WebBrowser.openBrowserAsync(receipts.get(order.checkoutId as string) as string)}>
+                  {order.checkoutId && receipts.has(order.checkoutId) ? (
+                    <Pressable accessibilityRole="button" onPress={() => setReceiptId(order.checkoutId)}>
                       <Text style={styles.link}>View receipt</Text>
                     </Pressable>
                   ) : null}
@@ -357,6 +367,7 @@ export default function OrderHistoryScreen() {
           </View>
         )}
       </ScrollView>
+      {openReceipt ? <ReceiptSheet receipt={openReceipt} onClose={() => setReceiptId(null)} /> : null}
     </SafeAreaView>
   );
 }
