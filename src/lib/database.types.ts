@@ -512,7 +512,7 @@ export type Database = {
       >;
       product_orders: Table<ProductOrderRow>;
       order_alerts: Table<OrderAlertRow>;
-      checkouts: Table<{ id: string; status: string; receipt_url: string | null; created_at: string }>;
+      checkouts: Table<{ id: string; status: string; total_cents: number; paid_at: string | null; created_at: string }>;
       payouts: Table<PayoutRow>;
       payment_settings: Table<{ id: boolean; hold_days: number }>;
       muse_user_memory: Table<MuseUserMemoryRow>;
