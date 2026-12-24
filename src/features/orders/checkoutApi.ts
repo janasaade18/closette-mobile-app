@@ -11,14 +11,15 @@ type ItemProblem = {
 
 type CreateReply = {
   checkoutId?: string;
-  url?: string;
+  clientSecret?: string;
+  publishableKey?: string;
   problems?: ItemProblem[];
   priceChanged?: boolean;
   alreadyPaying?: string;
 };
 
 export type CheckoutStart =
-  | { kind: 'open'; checkoutId: string; url: string }
+  | { kind: 'open'; checkoutId: string; clientSecret: string; publishableKey: string }
   /** Nothing was charged. One line for each item that can't be bought. */
   | { kind: 'problems'; messages: string[] }
   | { kind: 'price_changed' }
@@ -26,8 +27,8 @@ export type CheckoutStart =
   | { kind: 'already_paying'; checkoutId: string };
 
 /**
- * paid: confirmed. confirming: Stripe has the money, our server is about to hear.
- * open: not paid, the page still works. closed: the page expired.
+ * paid: confirmed. confirming: the bank is still working on it.
+ * open: not paid, it can still be paid. closed: the payment was cancelled.
  */
 export type CheckoutStatus = 'paid' | 'confirming' | 'open' | 'closed';
 
@@ -44,7 +45,7 @@ export function problemMessage(item: Pick<ItemProblem, 'name' | 'size' | 'proble
   }
 }
 
-/** Creates the unpaid orders and one Stripe page for the whole cart. */
+/** Creates the unpaid orders and one Stripe payment for the whole cart. */
 export async function createCheckout(input: {
   items: { productId: string; size: string | null; quantity: number; source: OrderSource | null }[];
   customer: { name: string; phone: string; location: string; notes: string };
@@ -64,8 +65,15 @@ export async function createCheckout(input: {
   if (reply.problems) return { kind: 'problems', messages: reply.problems.map(problemMessage) };
   if (reply.priceChanged) return { kind: 'price_changed' };
   if (reply.alreadyPaying) return { kind: 'already_paying', checkoutId: reply.alreadyPaying };
-  if (!reply.checkoutId || !reply.url) throw new Error('Could not open the payment page. Nothing was charged.');
-  return { kind: 'open', checkoutId: reply.checkoutId, url: reply.url };
+  if (!reply.checkoutId || !reply.clientSecret || !reply.publishableKey) {
+    throw new Error('Could not start the payment. Nothing was charged.');
+  }
+  return {
+    kind: 'open',
+    checkoutId: reply.checkoutId,
+    clientSecret: reply.clientSecret,
+    publishableKey: reply.publishableKey,
+  };
 }
 
 export async function fetchCheckoutStatus(checkoutId: string): Promise<CheckoutStatus> {
@@ -74,8 +82,8 @@ export async function fetchCheckoutStatus(checkoutId: string): Promise<CheckoutS
 }
 
 /**
- * Asks until the server says paid. Stripe usually tells our server within a
- * few seconds. A page that is still open means the person closed it unpaid.
+ * Asks until the server says paid, which is usually the first answer. A payment
+ * that is still open means the person closed Stripe's form without paying.
  */
 export async function waitForPayment(
   checkoutId: string,
@@ -95,7 +103,7 @@ export async function waitForPayment(
     // A lost connection is not an answer: keep asking.
     const status = await check(checkoutId).catch(() => 'confirming' as const);
     if (status === 'paid' || status === 'closed') return status;
-    // Asked twice, because the page can close a moment before Stripe is done.
+    // Asked twice, because the form can close a moment before Stripe is done.
     if (status === 'open' && last === 'open') return 'open';
     last = status;
   }
