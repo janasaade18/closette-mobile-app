@@ -40,4 +40,4 @@ Set this in the mobile app env so brand and admin accounts on the phone can open
 
 ## Payments
 
-Stripe sends people back to this site: shoppers to `/payment-done`, brands to `/brand/finance`. Give its address to the payment functions as `PORTAL_URL`. The rest of the setup is in `docs/payments.md` in the backend repository.
+Shoppers pay inside the phone app. Brands link Stripe on this site, and Stripe sends them back to `/brand/finance`. Give its address to the payment functions as `PORTAL_URL`. The rest of the setup is in `docs/payments.md` in the backend repository.

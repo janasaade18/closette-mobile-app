@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +11,6 @@ import {
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
@@ -23,39 +21,24 @@ import { cartLineKey, cartTotalCents, needsSize } from '@/features/orders/cart';
 import { useCart } from '@/features/orders/CartContext';
 import { createCheckout, waitForPayment } from '@/features/orders/checkoutApi';
 import { formatCurrency } from '@/features/orders/ordersApi';
+import { payInSheet } from '@/features/orders/paymentSheet';
 import { sizeLabel } from '@/features/shop/sizeLabel';
 
 /**
- * confirming: the page is closed and we are asking whether it was paid.
- * slow: paid, but our server hasn't heard yet. unpaid: closed without paying.
+ * confirming: the card form is done and we are asking our server whether it was paid.
+ * slow: the server doesn't know yet.
  */
-type Step = 'cart' | 'checkout' | 'confirming' | 'slow' | 'unpaid' | 'done';
+type Step = 'cart' | 'checkout' | 'confirming' | 'slow' | 'done';
+
+const NOT_PAID = 'Payment not finished. Nothing was charged.';
 
 const TITLES: Record<Step, string> = {
   cart: 'Your cart',
   checkout: 'Checkout',
   confirming: 'Confirming payment…',
   slow: 'Almost there',
-  unpaid: 'Payment not finished',
   done: 'Order confirmed',
 };
-
-/** Opens the payment page inside the app and resolves once the person is back. */
-async function openPaymentPage(url: string): Promise<void> {
-  const result = await WebBrowser.openBrowserAsync(url, { dismissButtonStyle: 'close' });
-  // iPhones answer when the page closes. Android answers as soon as it opens.
-  if (result.type !== 'opened') return;
-  await new Promise<void>((resolve) => {
-    let left = AppState.currentState !== 'active';
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') left = true;
-      else if (left) {
-        subscription.remove();
-        resolve();
-      }
-    });
-  });
-}
 
 export default function CartScreen() {
   const router = useRouter();
@@ -98,7 +81,8 @@ export default function CartScreen() {
       if (status === 'paid') await endPayment(true);
       if (status === 'closed') await endPayment(false);
       if (!alive.current) return;
-      setStep(status === 'paid' ? 'done' : status === 'confirming' ? 'slow' : 'unpaid');
+      if (status === 'open' || status === 'closed') setError(NOT_PAID);
+      setStep(status === 'paid' ? 'done' : status === 'confirming' ? 'slow' : 'checkout');
     },
     [endPayment],
   );
@@ -178,8 +162,30 @@ export default function CartScreen() {
         return;
       }
       await startPayment(started.checkoutId);
-      await openPaymentPage(started.url);
-      await confirmPayment(started.checkoutId);
+      const result = await payInSheet({
+        clientSecret: started.clientSecret,
+        publishableKey: started.publishableKey,
+        customerName: customerName.trim(),
+      });
+      if (result.paid) {
+        await confirmPayment(started.checkoutId);
+        return;
+      }
+      // Closed or failed. Ask once anyway, in case it went through at the last second.
+      const status = await waitForPayment(started.checkoutId, { tries: 1 });
+      if (status === 'paid') {
+        await endPayment(true);
+        setStep('done');
+        return;
+      }
+      if (status === 'closed') await endPayment(false);
+      // An error with no answer from the server: we can't say it wasn't charged.
+      if (status === 'confirming' && result.message) {
+        checkoutId.current = started.checkoutId;
+        setStep('slow');
+        return;
+      }
+      setError(result.message ? `${result.message} Nothing was charged.` : NOT_PAID);
     } catch (err) {
       setError(authErrorMessage(err));
       setStep('checkout');
@@ -189,7 +195,7 @@ export default function CartScreen() {
   };
 
   const goBack = () => {
-    if (step === 'checkout' || step === 'unpaid') {
+    if (step === 'checkout') {
       setError(null);
       setStep('cart');
       return;
@@ -209,7 +215,7 @@ export default function CartScreen() {
               size={20}
             />
             <Text style={styles.backText}>
-              {step === 'checkout' || step === 'unpaid' ? 'Back to cart' : 'Back'}
+              {step === 'checkout' ? 'Back to cart' : 'Back'}
             </Text>
           </Pressable>
         ) : null}
@@ -239,23 +245,6 @@ export default function CartScreen() {
             </Pressable>
             <Pressable accessibilityRole="button" onPress={() => router.replace('/orders')} style={styles.secondaryBtn}>
               <Text style={styles.secondaryBtnText}>View order history</Text>
-            </Pressable>
-          </View>
-        ) : step === 'unpaid' ? (
-          <View style={styles.waitCard}>
-            <Text style={styles.emptyTitle}>Nothing was charged</Text>
-            <Text style={styles.emptyBody}>The payment page was closed before paying. Your cart is still here.</Text>
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            <Pressable
-              accessibilityRole="button"
-              disabled={submitting}
-              onPress={() => void placeOrder()}
-              style={[styles.primaryBtn, submitting && styles.disabled]}>
-              {submitting ? (
-                <ActivityIndicator color={Colors.light.onPrimary} size="small" />
-              ) : (
-                <Text style={styles.primaryBtnText}>Try again · {formatCurrency(subtotal)}</Text>
-              )}
             </Pressable>
           </View>
         ) : step === 'done' ? (
