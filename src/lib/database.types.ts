@@ -19,6 +19,7 @@ export type UsersRow = {
   weather_aware: boolean;
   morning_reminder_enabled: boolean;
   morning_reminder_time: string;
+  event_reminders_enabled: boolean;
   preferred_styles: string[];
   preferred_colors: string[];
   preferred_clothing: string[];
@@ -346,6 +347,16 @@ export type OutfitDayRow = {
   updated_at: string;
 };
 
+export type CalendarEventRow = {
+  id: string;
+  user_id: string;
+  day: string;
+  title: string;
+  important: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
 export type SavedOutfitRow = {
   id: string;
   user_id: string;
@@ -489,6 +500,7 @@ export type Database = {
       >;
       product_events: Table<ProductEventRow, ProductEventInsert, Partial<ProductEventRow>>;
       outfit_days: Table<OutfitDayRow>;
+      calendar_events: Table<CalendarEventRow>;
       saved_outfits: Table<SavedOutfitRow>;
       brand_collections: Table<
         BrandCollectionRow,

@@ -1,5 +1,7 @@
+export { EventReminderSync } from './EventReminderSync';
 export { NotificationRouter } from './NotificationRouter';
 export { ReminderTimePickerModal } from './ReminderTimePickerModal';
+export { syncEventReminders } from './eventReminders';
 export {
   DEFAULT_MORNING_REMINDER_TIME,
   MORNING_OUTFIT_IDENTIFIER,

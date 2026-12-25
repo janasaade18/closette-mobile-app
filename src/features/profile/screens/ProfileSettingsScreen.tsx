@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -31,6 +31,7 @@ import {
   ensurePermission,
   formatReminderTime,
   hasNotificationPermission,
+  syncEventReminders,
   syncReminders,
 } from '@/features/notifications';
 import { supabase } from '@/lib/supabase';
@@ -48,6 +49,8 @@ export default function ProfileSettingsScreen() {
   const [accent, setAccent] = useState(profile?.accent_color || accentOptions[0]);
   const [weatherEnabled, setWeatherEnabled] = useState(profile?.weather_aware ?? true);
   const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [eventRemindersOn, setEventRemindersOn] = useState(false);
+  const [savingEventReminders, setSavingEventReminders] = useState(false);
   const [pendingReminderTime, setPendingReminderTime] = useState<string | null>(null);
   const [savingReminder, setSavingReminder] = useState(false);
   const [customTimeOpen, setCustomTimeOpen] = useState(false);
@@ -65,21 +68,24 @@ export default function ProfileSettingsScreen() {
     reminderTime,
   );
 
-  useEffect(() => {
-    if (Platform.OS === 'web') {
-      return;
-    }
-    let mounted = true;
-    const prefEnabled = profile?.morning_reminder_enabled ?? true;
-    hasNotificationPermission().then((granted) => {
-      if (mounted) {
-        setReminderEnabled(Boolean(prefEnabled && granted));
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [profile?.morning_reminder_enabled]);
+  const morningWanted = profile?.morning_reminder_enabled ?? true;
+  const eventsWanted = profile?.event_reminders_enabled ?? true;
+
+  // On focus, because notifications can also be allowed from the calendar.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'web') return;
+      let mounted = true;
+      void hasNotificationPermission().then((granted) => {
+        if (!mounted) return;
+        setReminderEnabled(morningWanted && granted);
+        setEventRemindersOn(eventsWanted && granted);
+      });
+      return () => {
+        mounted = false;
+      };
+    }, [morningWanted, eventsWanted]),
+  );
 
   /** Shows the change at once, and puts it back if it can't be saved. */
   const saveSetting = async (
@@ -112,6 +118,11 @@ export default function ProfileSettingsScreen() {
       });
       setProfile(updated);
       await syncReminders(updated);
+      // Allowing notifications here also lets the event reminders through.
+      if (nextEnabled) {
+        setEventRemindersOn(updated.event_reminders_enabled ?? true);
+        await syncEventReminders(user.id, updated);
+      }
     } catch (error) {
       setReminderEnabled(prevEnabled);
       Alert.alert('Could not save reminder', authErrorMessage(error));
@@ -133,6 +144,30 @@ export default function ProfileSettingsScreen() {
       }
     }
     await persistReminder(nextValue, reminderTime);
+  };
+
+  const handleToggleEventReminders = async (nextValue: boolean) => {
+    if (!user?.id || savingEventReminders) return;
+    if (nextValue && !(await ensurePermission())) {
+      setEventRemindersOn(false);
+      return;
+    }
+    setSavingEventReminders(true);
+    setEventRemindersOn(nextValue);
+    try {
+      const updated = await saveProfileSettings(user.id, { event_reminders_enabled: nextValue });
+      setProfile(updated);
+      await syncEventReminders(user.id, updated);
+      if (nextValue) {
+        setReminderEnabled(updated.morning_reminder_enabled ?? true);
+        await syncReminders(updated);
+      }
+    } catch (error) {
+      setEventRemindersOn(!nextValue);
+      Alert.alert('Could not save reminder', authErrorMessage(error));
+    } finally {
+      setSavingEventReminders(false);
+    }
   };
 
   const handleSelectReminderTime = async (nextTime: string) => {
@@ -377,6 +412,26 @@ export default function ProfileSettingsScreen() {
                   </Text>
                 </Pressable>
               </View>
+            </View>
+          ) : null}
+
+          {Platform.OS !== 'web' ? (
+            <View style={styles.settingCard}>
+              <View style={styles.settingCopy}>
+                <Text style={styles.settingTitle}>Event reminders</Text>
+                <Text style={styles.settingSubtitle}>7:00 PM the evening before important events</Text>
+              </View>
+              <Switch
+                accessibilityLabel="Event reminders"
+                value={eventRemindersOn}
+                disabled={savingEventReminders}
+                onValueChange={(value) => {
+                  void handleToggleEventReminders(value);
+                }}
+                trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }}
+                thumbColor={Colors.light.onPrimary}
+                ios_backgroundColor={Colors.light.outlineBlue}
+              />
             </View>
           ) : null}
 

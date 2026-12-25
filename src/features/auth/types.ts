@@ -14,6 +14,7 @@ export type ClosetteUserProfile = {
   weather_aware: boolean;
   morning_reminder_enabled: boolean;
   morning_reminder_time: string;
+  event_reminders_enabled: boolean;
   preferred_styles: string[];
   preferred_colors: string[];
   common_occasions: string[];

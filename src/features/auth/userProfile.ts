@@ -102,6 +102,7 @@ export async function saveProfileSettings(
       | 'height_cm'
       | 'weather_aware'
       | 'accent_color'
+      | 'event_reminders_enabled'
     >
   >,
 ) {

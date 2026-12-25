@@ -9,40 +9,7 @@ import { Platform } from 'react-native';
 
 import { useAuth } from '@/features/auth/AuthContext';
 
-import { MORNING_OUTFIT_IDENTIFIER } from './reminders';
-
-function extractRoute(
-  response: Notifications.NotificationResponse | null,
-): string | null {
-  if (!response) return null;
-  const rawData = response.notification.request.content.data as unknown;
-
-  let parsed: Record<string, unknown> | null = null;
-  if (typeof rawData === 'string') {
-    try {
-      const obj = JSON.parse(rawData) as unknown;
-      if (obj && typeof obj === 'object') {
-        parsed = obj as Record<string, unknown>;
-      }
-    } catch {
-      parsed = null;
-    }
-  } else if (rawData && typeof rawData === 'object') {
-    parsed = rawData as Record<string, unknown>;
-  }
-
-  const route = parsed?.route;
-  if (typeof route === 'string' && route.startsWith('/')) {
-    return route;
-  }
-
-  // Fallback for the fixed morning outfit reminder if Android strips custom data.
-  if (response.notification.request.identifier === MORNING_OUTFIT_IDENTIFIER) {
-    return '/home';
-  }
-
-  return null;
-}
+import { reminderTarget } from './reminderTarget';
 
 function responseKey(response: Notifications.NotificationResponse): string {
   return `${response.notification.request.identifier}:${response.notification.date}:${response.actionIdentifier}`;
@@ -50,7 +17,8 @@ function responseKey(response: Notifications.NotificationResponse): string {
 
 /**
  * Listens for notification taps (both warm/background and cold start)
- * and navigates to `data.route` once the root navigator and auth are ready.
+ * and opens the reminder's screen, with its date if it has one, once the root
+ * navigator and auth are ready.
  */
 export function NotificationRouter() {
   const router = useRouter();
@@ -58,7 +26,7 @@ export function NotificationRouter() {
   const navReady = Boolean(rootNavigationState?.key);
   const { session, loading } = useAuth();
 
-  const pendingRouteRef = useRef<string | null>(null);
+  const pendingRouteRef = useRef<Href | null>(null);
   const handledKeyRef = useRef<string | null>(null);
   const stateRef = useRef({
     navReady,
@@ -78,13 +46,15 @@ export function NotificationRouter() {
     }
 
     const target = pendingRouteRef.current;
-    pendingRouteRef.current = null;
     if (!session) {
+      pendingRouteRef.current = null;
       return;
     }
 
+    // Cleared only once it opens: the session can change within these 50 ms.
     const timer = setTimeout(() => {
-      router.replace(target as Href);
+      pendingRouteRef.current = null;
+      router.replace(target);
     }, 50);
     return () => clearTimeout(timer);
   }, [navReady, loading, session, router]);
@@ -101,7 +71,8 @@ export function NotificationRouter() {
       if (!response) return;
       const key = responseKey(response);
       if (handledKeyRef.current === key) return;
-      const route = extractRoute(response);
+      const { identifier, content } = response.notification.request;
+      const route = reminderTarget(identifier, content.data);
       if (!route) return;
       handledKeyRef.current = key;
 
@@ -127,7 +98,7 @@ export function NotificationRouter() {
 
       // Small delay lets Android finish resuming the Activity before switching routes.
       setTimeout(() => {
-        router.replace(route as Href);
+        router.replace(route);
       }, 50);
     };
 

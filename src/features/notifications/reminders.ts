@@ -2,6 +2,8 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Alert, Linking, Platform } from 'react-native';
 
+import { inTurn, noteSignOut } from './reminderQueue';
+
 export const REMINDERS_CHANNEL_ID = 'reminders';
 export const MORNING_OUTFIT_IDENTIFIER = 'morning-outfit';
 export const DEFAULT_MORNING_REMINDER_TIME = '08:00';
@@ -205,8 +207,9 @@ export async function cancelAllReminders(): Promise<void> {
   if (Platform.OS === 'web') {
     return;
   }
+  noteSignOut();
   try {
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    await inTurn(() => Notifications.cancelAllScheduledNotificationsAsync());
   } catch (error) {
     console.warn('Failed to cancel reminders', error);
   }

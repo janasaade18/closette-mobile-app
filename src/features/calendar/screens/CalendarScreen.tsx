@@ -18,26 +18,36 @@ import { authErrorMessage } from '@/features/auth/userProfile';
 import { fetchClosetGarments } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import { syncDailyFlags } from '@/features/daily/dailySync';
+import { ensurePermission, syncEventReminders } from '@/features/notifications';
 
 import { DaySheet } from '../components/DaySheet';
 import { MonthGrid } from '../components/MonthGrid';
 import { SheetButton, SheetNote } from '../components/SheetKit';
 import {
   dayTitle,
+  isDayKey,
   localDateKey,
   monthKey,
   monthOf,
+  monthRange,
   monthTitle,
   shiftMonth,
   type DayKey,
   type Month,
 } from '../dates';
+import { eventsByDay } from '../events';
 import { placeOutfit } from '../placeOutfit';
+import { fetchEvents } from '../services/eventsApi';
 import { fetchMonth } from '../services/outfitsApi';
-import type { OutfitDay } from '../types';
+import type { CalendarEvent, OutfitDay } from '../types';
 import { useSavedOutfits } from '../useSavedOutfits';
 
-type LoadedMonth = { key: string; days: Map<DayKey, OutfitDay>; error: string | null };
+type LoadedMonth = {
+  key: string;
+  days: Map<DayKey, OutfitDay>;
+  events: CalendarEvent[];
+  error: string | null;
+};
 
 function RoundButton({
   label,
@@ -67,17 +77,24 @@ function RoundButton({
   );
 }
 
+/** `/calendar?date=2026-12-25` opens that day. Any other date is ignored. */
 export default function CalendarScreen() {
+  const { date } = useLocalSearchParams<{ date?: string }>();
+  const day = isDayKey(date) ? date : null;
+  return <Calendar key={day ?? 'today'} startDay={day} />;
+}
+
+function Calendar({ startDay }: { startDay: DayKey | null }) {
   const router = useRouter();
   const { plan } = useLocalSearchParams<{ plan?: string }>();
   const { user, profile } = useAuth();
   const userId = user?.id ?? null;
 
   const [today, setToday] = useState(() => localDateKey());
-  const [month, setMonth] = useState<Month>(() => monthOf(localDateKey()));
+  const [month, setMonth] = useState<Month>(() => monthOf(startDay ?? localDateKey()));
   const [loaded, setLoaded] = useState<LoadedMonth | null>(null);
   const [garments, setGarments] = useState<ClosetGarment[] | null>(null);
-  const [openDay, setOpenDay] = useState<DayKey | null>(null);
+  const [openDay, setOpenDay] = useState<DayKey | null>(startDay);
   const [placing, setPlacing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const latestLoad = useRef(0);
@@ -89,6 +106,7 @@ export default function CalendarScreen() {
     () => (garments ? new Map(garments.map((garment) => [garment.id, garment])) : null),
     [garments],
   );
+  const events = useMemo(() => eventsByDay(current?.events ?? []), [current]);
   const planning = (plan && saved?.find((outfit) => outfit.id === plan)) || null;
 
   const loadMonth = useCallback(async () => {
@@ -96,16 +114,26 @@ export default function CalendarScreen() {
     latestLoad.current += 1;
     const load = latestLoad.current;
     try {
-      const rows = await fetchMonth(userId, month);
+      const { first, last } = monthRange(month);
+      const [rows, monthEvents] = await Promise.all([
+        fetchMonth(userId, month),
+        fetchEvents(userId, first, last),
+      ]);
       if (load !== latestLoad.current) return;
       setLoaded({
         key: monthKey(month),
         days: new Map(rows.map((row) => [row.day, row])),
+        events: monthEvents,
         error: null,
       });
     } catch (err) {
       if (load !== latestLoad.current) return;
-      setLoaded({ key: monthKey(month), days: new Map(), error: authErrorMessage(err) });
+      setLoaded({
+        key: monthKey(month),
+        days: new Map(),
+        events: [],
+        error: authErrorMessage(err),
+      });
     }
   }, [userId, month]);
 
@@ -137,7 +165,28 @@ export default function CalendarScreen() {
       else days.delete(day);
       return { ...previous, days };
     });
-    if (userId && day === localDateKey()) void syncDailyFlags(userId);
+    if (!userId) return;
+    if (day === localDateKey()) void syncDailyFlags(userId);
+    void syncEventReminders(userId, profile);
+  };
+
+  /** Swaps one event for its new version, or takes it out. */
+  const changeEvent = (id: string, next: CalendarEvent | null) => {
+    latestLoad.current += 1;
+    setLoaded((previous) => {
+      if (!previous) return previous;
+      const kept = previous.events.filter((event) => event.id !== id);
+      const here = next && next.day.slice(0, 7) === previous.key;
+      return { ...previous, events: here ? [...kept, next] : kept };
+    });
+  };
+
+  const eventSaved = async (event: CalendarEvent, newlyImportant: boolean) => {
+    changeEvent(event.id, event);
+    if (!userId) return;
+    // The event is already saved, so a "no" here only means no reminder.
+    if (newlyImportant && profile?.event_reminders_enabled !== false) await ensurePermission();
+    void syncEventReminders(userId, profile);
   };
 
   const planOn = async (day: DayKey) => {
@@ -162,11 +211,14 @@ export default function CalendarScreen() {
     setMonth(next);
   };
 
+  // Opened from a reminder, there may be nothing to go back to.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'));
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
         <View style={styles.side}>
-          <RoundButton label="Back" icon="left" onPress={() => router.back()} />
+          <RoundButton label="Back" icon="left" onPress={goBack} />
         </View>
         <Text style={styles.title}>Calendar</Text>
         <Pressable
@@ -232,6 +284,7 @@ export default function CalendarScreen() {
               month={month}
               today={today}
               days={current.days}
+              events={events}
               closet={closet}
               futureOnly={Boolean(planning)}
               onPressDay={(day) => {
@@ -240,26 +293,32 @@ export default function CalendarScreen() {
                 else setOpenDay(day);
               }}
             />
-            {current.days.size === 0 && !planning ? (
+            {current.days.size === 0 && current.events.length === 0 && !planning ? (
               <SheetNote body="Nothing here yet. Tap a day to plan an outfit, or tap “Wear today” on your daily outfit to log it." />
             ) : null}
           </>
         )}
       </ScrollView>
 
-      {openDay && userId && current ? (
+      {openDay && userId && current && !current.error ? (
         <DaySheet
           key={openDay}
           userId={userId}
           profile={profile}
           day={openDay}
           entry={current.days.get(openDay) ?? null}
+          events={events.get(openDay) ?? []}
           garments={garments ?? []}
           closet={closet}
           saved={saved}
           savedError={saved ? null : savedError}
           onRetrySaved={() => void reloadSaved()}
           onDayChanged={changeDay}
+          onEventSaved={(event, newlyImportant) => void eventSaved(event, newlyImportant)}
+          onEventDeleted={(event) => {
+            changeEvent(event.id, null);
+            void syncEventReminders(userId, profile);
+          }}
           onSavedChanged={() => {
             void reloadSaved();
             void syncDailyFlags(userId);
