@@ -30,7 +30,7 @@ import { OccasionChips } from '../components/OccasionChips';
 import { OutfitCollage } from '../components/OutfitCollage';
 import { consumeDailyUpdateNotice } from '../dailyStore';
 import { wornRecentlyLabel } from '../recentOutfits';
-import { DAILY_SLOT_LABELS, type DailyOutfitPiece } from '../types';
+import { pieceAccessoryPlace, pieceSlotLabel, type DailyOutfitPiece } from '../types';
 import { useDailyOutfit } from '../useDailyOutfit';
 
 const QUICK_PROMPTS = [
@@ -173,7 +173,7 @@ export default function TodayOutfitScreen() {
 
   const handleSwapPiece = (piece: DailyOutfitPiece) => {
     const prompt = `Swap the ${piece.name} for something else from my closet that works with the rest of this outfit and ${weatherClause}.`;
-    openMuseChat({ prompt, piece: piece.slot });
+    openMuseChat({ prompt, piece: pieceAccessoryPlace(piece) ?? piece.slot });
   };
 
   const handleDeleteGarment = async () => {
@@ -428,7 +428,7 @@ export default function TodayOutfitScreen() {
                               {piece.name}
                             </Text>
                             <Text style={styles.pieceMeta} numberOfLines={1}>
-                              {DAILY_SLOT_LABELS[piece.slot]} ·{' '}
+                              {pieceSlotLabel(piece)} ·{' '}
                               {piece.source === 'closet'
                                 ? 'My closet'
                                 : piece.brandName || 'Closette Shop'}

@@ -32,7 +32,8 @@ import {
   fetchClosetGarments,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
-import { GarmentCutoutTile } from '@/features/muse/components/GarmentCutoutTile';
+import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
+import { outfitBoardPieces } from '@/features/muse/utils/outfitBoard';
 import {
   DEFAULT_CHAT_CONTEXT,
   MUSE_CHAT_STARTERS,
@@ -80,7 +81,12 @@ import {
   setDailyUpdateNotice,
 } from '@/features/daily/dailyStore';
 import { buildRecentOutfits } from '@/features/daily/recentOutfits';
-import { slotFromMuseRole, type DailyPieceSlot } from '@/features/daily/types';
+import {
+  accessoryPlace,
+  pieceAccessoryPlace,
+  slotFromMuseRole,
+  type DailyPieceSlot,
+} from '@/features/daily/types';
 
 type Message = {
   id: string | number;
@@ -502,6 +508,7 @@ export default function MuseChatScreen() {
                 }
               : undefined,
             enableMarketplace: shopEnabledParam,
+            startOutfitItemIds: cachedDaily?.pieces.map((p) => p.id),
           };
           setContext(dailyContext);
           contextRef.current = dailyContext;
@@ -681,9 +688,18 @@ export default function MuseChatScreen() {
       weather: contextRef.current.weather,
     });
 
-    if (swapPieceParam) {
+    // After several swaps in a row the whole look is new, not just the first piece.
+    const before = new Set(contextRef.current.startOutfitItemIds ?? []);
+    const changed = built.pieces.filter((piece) => !before.has(piece.id)).length;
+
+    if (swapPieceParam && !(before.size && changed > 1)) {
       const targetSlot: DailyPieceSlot = slotFromMuseRole(swapPieceParam);
-      const replacement = built.pieces.find((p) => p.slot === targetSlot);
+      const inSlot = built.pieces.filter((p) => p.slot === targetSlot);
+      const replacement =
+        targetSlot === 'accessory'
+          ? (inSlot.find((p) => pieceAccessoryPlace(p) === accessoryPlace(swapPieceParam)) ??
+            inSlot[0])
+          : inSlot[0];
       if (replacement) {
         await replacePieceInDailyCache(user.id, targetSlot, replacement);
         setDailyUpdateNotice("Updated today's look");
@@ -927,26 +943,6 @@ export default function MuseChatScreen() {
     }
   };
 
-  // Closet collage only — marketplace items are rendered as separate product cards below.
-  const outfitPieces = (payload: ChatOutfitPayload) => {
-    const roles = payload.outfit.roles ?? {};
-    const order = ['top', 'one_piece', 'bottom', 'outerwear', 'footwear', 'accessory'];
-    const pieces: Array<{
-      role: string;
-      garment: ClosetGarment;
-    }> = [];
-    const seen = new Set<string>();
-    for (const role of order) {
-      const id = roles[role];
-      if (!id || seen.has(id)) continue;
-      const garment = garmentById.get(id);
-      if (!garment) continue;
-      seen.add(id);
-      pieces.push({ role, garment });
-    }
-    return pieces.slice(0, 4);
-  };
-
   const messageShopPicks = (message: Message) => {
     const picks: Array<{
       id: string;
@@ -1138,22 +1134,17 @@ export default function MuseChatScreen() {
                           </Text>
                         </View>
                       </View>
-                      <View style={styles.outfitRow}>
-                        {outfitPieces(message.outfit).map((piece, index) => (
-                          <GarmentCutoutTile
-                            key={`${message.outfit!.outfit.outfit_id}-${piece.role}-${index}`}
-                            garment={piece.garment}
-                            role={piece.role}
-                            background={
-                              index % 2 === 0
-                                ? Colors.light.softBlue
-                                : Colors.light.sand
-                            }
-                            compact
-                            style={styles.itemTile}
-                          />
-                        ))}
-                      </View>
+                      <OutfitCollage
+                        pieces={outfitBoardPieces(message.outfit.outfit, garmentById)}
+                        size="full"
+                        style={styles.board}
+                        tagShop
+                        onPressPiece={(piece) => {
+                          const product =
+                            piece.source === 'shop' ? catalogProductById(piece.id) : undefined;
+                          if (product) setShopProduct(product);
+                        }}
+                      />
                       <View style={styles.cardActions}>
                         {isDailyContext ? (
                           <Pressable
@@ -1606,8 +1597,7 @@ const styles = StyleSheet.create({
     fontFamily: Typeface.body,
     fontSize: 12,
   },
-  outfitRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  itemTile: { height: 72, flex: 1, borderRadius: 23, overflow: 'hidden' },
+  board: { width: '100%', height: 280, borderWidth: 0, marginBottom: 10 },
   marketTile: { position: 'relative' },
   marketTileImage: { width: '100%', height: '100%' },
   marketBadge: {

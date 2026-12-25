@@ -647,6 +647,9 @@ export function statusCopy(result: GarmentClassifyResult) {
     return 'Please confirm this guess.';
   }
   if (result.status === 'unclear') {
+    if (result.reason === 'not_supported') {
+      return "Closette doesn't add rings. Necklaces and earrings work.";
+    }
     return 'No clear garment was found in this photo.';
   }
   return result.message ?? 'Something went wrong.';

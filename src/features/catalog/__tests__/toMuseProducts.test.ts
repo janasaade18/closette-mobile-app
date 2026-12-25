@@ -29,16 +29,6 @@ function makeProduct(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
     pattern: 'solid',
     temperatureMinC: 10,
     temperatureMaxC: 30,
-    jewelryKind: null,
-    necklaceLengthMm: null,
-    necklaceWidthMm: null,
-    pendantDiameterMm: null,
-    measureImagePath: null,
-    tryOnAssetUrl: null,
-    tryOnEnabled: false,
-    measureConfidence: null,
-    measureStatus: null,
-    measureModelVersion: null,
     isActive: true,
     isFeatured: false,
     featuredAt: null,
@@ -75,5 +65,21 @@ describe('toMuseProducts', () => {
     ]);
     expect(mapped.style_tags).toEqual(['minimal', 'polished']);
     expect(mapped.style_tags).not.toContain('shoes');
+  });
+
+  it('never sends jewelry or a bag as a top', () => {
+    const muse = (overrides: Partial<CatalogProduct>) => {
+      const [mapped] = toMuseProducts([makeProduct(overrides)]);
+      return [mapped.category, mapped.subcategory];
+    };
+    expect(muse({ category: 'Accessories', subcategory: 'necklace' })).toEqual(['accessories', 'necklace']);
+    expect(muse({ category: 'Accessories', subcategory: null, name: 'Gold hoops' })).toEqual(['accessories', 'earrings']);
+    expect(muse({ category: 'Accessories', subcategory: null, name: 'Silver watch' })).toEqual([
+      'accessories',
+      'other-accessories',
+    ]);
+    expect(muse({ category: 'Jewelry', subcategory: 'shirt', name: 'Pendant' })).toEqual(['accessories', 'necklace']);
+    expect(muse({ category: 'Bags', subcategory: null })).toEqual(['accessories', 'bag']);
+    expect(muse({ category: 'Tops', subcategory: 'shirt' })).toEqual(['tops', 'shirt']);
   });
 });

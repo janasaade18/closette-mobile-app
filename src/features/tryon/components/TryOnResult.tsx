@@ -217,7 +217,7 @@ export function TryOnResult({ job, onChangePieces, onNewLook, onDelete }: Props)
 
       <View style={styles.footerActions}>
         <PrimaryButton title="Change pieces" onPress={onChangePieces} bottomSpacing={10} />
-        <PrimaryButton title="Start a new look" tone="outline" onPress={onNewLook} bottomSpacing={12} />
+        <PrimaryButton title="Start a new look" tone="outlineNavy" onPress={onNewLook} bottomSpacing={12} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Delete look"
