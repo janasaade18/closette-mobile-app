@@ -80,7 +80,12 @@ import {
   setDailyUpdateNotice,
 } from '@/features/daily/dailyStore';
 import { buildRecentOutfits } from '@/features/daily/recentOutfits';
-import { slotFromMuseRole, type DailyPieceSlot } from '@/features/daily/types';
+import {
+  accessoryPlace,
+  pieceAccessoryPlace,
+  slotFromMuseRole,
+  type DailyPieceSlot,
+} from '@/features/daily/types';
 
 type Message = {
   id: string | number;
@@ -683,7 +688,12 @@ export default function MuseChatScreen() {
 
     if (swapPieceParam) {
       const targetSlot: DailyPieceSlot = slotFromMuseRole(swapPieceParam);
-      const replacement = built.pieces.find((p) => p.slot === targetSlot);
+      const inSlot = built.pieces.filter((p) => p.slot === targetSlot);
+      const replacement =
+        targetSlot === 'accessory'
+          ? (inSlot.find((p) => pieceAccessoryPlace(p) === accessoryPlace(swapPieceParam)) ??
+            inSlot[0])
+          : inSlot[0];
       if (replacement) {
         await replacePieceInDailyCache(user.id, targetSlot, replacement);
         setDailyUpdateNotice("Updated today's look");
@@ -930,7 +940,16 @@ export default function MuseChatScreen() {
   // Closet collage only — marketplace items are rendered as separate product cards below.
   const outfitPieces = (payload: ChatOutfitPayload) => {
     const roles = payload.outfit.roles ?? {};
-    const order = ['top', 'one_piece', 'bottom', 'outerwear', 'footwear', 'accessory'];
+    const order = [
+      'top',
+      'one_piece',
+      'bottom',
+      'outerwear',
+      'footwear',
+      'bag',
+      'jewelry',
+      'accessory',
+    ];
     const pieces: Array<{
       role: string;
       garment: ClosetGarment;
@@ -944,7 +963,7 @@ export default function MuseChatScreen() {
       seen.add(id);
       pieces.push({ role, garment });
     }
-    return pieces.slice(0, 4);
+    return pieces;
   };
 
   const messageShopPicks = (message: Message) => {
@@ -1606,8 +1625,8 @@ const styles = StyleSheet.create({
     fontFamily: Typeface.body,
     fontSize: 12,
   },
-  outfitRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  itemTile: { height: 72, flex: 1, borderRadius: 23, overflow: 'hidden' },
+  outfitRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  itemTile: { height: 72, flexGrow: 1, flexBasis: '21%', maxWidth: '48%', borderRadius: 23, overflow: 'hidden' },
   marketTile: { position: 'relative' },
   marketTileImage: { width: '100%', height: '100%' },
   marketBadge: {

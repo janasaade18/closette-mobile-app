@@ -2,7 +2,13 @@ import type { CatalogProduct } from '@/features/catalog/types';
 import { garmentDisplayName } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 
-import type { TryOnOutfit, TryOnSelection, TryOnSlot } from './types';
+import type {
+  TryOnExtra,
+  TryOnExtraKind,
+  TryOnOutfit,
+  TryOnSelection,
+  TryOnSlot,
+} from './types';
 
 /**
  * Keep in sync with the backend rules in closette/src/tryon/tryon-plan.ts.
@@ -107,6 +113,59 @@ export function selectionFromProduct(product: CatalogProduct): TryOnSelection | 
   };
 }
 
+export const MAX_EXTRAS = 4;
+
+const EXTRA_KINDS: Record<string, TryOnExtraKind> = {
+  footwear: 'shoes',
+  shoes: 'shoes',
+  bags: 'bag',
+  accessories: 'accessory',
+};
+
+/** Null for clothes: those go on the person. */
+export function extraKind(
+  category: string | null | undefined,
+  subcategory?: string | null,
+): TryOnExtraKind | null {
+  const kind = EXTRA_KINDS[clean(category)] ?? null;
+  return kind === 'accessory' && clean(subcategory) === 'bag' ? 'bag' : kind;
+}
+
+export function extraFromGarment(garment: ClosetGarment): TryOnExtra | null {
+  const kind = extraKind(garment.category, garment.subcategory);
+  if (!kind) return null;
+  return {
+    source: 'closet',
+    id: garment.id,
+    kind,
+    name: garmentDisplayName(garment),
+    imageUrl: garment.cutout_url,
+  };
+}
+
+export function extraFromProduct(product: CatalogProduct): TryOnExtra | null {
+  const kind = extraKind(product.category, product.subcategory);
+  if (!kind || !product.imageUrl) return null;
+  return {
+    source: 'shop',
+    id: product.id,
+    kind,
+    name: product.name,
+    imageUrl: product.imageUrl,
+    brandId: product.brandId,
+    brandName: product.brandName,
+    price: product.price,
+  };
+}
+
+/** One pair of shoes and one bag; the rest of the space is for accessories. */
+export function addExtra(extras: TryOnExtra[], extra: TryOnExtra): TryOnExtra[] {
+  if (extras.some((item) => item.id === extra.id)) return extras;
+  const kept =
+    extra.kind === 'accessory' ? extras : extras.filter((item) => item.kind !== extra.kind);
+  return kept.length < MAX_EXTRAS ? [...kept, extra] : extras;
+}
+
 /** Put a piece in its slot. A dress clears the top and bottom, and the reverse. */
 export function placeInOutfit(outfit: TryOnOutfit, piece: TryOnSelection): TryOnOutfit {
   const next: TryOnOutfit = { ...outfit, [piece.slot]: piece };
@@ -150,4 +209,13 @@ export function decodePiece(value: string | string[] | undefined) {
   const raw = Array.isArray(value) ? value[0] : value;
   const match = raw?.match(/^(closet|shop):([0-9a-f-]{36})$/i);
   return match ? { source: match[1] as 'closet' | 'shop', id: match[2] } : null;
+}
+
+/** Shoes and accessories come as one list: "closet:<id>,shop:<id>". */
+export function decodePieces(value: string | string[] | undefined) {
+  const raw = Array.isArray(value) ? value.join(',') : (value ?? '');
+  return raw
+    .split(',')
+    .map((part) => decodePiece(part.trim()))
+    .filter((piece): piece is NonNullable<ReturnType<typeof decodePiece>> => Boolean(piece));
 }

@@ -24,6 +24,7 @@ import type { ClosetGarment } from '@/features/closet/types';
 import { logProductEvent } from '@/features/shop/productEvents';
 import PrimaryButton from '@/onboarding/components/PrimaryButton';
 
+import { ExtrasRow } from '../components/ExtrasRow';
 import { PhotoCropPreview } from '../components/PhotoCropPreview';
 import { PiecePickerSheet } from '../components/PiecePickerSheet';
 import { SlotCard } from '../components/SlotCard';
@@ -46,7 +47,11 @@ import {
 } from '../services/tryOnApi';
 import {
   SLOTS,
+  addExtra,
   decodePiece,
+  decodePieces,
+  extraFromGarment,
+  extraFromProduct,
   outfitPieces,
   placeInOutfit,
   removeFromOutfit,
@@ -54,13 +59,22 @@ import {
   selectionFromProduct,
   slotBlockedBy,
 } from '../slots';
-import type { TryOnJob, TryOnOutfit, TryOnPhoto, TryOnSelection, TryOnSlot } from '../types';
+import type {
+  TryOnExtra,
+  TryOnJob,
+  TryOnOutfit,
+  TryOnPhoto,
+  TryOnSelection,
+  TryOnSlot,
+} from '../types';
 
 type Params = {
   top?: string;
   bottom?: string;
   dress?: string;
   outer?: string;
+  /** Shoes and accessories: "closet:<id>,shop:<id>". */
+  extras?: string;
   /** A shop product id: placed in whichever slot its category fills. */
   product?: string;
   /** A closet garment id: same, from the closet. */
@@ -101,7 +115,8 @@ export default function SeeItOnMeScreen() {
   const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [outfit, setOutfit] = useState<TryOnOutfit>({});
-  const [pickerSlot, setPickerSlot] = useState<TryOnSlot | null>(null);
+  const [extras, setExtras] = useState<TryOnExtra[]>([]);
+  const [pickerSlot, setPickerSlot] = useState<TryOnSlot | 'extras' | null>(null);
   const [job, setJob] = useState<TryOnJob | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -170,6 +185,19 @@ export default function SeeItOnMeScreen() {
       if (piece) next = placeInOutfit(next, piece);
     }
     if (Object.keys(next).length) setOutfit(next);
+
+    let nextExtras: TryOnExtra[] = [];
+    for (const { source, id } of decodePieces(params.extras)) {
+      const garment = source === 'closet' ? closet.find((item) => item.id === id) : undefined;
+      const product = source === 'shop' ? catalog.find((item) => item.id === id) : undefined;
+      const extra = garment
+        ? extraFromGarment(garment)
+        : product
+          ? extraFromProduct(product)
+          : null;
+      if (extra) nextExtras = addExtra(nextExtras, extra);
+    }
+    if (nextExtras.length) setExtras(nextExtras);
   }, [libraryLoading, closet, catalog, params]);
 
   useEffect(() => () => polling.current?.abort(), []);
@@ -221,7 +249,7 @@ export default function SeeItOnMeScreen() {
     setError(null);
     polling.current?.abort();
     try {
-      const created = await createTryOnJob(pieces);
+      const created = await createTryOnJob(pieces, extras);
       setJob(created);
       const controller = new AbortController();
       polling.current = controller;
@@ -263,6 +291,7 @@ export default function SeeItOnMeScreen() {
       next = placeInOutfit(next, { ...piece });
     }
     setOutfit(next);
+    setExtras(look.extras ?? []);
     setJob(look);
   };
 
@@ -302,6 +331,7 @@ export default function SeeItOnMeScreen() {
             onNewLook={() => {
               backToBuilder();
               setOutfit({});
+              setExtras([]);
             }}
             onDelete={handleDeleteLook}
           />
@@ -330,7 +360,7 @@ export default function SeeItOnMeScreen() {
                       <View style={styles.checkButtonCell}>
                         <PrimaryButton
                           title="Use it anyway"
-                          tone="outline"
+                          tone="outlineNavy"
                           onPress={() => void submitPhoto(photoCheck.uri, true)}
                           bottomSpacing={0}
                         />
@@ -395,6 +425,20 @@ export default function SeeItOnMeScreen() {
               ))}
             </View>
 
+            <View style={styles.extras}>
+              <Text style={styles.sectionTitle}>Shoes and accessories</Text>
+              <Text style={styles.photoText}>
+                Shown next to your picture. The AI only dresses you in clothes.
+              </Text>
+              <ExtrasRow
+                extras={extras}
+                onAdd={() => setPickerSlot('extras')}
+                onRemove={(extra) =>
+                  setExtras((current) => current.filter((item) => item.id !== extra.id))
+                }
+              />
+            </View>
+
             <View style={styles.cta}>
               {starting ? (
                 <View style={styles.center}>
@@ -404,7 +448,7 @@ export default function SeeItOnMeScreen() {
                 <PrimaryButton
                   title={job?.status === 'failed' ? 'Try again' : 'See it on me'}
                   onPress={() => void start()}
-                  tone={pieces.length && hasPhoto ? 'navy' : 'outline'}
+                  tone={pieces.length && hasPhoto ? 'navy' : 'outlineNavy'}
                   bottomSpacing={0}
                 />
               )}
@@ -443,10 +487,20 @@ export default function SeeItOnMeScreen() {
         closet={closet}
         catalog={catalog}
         loading={libraryLoading}
-        selectedId={pickerSlot ? outfit[pickerSlot]?.id ?? null : null}
+        selectedIds={
+          pickerSlot === 'extras'
+            ? extras.map((extra) => extra.id)
+            : pickerSlot && outfit[pickerSlot]
+              ? [outfit[pickerSlot].id]
+              : []
+        }
         onClose={() => setPickerSlot(null)}
         onSelect={(piece) => {
           setOutfit((current) => placeInOutfit(current, piece));
+          setPickerSlot(null);
+        }}
+        onSelectExtra={(extra) => {
+          setExtras((current) => addExtra(current, extra));
           setPickerSlot(null);
         }}
       />
@@ -531,6 +585,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: Typeface.display, fontSize: 20, color: Colors.light.primary },
   grid: { gap: 12 },
   gridRow: { flexDirection: 'row', gap: 12 },
+  extras: { gap: 10 },
   cta: { gap: 8, marginTop: 4 },
   center: { alignItems: 'center', justifyContent: 'center', minHeight: 52 },
   hint: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary, textAlign: 'center' },

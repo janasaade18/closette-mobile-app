@@ -20,7 +20,7 @@ function roleToKind(role?: string): GarmentKind {
   if (role === 'bottom') return 'pants';
   if (role === 'footwear') return 'shoe';
   if (role === 'outerwear') return 'outer';
-  if (role === 'accessory') return 'accessory';
+  if (role === 'accessory' || role === 'bag' || role === 'jewelry') return 'accessory';
   return 'shirt';
 }
 

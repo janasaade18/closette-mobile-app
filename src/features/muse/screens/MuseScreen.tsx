@@ -327,7 +327,16 @@ export default function MuseScreen() {
       (featured.marketplace_items ?? []).map((item) => [item.product_id, item]),
     );
     // Core look first so shoes aren't pushed off the 3-tile grid by a jacket.
-    const displayOrder = ['top', 'one_piece', 'bottom', 'footwear', 'outerwear', 'accessory'];
+    const displayOrder = [
+      'top',
+      'one_piece',
+      'bottom',
+      'footwear',
+      'outerwear',
+      'bag',
+      'jewelry',
+      'accessory',
+    ];
     const roleById = new Map<string, string>();
     for (const [role, id] of Object.entries(roles)) {
       if (id) roleById.set(id, role);
@@ -535,6 +544,10 @@ export default function MuseScreen() {
       }
     }
     if (Object.keys(outfitParams).length) {
+      const extras = featuredPieces
+        .filter((piece) => ['footwear', 'bag', 'jewelry', 'accessory'].includes(piece.role))
+        .map((piece) => encodePiece({ source: piece.source, id: piece.id }));
+      if (extras.length) outfitParams.extras = extras.join(',');
       router.push({ pathname: '/see-it-on-me', params: outfitParams });
       return;
     }
@@ -787,6 +800,30 @@ export default function MuseScreen() {
                     </Pressable>
                   </View>
                 </View>
+
+                {featuredPieces.length > 3 ? (
+                  <View style={styles.moreTiles}>
+                    {featuredPieces.slice(3).map((piece) => (
+                      <Pressable
+                        key={piece.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          piece.garment ? garmentDisplayName(piece.garment) : piece.role
+                        }
+                        style={styles.moreTilePress}
+                        onPress={() => describePiece(piece)}>
+                        <GarmentCutoutTile
+                          garment={piece.garment}
+                          imageUrl={piece.imageUrl}
+                          role={piece.role}
+                          background={Colors.light.canvas}
+                          style={styles.moreTile}
+                          compact
+                        />
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
 
                 <View style={styles.tags}>
                   {(featured.reasons?.length
@@ -1178,6 +1215,9 @@ const styles = StyleSheet.create({
   mainTile: { flex: 1, height: 148 },
   sideTiles: { flex: 1, gap: 10 },
   sideTile: { height: 69, borderRadius: 25 },
+  moreTiles: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  moreTilePress: { flex: 1, maxWidth: '32%' },
+  moreTile: { height: 69, borderRadius: 22 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 13, marginBottom: 16 },
   tag: {
     paddingHorizontal: 12,

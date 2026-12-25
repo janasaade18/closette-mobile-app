@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { authHeader } from '@/lib/authHeader';
 import { nestDevBaseUrl } from '@/lib/devHost';
 
-import type { TryOnJob, TryOnPhoto, TryOnSelection } from '../types';
+import type { TryOnExtra, TryOnJob, TryOnPhoto, TryOnSelection } from '../types';
 
 type Envelope<T> = {
   success?: boolean;
@@ -174,11 +174,14 @@ export function deleteTryOnPhoto() {
   return request<TryOnPhoto>('/tryon/photo', { method: 'DELETE' });
 }
 
-export function createTryOnJob(pieces: TryOnSelection[]) {
+export function createTryOnJob(pieces: TryOnSelection[], extras: TryOnExtra[] = []) {
   return request<TryOnJob>('/tryon/jobs', {
     method: 'POST',
     body: JSON.stringify({
       pieces: pieces.map((piece) => ({ source: piece.source, id: piece.id })),
+      ...(extras.length
+        ? { extras: extras.map((extra) => ({ source: extra.source, id: extra.id })) }
+        : {}),
     }),
   });
 }

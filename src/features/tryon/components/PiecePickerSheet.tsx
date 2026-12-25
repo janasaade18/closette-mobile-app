@@ -17,47 +17,79 @@ import { formatPrice } from '@/features/catalog/types';
 import type { CatalogProduct } from '@/features/catalog/types';
 import type { ClosetGarment } from '@/features/closet/types';
 
-import { SLOT_TITLES, selectionFromGarment, selectionFromProduct } from '../slots';
-import type { TryOnSelection, TryOnSlot, TryOnSource } from '../types';
+import {
+  SLOT_TITLES,
+  extraFromGarment,
+  extraFromProduct,
+  selectionFromGarment,
+  selectionFromProduct,
+} from '../slots';
+import type {
+  TryOnExtra,
+  TryOnExtraKind,
+  TryOnSelection,
+  TryOnSlot,
+  TryOnSource,
+} from '../types';
+
+const KIND_TITLES: { kind: TryOnExtraKind; title: string; one: string; many: string }[] = [
+  { kind: 'shoes', title: 'Shoes', one: 'shoes', many: 'shoes' },
+  { kind: 'bag', title: 'Bags', one: 'a bag', many: 'bags' },
+  { kind: 'accessory', title: 'Accessories', one: 'an accessory', many: 'accessories' },
+];
 
 type Props = {
-  slot: TryOnSlot | null;
+  /** "extras" picks shoes, a bag or an accessory. */
+  slot: TryOnSlot | 'extras' | null;
   closet: ClosetGarment[];
   catalog: CatalogProduct[];
   loading: boolean;
-  selectedId: string | null;
+  selectedIds: readonly string[];
   onSelect: (piece: TryOnSelection) => void;
+  onSelectExtra: (extra: TryOnExtra) => void;
   onClose: () => void;
 };
 
-export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, onSelect, onClose }: Props) {
+export function PiecePickerSheet({ slot, closet, catalog, loading, selectedIds, onSelect, onSelectExtra, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TryOnSource>('closet');
+  const [kind, setKind] = useState<TryOnExtraKind>('shoes');
 
   const closetPieces = useMemo(
-    () =>
-      closet
-        .map(selectionFromGarment)
-        .filter((piece): piece is TryOnSelection => Boolean(piece && piece.slot === slot)),
-    [closet, slot],
+    (): (TryOnSelection | TryOnExtra)[] =>
+      slot === 'extras'
+        ? closet
+            .map(extraFromGarment)
+            .filter((piece): piece is TryOnExtra => piece?.kind === kind)
+        : closet
+            .map(selectionFromGarment)
+            .filter((piece): piece is TryOnSelection => Boolean(piece && piece.slot === slot)),
+    [closet, slot, kind],
   );
   const shopPieces = useMemo(
-    () =>
-      catalog
-        .map(selectionFromProduct)
-        .filter((piece): piece is TryOnSelection => Boolean(piece && piece.slot === slot)),
-    [catalog, slot],
+    (): (TryOnSelection | TryOnExtra)[] =>
+      slot === 'extras'
+        ? catalog
+            .map(extraFromProduct)
+            .filter((piece): piece is TryOnExtra => piece?.kind === kind)
+        : catalog
+            .map(selectionFromProduct)
+            .filter((piece): piece is TryOnSelection => Boolean(piece && piece.slot === slot)),
+    [catalog, slot, kind],
   );
 
   if (!slot) return null;
-  const title = SLOT_TITLES[slot].toLowerCase();
+  const words =
+    slot === 'extras'
+      ? KIND_TITLES.find((item) => item.kind === kind)!
+      : { one: `a ${SLOT_TITLES[slot].toLowerCase()}`, many: `${SLOT_TITLES[slot].toLowerCase()}s` };
   const items = tab === 'closet' ? closetPieces : shopPieces;
 
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[styles.sheet, { paddingTop: Math.max(insets.top, 12) }]}>
         <View style={styles.toolbar}>
-          <Text style={styles.title}>Choose a {title}</Text>
+          <Text style={styles.title}>Choose {words.one}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
             <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={16} tintColor={Colors.light.primary} />
           </Pressable>
@@ -82,6 +114,24 @@ export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, o
           })}
         </View>
 
+        {slot === 'extras' ? (
+          <View style={styles.kinds}>
+            {KIND_TITLES.map((item) => {
+              const active = item.kind === kind;
+              return (
+                <Pressable
+                  key={item.kind}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setKind(item.kind)}
+                  style={[styles.kind, active && styles.kindActive]}>
+                  <Text style={[styles.kindText, active && styles.kindTextActive]}>{item.title}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator color={Colors.light.primary} />
@@ -96,7 +146,7 @@ export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, o
             ListEmptyComponent={
               <View style={styles.center}>
                 <Text style={styles.emptyTitle}>
-                  {tab === 'closet' ? `No ${title}s in your closet yet` : `No ${title}s in the shop yet`}
+                  {tab === 'closet' ? `No ${words.many} in your closet yet` : `No ${words.many} in the shop yet`}
                 </Text>
                 <Text style={styles.emptyText}>
                   {tab === 'closet'
@@ -106,13 +156,13 @@ export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, o
               </View>
             }
             renderItem={({ item }) => {
-              const selected = item.id === selectedId;
+              const selected = selectedIds.includes(item.id);
               return (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Choose ${item.name}`}
                   accessibilityState={{ selected }}
-                  onPress={() => onSelect(item)}
+                  onPress={() => ('slot' in item ? onSelect(item) : onSelectExtra(item))}
                   style={({ pressed }) => [styles.item, selected && styles.itemSelected, pressed && styles.pressed]}>
                   <View style={styles.itemArt}>
                     {item.imageUrl ? (
@@ -167,6 +217,16 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: Colors.light.backgroundElement },
   tabText: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
   tabTextActive: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
+  kinds: { flexDirection: 'row', gap: 8, paddingHorizontal: PageGutter, paddingTop: 12 },
+  kind: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: Colors.light.backgroundElement,
+  },
+  kindActive: { backgroundColor: Colors.light.primary },
+  kindText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
+  kindTextActive: { color: Colors.light.onPrimary },
   grid: { paddingHorizontal: PageGutter, paddingTop: 16, gap: 12 },
   row: { gap: 12 },
   item: {

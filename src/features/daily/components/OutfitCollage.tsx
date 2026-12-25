@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 
 import { Colors, PageGutter } from '@/constants/theme';
-import type { DailyOutfitPiece, DailyPieceSlot } from '../types';
+import { pieceAccessoryPlace, type DailyOutfitPiece, type DailyPieceSlot } from '../types';
 
 export type OutfitCollageSize = 'thumb' | 'full';
 
@@ -34,8 +34,19 @@ function computeLayout(pieces: DailyOutfitPiece[]): Map<string, BoxRect> {
   const bySlot = new Map<DailyPieceSlot, DailyOutfitPiece>();
   const extras: DailyOutfitPiece[] = [];
 
+  // The bag gets the big accessory spot, or whatever there is without one.
+  const accessories = pieces.filter((piece) => piece.slot === 'accessory');
+  const inPlace = (place: string) =>
+    accessories.find((piece) => pieceAccessoryPlace(piece) === place);
+  const accessory = inPlace('bag') ?? inPlace('accessory') ?? inPlace('jewelry');
+  const rest = accessories.filter((piece) => piece !== accessory);
+  const jewelry =
+    rest.find((piece) => pieceAccessoryPlace(piece) === 'jewelry') ?? rest[1];
+  const other = rest.find((piece) => piece !== jewelry);
+
   for (const piece of pieces) {
-    if (!bySlot.has(piece.slot)) {
+    if (piece === accessory || piece === jewelry || piece === other) continue;
+    if (piece.slot !== 'accessory' && !bySlot.has(piece.slot)) {
       bySlot.set(piece.slot, piece);
     } else {
       extras.push(piece);
@@ -47,7 +58,6 @@ function computeLayout(pieces: DailyOutfitPiece[]): Map<string, BoxRect> {
   const top = bySlot.get('top');
   const bottom = bySlot.get('bottom');
   const shoes = bySlot.get('shoes');
-  const accessory = bySlot.get('accessory');
 
   if (dress) {
     if (outer) {
@@ -151,6 +161,27 @@ function computeLayout(pieces: DailyOutfitPiece[]): Map<string, BoxRect> {
     if (accessory) {
       layout.set(accessory.id, { left: '66%', top: '10%', width: '30%', height: '36%', zIndex: 5 });
     }
+  }
+
+  // Small spots around the main pieces.
+  const dressAlone = Boolean(dress && !outer);
+  if (jewelry) {
+    layout.set(jewelry.id, {
+      left: dressAlone ? '2%' : '81%',
+      top: dressAlone ? '5%' : outer ? '4%' : '49%',
+      width: '17%',
+      height: '18%',
+      zIndex: 6,
+    });
+  }
+  if (other) {
+    layout.set(other.id, {
+      left: dressAlone ? '2%' : '75%',
+      top: dressAlone ? '76%' : outer ? '82%' : '74%',
+      width: dressAlone ? '20%' : '23%',
+      height: outer ? '15%' : '20%',
+      zIndex: 6,
+    });
   }
 
   // Place any extra pieces cleanly in the bottom-right corner.

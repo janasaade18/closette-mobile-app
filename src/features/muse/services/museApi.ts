@@ -234,6 +234,9 @@ const CATEGORY_ALIASES: Record<string, string> = {
   dress: 'one-piece',
   dresses: 'one-piece',
   accessory: 'accessories',
+  bag: 'accessories',
+  bags: 'accessories',
+  jewelry: 'accessories',
 };
 
 const SUBCATEGORY_FORMALITY: Record<string, string> = {
