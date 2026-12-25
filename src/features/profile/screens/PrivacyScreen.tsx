@@ -5,18 +5,24 @@ import { Colors, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { clearMuseHistory } from '@/features/muse/services/museChatStore';
-import { deleteTryOnPhoto } from '@/features/tryon/services/tryOnApi';
+import { formatDeletedLooksMessage } from '@/features/tryon/lookMedia';
+import { deleteAllTryOnJobs, deleteTryOnPhoto } from '@/features/tryon/services/tryOnApi';
 
 import { SettingsPage } from '../components/SettingsPage';
 
-type Action = 'photo' | 'muse';
+type Action = 'photo' | 'looks' | 'muse';
 
 export default function PrivacyScreen() {
   const { user } = useAuth();
   const [busy, setBusy] = useState<Action | null>(null);
-  const [done, setDone] = useState<Action[]>([]);
+  const [doneMessages, setDoneMessages] = useState<Partial<Record<Action, string>>>({});
 
-  const confirm = (action: Action, title: string, message: string, run: () => Promise<unknown>) => {
+  const confirm = (
+    action: Action,
+    title: string,
+    message: string,
+    run: () => Promise<string | void>,
+  ) => {
     Alert.alert(title, message, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -25,7 +31,12 @@ export default function PrivacyScreen() {
         onPress: () => {
           setBusy(action);
           run()
-            .then(() => setDone((list) => [...list, action]))
+            .then((resultMessage) =>
+              setDoneMessages((current) => ({
+                ...current,
+                [action]: typeof resultMessage === 'string' && resultMessage ? resultMessage : 'Deleted',
+              })),
+            )
             .catch((error: unknown) => Alert.alert('Could not delete', authErrorMessage(error)))
             .finally(() => setBusy(null));
         },
@@ -34,8 +45,8 @@ export default function PrivacyScreen() {
   };
 
   const button = (action: Action, label: string, onPress: () => void) =>
-    done.includes(action) ? (
-      <Text style={styles.done}>Deleted</Text>
+    doneMessages[action] ? (
+      <Text style={styles.done}>{doneMessages[action]}</Text>
     ) : (
       <Pressable accessibilityRole="button" disabled={busy !== null} onPress={onPress} hitSlop={8} style={styles.button}>
         {busy === action ? (
@@ -56,13 +67,28 @@ export default function PrivacyScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.heading}>Your try-on photo</Text>
+        <Text style={styles.heading}>Your try-on photo & looks</Text>
         <Text style={styles.body}>
-          The full-body photo used by See it on me. Looks you already made stay in your gallery.
+          The full-body photo used by See it on me, and the looks saved in your gallery.
         </Text>
-        {button('photo', 'Delete my photo', () =>
-          confirm('photo', 'Delete your try-on photo?', 'You can add a new one any time.', deleteTryOnPhoto),
-        )}
+        <View style={styles.actionRow}>
+          {button('photo', 'Delete my photo', () =>
+            confirm('photo', 'Delete your try-on photo?', 'You can add a new one any time.', async () => {
+              await deleteTryOnPhoto();
+            }),
+          )}
+          {button('looks', 'Delete all my looks', () =>
+            confirm(
+              'looks',
+              'Delete all your looks?',
+              "This removes every look in your gallery. This can't be undone.",
+              async () => {
+                const { deleted } = await deleteAllTryOnJobs();
+                return formatDeletedLooksMessage(deleted);
+              },
+            ),
+          )}
+        </View>
       </View>
 
       <View style={styles.card}>
@@ -86,6 +112,12 @@ const styles = StyleSheet.create({
   card: { gap: 8, borderRadius: 24, padding: 18, backgroundColor: Colors.light.backgroundElement },
   heading: { fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
   body: { fontFamily: Typeface.body, fontSize: 14, lineHeight: 20, color: Colors.light.textSecondary },
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+    alignItems: 'center',
+  },
   button: { alignSelf: 'flex-start', minHeight: 28, justifyContent: 'center' },
   buttonText: {
     fontFamily: Typeface.bodyStrong,

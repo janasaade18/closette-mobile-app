@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon",
       "infoPlist": {
         "NSCameraUsageDescription": "Closette uses your camera to photograph your clothes and your try-on photo.",
+        "NSPhotoLibraryAddUsageDescription": "Closette saves your try-on looks to your photo library.",
         "NSLocationWhenInUseUsageDescription": "Closette uses your location to dress you for local weather.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true

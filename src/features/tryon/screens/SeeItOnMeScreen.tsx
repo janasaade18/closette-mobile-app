@@ -21,16 +21,24 @@ import { fetchActiveCatalog } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
 import { fetchClosetGarments } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
+import { logProductEvent } from '@/features/shop/productEvents';
 import PrimaryButton from '@/onboarding/components/PrimaryButton';
 
+import { PhotoCropPreview } from '../components/PhotoCropPreview';
 import { PiecePickerSheet } from '../components/PiecePickerSheet';
 import { SlotCard } from '../components/SlotCard';
 import { TryOnProgress } from '../components/TryOnProgress';
 import { TryOnResult } from '../components/TryOnResult';
-import { logProductEvent } from '@/features/shop/productEvents';
+import {
+  classifyPhotoUploadError,
+  extractPhotoInfoMessage,
+  photoCheckActions,
+  type PhotoCheckState,
+} from '../photoCheck';
 import { photoSource } from '../photoSource';
 import {
   createTryOnJob,
+  deleteTryOnJob,
   fetchTryOnGallery,
   fetchTryOnPhoto,
   followTryOnJob,
@@ -88,6 +96,7 @@ export default function SeeItOnMeScreen() {
 
   const [photo, setPhoto] = useState<TryOnPhoto | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoCheck, setPhotoCheck] = useState<PhotoCheckState>({ kind: 'idle' });
   const [closet, setCloset] = useState<ClosetGarment[]>([]);
   const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(true);
@@ -108,7 +117,11 @@ export default function SeeItOnMeScreen() {
 
   useEffect(() => {
     fetchTryOnPhoto()
-      .then(setPhoto)
+      .then((loaded) => {
+        setPhoto(loaded);
+        const info = extractPhotoInfoMessage(loaded);
+        if (info) setPhotoCheck({ kind: 'info', message: info });
+      })
       .catch((reason: unknown) => {
         setPhoto({ hasPhoto: false, photoUrl: null });
         setError(reason instanceof Error ? reason.message : String(reason));
@@ -165,18 +178,34 @@ export default function SeeItOnMeScreen() {
   const hasPhoto = Boolean(photo?.hasPhoto);
   const running = job?.status === 'queued' || job?.status === 'running';
 
+  const submitPhoto = async (uri: string, useAnyway = false) => {
+    setPhotoBusy(true);
+    setError(null);
+    try {
+      const saved = await uploadTryOnPhoto(uri, { useAnyway });
+      setPhoto(saved);
+      const info = extractPhotoInfoMessage(saved);
+      setPhotoCheck(info ? { kind: 'info', message: info } : { kind: 'idle' });
+    } catch (reason) {
+      const classified = classifyPhotoUploadError(uri, reason);
+      if (classified) {
+        setPhotoCheck(classified);
+      } else {
+        setError(reason instanceof Error ? reason.message : String(reason));
+      }
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const choosePhoto = () => {
     const run = async (fromCamera: boolean) => {
       try {
         const uri = await pickPhoto(fromCamera);
         if (!uri) return;
-        setPhotoBusy(true);
-        setError(null);
-        setPhoto(await uploadTryOnPhoto(uri));
+        await submitPhoto(uri, false);
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : String(reason));
-      } finally {
-        setPhotoBusy(false);
       }
     };
     Alert.alert('Your try-on photo', PHOTO_TIPS, [
@@ -222,6 +251,12 @@ export default function SeeItOnMeScreen() {
     setJob(null);
   };
 
+  const handleDeleteLook = async (jobId: string) => {
+    await deleteTryOnJob(jobId);
+    setGallery((list) => list.filter((item) => item.id !== jobId));
+    setJob(null);
+  };
+
   const openFromGallery = (look: TryOnJob) => {
     let next: TryOnOutfit = {};
     for (const piece of look.pieces) {
@@ -236,6 +271,8 @@ export default function SeeItOnMeScreen() {
     if (router.canGoBack()) router.back();
     else router.replace('/home');
   };
+
+  const checkActions = photoCheckActions(photoCheck);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -266,6 +303,7 @@ export default function SeeItOnMeScreen() {
               backToBuilder();
               setOutfit({});
             }}
+            onDelete={handleDeleteLook}
           />
         ) : (
           <>
@@ -275,22 +313,51 @@ export default function SeeItOnMeScreen() {
               </View>
             ) : null}
 
-            {photo === null ? (
+            {photoCheck.kind === 'blocking' || photoCheck.kind === 'warning' ? (
+              <View style={styles.photoStackCard}>
+                <PhotoCropPreview uri={photoCheck.uri} showCropOverlay={false} maxHeight={260} />
+                <Text style={styles.checkTipText}>{photoCheck.message}</Text>
+                {photoBusy ? (
+                  <ActivityIndicator color={Colors.light.primary} />
+                ) : (
+                  <View style={styles.checkButtons}>
+                    {checkActions.includes('try_again') ? (
+                      <View style={styles.checkButtonCell}>
+                        <PrimaryButton title="Try again" onPress={choosePhoto} bottomSpacing={0} />
+                      </View>
+                    ) : null}
+                    {checkActions.includes('use_anyway') ? (
+                      <View style={styles.checkButtonCell}>
+                        <PrimaryButton
+                          title="Use it anyway"
+                          tone="outline"
+                          onPress={() => void submitPhoto(photoCheck.uri, true)}
+                          bottomSpacing={0}
+                        />
+                      </View>
+                    ) : null}
+                  </View>
+                )}
+              </View>
+            ) : photo === null ? (
               <View style={[styles.photoCard, styles.center]}>
                 <ActivityIndicator color={Colors.light.primary} />
               </View>
             ) : hasPhoto ? (
-              <View style={styles.photoCard}>
-                <View style={styles.photoThumb}>
-                  {photo.photoUrl ? <Image source={photoSource(photo.photoUrl)} style={styles.fill} contentFit="cover" /> : null}
-                </View>
-                <View style={styles.photoCopy}>
+              <View style={styles.photoStackCard}>
+                <View style={styles.photoHeaderRow}>
                   <Text style={styles.photoTitle}>Your photo</Text>
-                  <Text style={styles.photoText}>{PHOTO_NOTICE}</Text>
+                  <Pressable accessibilityRole="button" onPress={choosePhoto} disabled={photoBusy} style={styles.linkButton}>
+                    {photoBusy ? <ActivityIndicator color={Colors.light.primary} /> : <Text style={styles.linkText}>Change</Text>}
+                  </Pressable>
                 </View>
-                <Pressable accessibilityRole="button" onPress={choosePhoto} disabled={photoBusy} style={styles.linkButton}>
-                  {photoBusy ? <ActivityIndicator color={Colors.light.primary} /> : <Text style={styles.linkText}>Change</Text>}
-                </Pressable>
+                {photo.photoUrl ? (
+                  <PhotoCropPreview uri={photo.photoUrl} photo={photo} showCropOverlay maxHeight={240} />
+                ) : null}
+                {photoCheck.kind === 'info' ? (
+                  <Text style={styles.photoInfoLine}>{photoCheck.message}</Text>
+                ) : null}
+                <Text style={styles.photoText}>{PHOTO_NOTICE}</Text>
               </View>
             ) : (
               <View style={[styles.photoCard, styles.photoEmpty]}>
@@ -425,20 +492,41 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: Colors.light.backgroundElement,
   },
-  photoEmpty: { flexDirection: 'column', paddingVertical: 24, gap: 10 },
-  photoThumb: {
-    width: 60,
-    height: 80,
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: Colors.light.softBlue,
+  photoStackCard: {
+    gap: 12,
+    padding: 16,
+    borderRadius: 20,
+    backgroundColor: Colors.light.backgroundElement,
   },
+  photoHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  photoEmpty: { flexDirection: 'column', paddingVertical: 24, gap: 10 },
   fill: { width: '100%', height: '100%' },
-  photoCopy: { flex: 1, gap: 2 },
   photoTitle: { fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
   photoText: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
+  photoInfoLine: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 13,
+    color: Colors.light.textSecondary,
+    textAlign: 'center',
+  },
+  checkTipText: {
+    fontFamily: Typeface.bodyStrong,
+    fontSize: 14,
+    color: Colors.light.warningText,
+    textAlign: 'center',
+  },
+  checkButtons: {
+    gap: 10,
+  },
+  checkButtonCell: {
+    width: '100%',
+  },
   centerText: { textAlign: 'center' },
-  linkButton: { paddingHorizontal: 12, paddingVertical: 8 },
+  linkButton: { paddingHorizontal: 8, paddingVertical: 4 },
   linkText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.blueLink },
   sectionTitle: { fontFamily: Typeface.display, fontSize: 20, color: Colors.light.primary },
   grid: { gap: 12 },

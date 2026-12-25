@@ -1,0 +1,117 @@
+import { Image, type ImageLoadEventData } from 'expo-image';
+import { useMemo, useState } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+
+import { Colors } from '@/constants/theme';
+
+import { computeCropOverlayRects, resolveCropBox, TARGET_CROP_ASPECT } from '../photoCheck';
+import { photoSource } from '../photoSource';
+import type { TryOnPhoto } from '../types';
+
+type Props = {
+  /** Remote or local image URI to display. */
+  uri: string;
+  /** Optional photo metadata containing crop_box. */
+  photo?: TryOnPhoto | null;
+  /** Whether to dim outside the kept 3:4 crop area. */
+  showCropOverlay?: boolean;
+  /** Optional max height for the preview container. */
+  maxHeight?: number;
+};
+
+export function PhotoCropPreview({
+  uri,
+  photo,
+  showCropOverlay = true,
+  maxHeight = 240,
+}: Props) {
+  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
+  const [boxSize, setBoxSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+
+  const aspectRatio = useMemo(() => {
+    if (!imageSize || !imageSize.width || !imageSize.height) return TARGET_CROP_ASPECT;
+    return Math.max(0.45, Math.min(1.6, imageSize.width / imageSize.height));
+  }, [imageSize]);
+
+  const cropBox = useMemo(
+    () => resolveCropBox(photo, imageSize?.width ?? 0, imageSize?.height ?? 0),
+    [photo, imageSize],
+  );
+
+  const overlay = useMemo(() => {
+    if (!showCropOverlay || boxSize.width <= 0 || boxSize.height <= 0) return null;
+    return computeCropOverlayRects(cropBox, boxSize.width, boxSize.height);
+  }, [showCropOverlay, cropBox, boxSize]);
+
+  const handleLoad = (event: ImageLoadEventData) => {
+    const { width, height } = event.source ?? {};
+    if (width > 0 && height > 0) {
+      setImageSize({ width, height });
+    }
+  };
+
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    if (width > 0 && height > 0) {
+      setBoxSize({ width, height });
+    }
+  };
+
+  const source = uri.startsWith('http') ? photoSource(uri) : { uri };
+
+  return (
+    <View style={styles.outer}>
+      <View
+        onLayout={handleLayout}
+        style={[
+          styles.frameContainer,
+          {
+            aspectRatio,
+            maxHeight,
+          },
+        ]}>
+        <Image
+          source={source}
+          style={styles.image}
+          contentFit="cover"
+          onLoad={handleLoad}
+        />
+        {overlay ? (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            {overlay.dimTop.height > 0.5 ? <View style={[styles.dim, overlay.dimTop]} /> : null}
+            {overlay.dimBottom.height > 0.5 ? <View style={[styles.dim, overlay.dimBottom]} /> : null}
+            {overlay.dimLeft.width > 0.5 ? <View style={[styles.dim, overlay.dimLeft]} /> : null}
+            {overlay.dimRight.width > 0.5 ? <View style={[styles.dim, overlay.dimRight]} /> : null}
+            <View style={[styles.cropBorder, overlay.frame]} />
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  outer: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  frameContainer: {
+    width: '100%',
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: Colors.light.softBlue,
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+  dim: {
+    position: 'absolute',
+    backgroundColor: 'rgba(18, 33, 63, 0.55)',
+  },
+  cropBorder: {
+    position: 'absolute',
+    borderWidth: 2,
+    borderColor: Colors.light.onPrimary,
+  },
+});

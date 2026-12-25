@@ -16,9 +16,17 @@ export type TryOnSelection = {
 
 export type TryOnOutfit = Partial<Record<TryOnSlot, TryOnSelection>>;
 
+/** Normalized [x, y, w, h] in 0..1 describing the kept 3:4 area of a try-on photo. */
+export type TryOnCropBox = [number, number, number, number];
+
 export type TryOnPhoto = {
   hasPhoto: boolean;
   photoUrl: string | null;
+  crop_box?: TryOnCropBox | null;
+  cropBox?: TryOnCropBox | null;
+  message?: string | null;
+  warning?: string | null;
+  notice?: string | null;
 };
 
 export type TryOnJobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
