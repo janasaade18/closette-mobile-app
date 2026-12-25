@@ -31,6 +31,12 @@ export function daysBetween(from: DayKey, to: DayKey): number {
   return Math.round((dayToDate(to).getTime() - dayToDate(from).getTime()) / 86_400_000);
 }
 
+export function addDays(day: DayKey, by: number): DayKey {
+  const date = dayToDate(day);
+  date.setDate(date.getDate() + by);
+  return localDateKey(date);
+}
+
 export function monthOf(day: DayKey): Month {
   const [year, month] = day.split('-').map(Number);
   return { year: year!, month: month! };

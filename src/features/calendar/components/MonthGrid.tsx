@@ -7,7 +7,8 @@ import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 
 import { WEEKDAYS, dayTitle, monthWeeks, type DayKey, type Month } from '../dates';
 import { withClosetPhotos } from '../outfits';
-import type { OutfitDay } from '../types';
+import type { CalendarEvent, OutfitDay } from '../types';
+import { EventDot } from './DayEvents';
 
 const CARD_PADDING = 8;
 const MAX_CELL = 76;
@@ -26,10 +27,17 @@ function StatusMark({ status }: { status: OutfitDay['status'] }) {
   );
 }
 
+function eventsLabel(events: readonly CalendarEvent[]): string {
+  if (!events.length) return '';
+  const important = events.some((event) => event.important) ? 'important ' : '';
+  return events.length === 1 ? `, 1 ${important}event` : `, ${events.length} ${important}events`;
+}
+
 export function MonthGrid({
   month,
   today,
   days,
+  events,
   closet,
   futureOnly,
   onPressDay,
@@ -37,6 +45,7 @@ export function MonthGrid({
   month: Month;
   today: DayKey;
   days: ReadonlyMap<DayKey, OutfitDay>;
+  events: ReadonlyMap<DayKey, readonly CalendarEvent[]>;
   closet: ReadonlyMap<string, ClosetGarment> | null;
   /** While planning a saved outfit, past days can't be picked. */
   futureOnly?: boolean;
@@ -60,6 +69,7 @@ export function MonthGrid({
           {week.map((day, position) => {
             if (!day) return <View key={`blank-${position}`} style={{ width: cell }} />;
             const entry = days.get(day);
+            const dayEvents = events.get(day) ?? [];
             const isToday = day === today;
             const disabled = Boolean(futureOnly && day < today);
             const state = entry ? `, outfit ${entry.status}` : ', no outfit';
@@ -67,7 +77,7 @@ export function MonthGrid({
               <Pressable
                 key={day}
                 accessibilityRole="button"
-                accessibilityLabel={`${dayTitle(day)}${isToday ? ', today' : ''}${state}`}
+                accessibilityLabel={`${dayTitle(day)}${isToday ? ', today' : ''}${state}${eventsLabel(dayEvents)}`}
                 accessibilityState={{ disabled }}
                 disabled={disabled}
                 onPress={() => onPressDay(day)}
@@ -80,6 +90,11 @@ export function MonthGrid({
                   <Text style={[styles.numberText, isToday && styles.numberTextToday]}>
                     {Number(day.slice(8))}
                   </Text>
+                  {dayEvents.length ? (
+                    <View style={styles.eventDot}>
+                      <EventDot important={dayEvents.some((event) => event.important)} size={7} />
+                    </View>
+                  ) : null}
                 </View>
                 {entry ? (
                   <View>
@@ -106,6 +121,14 @@ export function MonthGrid({
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, styles.markPlanned]} />
           <Text style={styles.legendText}>Planned</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <EventDot important={false} />
+          <Text style={styles.legendText}>Event</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <EventDot important />
+          <Text style={styles.legendText}>Important</Text>
         </View>
       </View>
     </View>
@@ -138,6 +161,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Beside the date, away from the worn and planned marks on the picture.
+  eventDot: { position: 'absolute', top: 1, right: -8 },
   numberToday: { backgroundColor: Colors.light.primary },
   numberText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: Colors.light.primary },
   numberTextToday: { color: Colors.light.onPrimary },
@@ -160,7 +185,14 @@ const styles = StyleSheet.create({
   },
   markWorn: { backgroundColor: Colors.light.primary },
   markPlanned: { backgroundColor: Colors.light.accentAmber },
-  legend: { flexDirection: 'row', gap: 18, paddingTop: 6 },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 16,
+    rowGap: 6,
+    paddingTop: 6,
+  },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendText: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },

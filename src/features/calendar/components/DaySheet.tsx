@@ -24,18 +24,21 @@ import {
   undoWorn,
   unsaveOutfit,
 } from '../services/outfitsApi';
-import type { OutfitDay, OutfitInput, SavedOutfit } from '../types';
+import type { CalendarEvent, OutfitDay, OutfitInput, SavedOutfit } from '../types';
+import { DayEvents } from './DayEvents';
+import { EventEditor } from './EventEditor';
 import { MuseDayPlanner } from './MuseDayPlanner';
 import { SavedOutfitGrid } from './SavedOutfitGrid';
 import { ButtonRow, OutfitSheet, PieceNames, SheetButton, SheetNote } from './SheetKit';
 
-type Mode = 'day' | 'change' | 'saved' | 'muse';
+type Mode = 'day' | 'change' | 'saved' | 'muse' | 'event';
 
 type Props = {
   userId: string;
   profile: ClosetteUserProfile | null;
   day: DayKey;
   entry: OutfitDay | null;
+  events: CalendarEvent[];
   garments: ClosetGarment[];
   closet: ReadonlyMap<string, ClosetGarment> | null;
   saved: SavedOutfit[] | null;
@@ -43,6 +46,8 @@ type Props = {
   onRetrySaved: () => void;
   /** The day's outfit after a change, or null when it was removed. */
   onDayChanged: (day: DayKey, entry: OutfitDay | null) => void;
+  onEventSaved: (event: CalendarEvent, newlyImportant: boolean) => void;
+  onEventDeleted: (event: CalendarEvent) => void;
   onSavedChanged: () => void;
   onTryOn: (params: Record<string, string>) => void;
   onClose: () => void;
@@ -54,12 +59,15 @@ export function DaySheet({
   profile,
   day,
   entry,
+  events,
   garments,
   closet,
   saved,
   savedError,
   onRetrySaved,
   onDayChanged,
+  onEventSaved,
+  onEventDeleted,
   onSavedChanged,
   onTryOn,
   onClose,
@@ -67,6 +75,9 @@ export function DaySheet({
   const [mode, setMode] = useState<Mode>('day');
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState(entry?.note ?? '');
+  /** The event being edited. Null while adding one. */
+  const [editing, setEditing] = useState<CalendarEvent | null>(null);
+  const [eventMessage, setEventMessage] = useState<string | null>(null);
   const [today] = useState(() => localDateKey());
 
   const isPast = day < today;
@@ -222,6 +233,37 @@ export function DaySheet({
     </>
   );
 
+  const openEditor = (event: CalendarEvent | null) => {
+    setEventMessage(null);
+    setEditing(event);
+    setMode('event');
+  };
+
+  if (mode === 'event') {
+    return (
+      <OutfitSheet
+        title={editing ? 'Edit event' : 'Add event'}
+        onClose={onClose}
+        onBack={() => setMode('day')}>
+        <EventEditor
+          userId={userId}
+          day={day}
+          event={editing}
+          remindersOff={profile?.event_reminders_enabled === false}
+          onSaved={(saved, newlyImportant) => {
+            onEventSaved(saved, newlyImportant);
+            if (saved.day !== day) setEventMessage(`Moved to ${dayTitle(saved.day)}.`);
+            setMode('day');
+          }}
+          onDeleted={(event) => {
+            onEventDeleted(event);
+            setMode('day');
+          }}
+        />
+      </OutfitSheet>
+    );
+  }
+
   if (mode === 'saved' || mode === 'muse' || mode === 'change') {
     const titles = {
       change: 'Change outfit',
@@ -253,6 +295,12 @@ export function DaySheet({
 
   return (
     <OutfitSheet title={dayTitle(day)} onClose={close}>
+      <DayEvents
+        events={events}
+        message={eventMessage}
+        onAdd={() => openEditor(null)}
+        onOpen={openEditor}
+      />
       {!entry ? (
         <>
           <SheetNote

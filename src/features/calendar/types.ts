@@ -24,6 +24,18 @@ export type OutfitDay = {
   outfitId: string | null;
 };
 
+export type CalendarEvent = {
+  id: string;
+  day: DayKey;
+  title: string;
+  /** Reminded about the evening before. */
+  important: boolean;
+  createdAt: string;
+};
+
+/** What the user fills in. */
+export type EventInput = Pick<CalendarEvent, 'day' | 'title' | 'important'>;
+
 export type SavedOutfitSource = 'daily' | 'muse' | 'calendar';
 
 export type SavedOutfit = {

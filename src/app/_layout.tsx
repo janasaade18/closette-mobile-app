@@ -14,7 +14,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AuthProvider } from '@/features/auth/AuthContext';
-import { NotificationRouter } from '@/features/notifications';
+import { EventReminderSync, NotificationRouter } from '@/features/notifications';
 import { CartProvider } from '@/features/orders/CartContext';
 import { OnboardingProvider } from '@/onboarding/OnboardingContext';
 
@@ -48,6 +48,7 @@ export default function RootLayout() {
         <CartProvider>
           <OnboardingProvider>
             <NotificationRouter />
+            <EventReminderSync />
             <Stack screenOptions={{ headerShown: false }} />
           </OnboardingProvider>
         </CartProvider>
