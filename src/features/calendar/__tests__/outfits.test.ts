@@ -94,14 +94,10 @@ describe('outfits', () => {
     expect(withClosetPhotos([top], null)[0]!.missing).toBe(false);
   });
 
-  it('sends clothes to See it on me, with shoes and accessories on the side', () => {
-    const boots = piece('s', 'shoes', 'Boots');
-    const bag = piece('h', 'accessory', 'Tote', { source: 'shop' });
-    expect(tryOnParams([top, { ...jeans, missing: true }, boots, bag])).toEqual({
+  it('sends only wearable pieces to See it on me', () => {
+    expect(tryOnParams([top, { ...jeans, missing: true }, piece('s', 'shoes', 'Boots')])).toEqual({
       top: 'closet:b',
-      extras: 'closet:s,shop:h',
     });
-    expect(tryOnParams([boots, bag])).toEqual({});
     expect(tryOnParams([top, piece('d', 'dress', 'Dress')])).toEqual({ dress: 'closet:d' });
   });
 

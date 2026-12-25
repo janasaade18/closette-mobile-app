@@ -13,7 +13,6 @@ import PrimaryButton from '@/onboarding/components/PrimaryButton';
 import { saveLookToPhotos, shareLookPicture } from '../lookMedia';
 import { photoSource } from '../photoSource';
 import type { TryOnJob } from '../types';
-import { ExtrasRow } from './ExtrasRow';
 
 type Props = {
   job: TryOnJob;
@@ -36,8 +35,7 @@ export function TryOnResult({ job, onChangePieces, onNewLook, onDelete }: Props)
   const [deleting, setDeleting] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle' });
   const [actionError, setActionError] = useState<string | null>(null);
-  const extras = job.extras ?? [];
-  const shopPieces = [...job.pieces, ...extras].filter((piece) => piece.source === 'shop');
+  const shopPieces = job.pieces.filter((piece) => piece.source === 'shop');
 
   const handleShare = async () => {
     if (!job.resultUrl || sharing) return;
@@ -127,13 +125,6 @@ export function TryOnResult({ job, onChangePieces, onNewLook, onDelete }: Props)
       </View>
 
       <Text style={styles.caption}>{job.pieces.map((piece) => piece.name).join(' · ')}</Text>
-
-      {extras.length ? (
-        <View style={styles.extras}>
-          <Text style={styles.panelTitle}>Goes with this look</Text>
-          <ExtrasRow extras={extras} />
-        </View>
-      ) : null}
 
       {job.resultUrl ? (
         <View style={styles.mediaActions}>
@@ -270,7 +261,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.backgroundElement,
   },
   caption: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary, textAlign: 'center' },
-  extras: { gap: 10 },
   mediaActions: {
     flexDirection: 'row',
     gap: 10,

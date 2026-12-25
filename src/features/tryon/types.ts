@@ -14,11 +14,6 @@ export type TryOnSelection = {
   price?: number | null;
 };
 
-export type TryOnExtraKind = 'shoes' | 'bag' | 'accessory';
-
-/** Shown next to the picture. The AI doesn't put it on the person. */
-export type TryOnExtra = Omit<TryOnSelection, 'slot'> & { kind: TryOnExtraKind };
-
 export type TryOnOutfit = Partial<Record<TryOnSlot, TryOnSelection>>;
 
 /** Normalized [x, y, w, h] in 0..1 describing the kept 3:4 area of a try-on photo. */
@@ -54,8 +49,6 @@ export type TryOnJob = {
   completedSteps: number;
   currentPiece: TryOnPieceView | null;
   pieces: TryOnPieceView[];
-  /** Missing when the server is older than the app. */
-  extras?: TryOnExtra[];
   resultUrl: string | null;
   /** A small copy for the gallery. Missing on looks made before it existed. */
   thumbUrl?: string | null;

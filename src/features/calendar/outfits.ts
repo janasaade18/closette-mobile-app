@@ -66,10 +66,7 @@ export function withClosetPhotos(
   });
 }
 
-/**
- * Route params for See it on me, without missing pieces. Shoes and accessories
- * go in `extras`: they are shown next to the picture, not worn in it.
- */
+/** Route params for See it on me, without shoes, accessories and missing pieces. */
 export function tryOnParams(
   pieces: readonly (DailyOutfitPiece & { missing?: boolean })[],
 ): Record<string, string> {
@@ -84,10 +81,6 @@ export function tryOnParams(
     put('bottom');
   }
   put('outer');
-  const extras = pieces
-    .filter((piece) => (piece.slot === 'shoes' || piece.slot === 'accessory') && !piece.missing)
-    .map((piece) => `${piece.source}:${piece.id}`);
-  if (extras.length && Object.keys(params).length) params.extras = extras.join(',');
   return params;
 }
 
