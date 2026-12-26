@@ -1,15 +1,15 @@
+import { Image } from 'expo-image';
 import { useCallback, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
+import { Chip, ClosetButton } from '@/components/closet';
+import { Field, ProgressLabel, StatusBlock } from '@/components/FormKit';
+import { Closet, Type } from '@/constants/theme';
 import { useFocusEffect, useRouter } from 'expo-router';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { confirmLogout } from '@/features/auth/confirmLogout';
 import { PasswordChangeForm } from '@/features/auth/components/PasswordChangeForm';
 import { authErrorMessage } from '@/features/auth/userProfile';
-import { Field, PrimaryButton, ProgressLabel, StatusBlock } from '@/components/FormKit';
-import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
 import {
   optionalEmail,
   optionalInstagram,
@@ -24,11 +24,11 @@ import {
   updateBrandProfile,
 } from '@/features/catalog/api';
 import { BRAND_CATEGORIES, type CatalogBrand } from '@/features/catalog/types';
+import { Column, Columns, Fields, Line, Notice, PhotoCircle, PortalCard, PortalIcons, PortalPage, portalText, TextAction } from '@/features/portal/ui';
 
 export default function BrandProfileScreen() {
   const router = useRouter();
   const { brandId, brandActive, profile, signOut } = useAuth();
-  const { isWide } = usePortalLayout();
   const [brand, setBrand] = useState<CatalogBrand | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -156,128 +156,155 @@ export default function BrandProfileScreen() {
   const logoPreview = removeLogo ? null : logoUri || brand?.logoUrl;
   const coverPreview = removeCover ? null : coverUri || brand?.coverUrl;
 
+  const changeCover = () =>
+    void pickCatalogImage([16, 9]).then((uri) => {
+      if (!uri) return;
+      setCoverUri(uri);
+      setRemoveCover(false);
+    });
+  const changeLogo = () =>
+    void pickCatalogImage([1, 1]).then((uri) => {
+      if (!uri) return;
+      setLogoUri(uri);
+      setRemoveLogo(false);
+    });
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView
-        contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}
-        keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Brand profile</Text>
-        {loading ? <StatusBlock title="Loading profile" /> : null}
-        {!loading && error && !brand ? (
-          <StatusBlock title="Could not load profile" body={error} actionLabel="Try again" onAction={() => void load()} />
-        ) : null}
-        {!brandActive ? (
-          <View style={styles.banner}>
-            <Text style={styles.bannerText}>This brand is inactive. Shoppers cannot see the catalog.</Text>
-          </View>
-        ) : null}
-
-        {brand ? (
+    <PortalPage
+      title="Brand profile"
+      subtitle={brand ? `What shoppers see on your page. ${stats.total} products, ${stats.active} active.` : undefined}
+      actions={
+        brand ? (
           <>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void pickCatalogImage([16, 9]).then((uri) => {
-                  if (!uri) return;
-                  setCoverUri(uri);
-                  setRemoveCover(false);
-                });
-              }}>
-              {coverPreview ? (
-                <Image source={{ uri: coverPreview }} style={styles.cover} />
-              ) : (
-                <View style={styles.cover}>
-                  <Text style={styles.hint}>Add a cover</Text>
-                </View>
-              )}
-            </Pressable>
-            {coverPreview ? (
-              <Pressable accessibilityRole="button" onPress={() => { setCoverUri(null); setRemoveCover(true); }}>
-                <Text style={styles.link}>Remove cover</Text>
-              </Pressable>
-            ) : null}
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void pickCatalogImage([1, 1]).then((uri) => {
-                  if (!uri) return;
-                  setLogoUri(uri);
-                  setRemoveLogo(false);
-                });
-              }}>
-              {logoPreview ? (
-                <Image source={{ uri: logoPreview }} style={styles.logo} />
-              ) : (
-                <View style={styles.logo}>
-                  <Text style={styles.letter}>{name.slice(0, 1).toUpperCase() || 'B'}</Text>
-                </View>
-              )}
-            </Pressable>
-            {logoPreview ? (
-              <Pressable accessibilityRole="button" onPress={() => { setLogoUri(null); setRemoveLogo(true); }}>
-                <Text style={styles.link}>Remove logo</Text>
-              </Pressable>
-            ) : null}
-
-            <Text style={styles.stats}>{stats.total} products · {stats.active} active</Text>
-            <Field label="Name" value={name} onChangeText={setName} />
-            <Field label="Description" value={description} onChangeText={setDescription} multiline />
-            <Text style={styles.label}>Category</Text>
-            <View style={styles.chips}>
-              {BRAND_CATEGORIES.map((item) => (
-                <Pressable key={item} onPress={() => setCategory(category === item ? null : item)} style={[styles.chip, category === item && styles.chipOn]}>
-                  <Text style={[styles.chipText, category === item && styles.chipTextOn]}>{item}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <Field label="Website" value={website} onChangeText={setWebsite} autoCapitalize="none" autoCorrect={false} />
-            <Field label="Instagram" value={instagram} onChangeText={setInstagram} autoCapitalize="none" autoCorrect={false} />
-            <Field label="Contact email" value={contactEmail} onChangeText={setContactEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" />
-            <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-            <Field label="City" value={city} onChangeText={setCity} />
-            <Field label="Country" value={country} onChangeText={setCountry} />
-            {busy ? <ProgressLabel value={progress} /> : null}
-            {saved ? <Text style={styles.saved}>{saved}</Text> : null}
-            {error && brand ? <Text style={styles.error}>{error}</Text> : null}
-            <PrimaryButton label="Save profile" onPress={() => void save()} busy={busy} />
-            <PrimaryButton label="Preview as users see it" onPress={() => router.push({ pathname: '/brand/preview', params: { brandId } })} />
-
-            <Text style={styles.section}>Account</Text>
-            <Text style={styles.email} numberOfLines={1}>
-              {profile?.email}
-            </Text>
-            <PasswordChangeForm />
-            <PrimaryButton label="Log out" onPress={logout} />
+            <ClosetButton
+              label="Preview as shoppers see it"
+              kind="quiet"
+              compact
+              icon={PortalIcons.eye}
+              onPress={() => router.push({ pathname: '/brand/preview', params: { brandId } })}
+            />
+            <ClosetButton label="Save profile" kind="navy" compact busy={busy} onPress={() => void save()} />
           </>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+        ) : null
+      }>
+      {loading ? <StatusBlock title="Loading profile" /> : null}
+      {!loading && error && !brand ? (
+        <StatusBlock title="Could not load profile" body={error} actionLabel="Try again" onAction={() => void load()} />
+      ) : null}
+      {!brandActive ? (
+        <Notice title="This brand is inactive" body="Shoppers can’t see the catalog." />
+      ) : null}
+
+      {brand ? (
+        <>
+          {busy ? <ProgressLabel value={progress} /> : null}
+          {saved ? <Text style={portalText.good}>{saved}</Text> : null}
+          {error ? <Text style={portalText.error}>{error}</Text> : null}
+
+          <View style={styles.cover}>
+            <Image
+              source={coverPreview ? { uri: coverPreview } : require('@/assets/images/closet/closet.jpg')}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              contentPosition={coverPreview ? 'center' : { top: '24%', left: '50%' }}
+            />
+            <View pointerEvents="none" style={styles.coverFade} />
+            <View style={styles.coverActions}>
+              {coverPreview ? (
+                <ClosetButton
+                  label="Remove cover"
+                  kind="navy"
+                  compact
+                  onPress={() => {
+                    setCoverUri(null);
+                    setRemoveCover(true);
+                  }}
+                />
+              ) : null}
+              <ClosetButton
+                label={coverPreview ? 'Change cover' : 'Add a cover'}
+                kind="navy"
+                compact
+                icon={PortalIcons.photo}
+                onPress={changeCover}
+              />
+            </View>
+            <View style={styles.coverWords}>
+              <PhotoCircle uri={logoPreview} letter={name || 'B'} label="Change the logo" onPress={changeLogo} />
+              <Text style={styles.coverName} numberOfLines={1}>
+                {name}
+              </Text>
+            </View>
+          </View>
+          {logoPreview ? (
+            <TextAction
+              label="Remove logo"
+              onPress={() => {
+                setLogoUri(null);
+                setRemoveLogo(true);
+              }}
+            />
+          ) : null}
+
+          <Columns>
+            <Column flex={1.6}>
+              <PortalCard>
+                <Field label="Name" value={name} onChangeText={setName} />
+                <Field label="Description" value={description} onChangeText={setDescription} multiline />
+                <View style={styles.group}>
+                  <Text style={portalText.label}>Category</Text>
+                  <Line>
+                    {BRAND_CATEGORIES.map((item) => (
+                      <Chip
+                        key={item}
+                        label={item}
+                        onIvory
+                        on={category === item}
+                        onPress={() => setCategory(category === item ? null : item)}
+                      />
+                    ))}
+                  </Line>
+                </View>
+                <Fields>
+                  <Field label="City" value={city} onChangeText={setCity} />
+                  <Field label="Country" value={country} onChangeText={setCountry} />
+                </Fields>
+              </PortalCard>
+            </Column>
+            <Column>
+              <PortalCard>
+                <Field label="Website" value={website} onChangeText={setWebsite} autoCapitalize="none" autoCorrect={false} />
+                <Field label="Instagram" value={instagram} onChangeText={setInstagram} autoCapitalize="none" autoCorrect={false} />
+                <Field
+                  label="Contact email"
+                  value={contactEmail}
+                  onChangeText={setContactEmail}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                />
+                <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+              </PortalCard>
+              <PortalCard title="Your login" meta={profile?.email ?? undefined}>
+                <PasswordChangeForm />
+                <ClosetButton label="Log out" kind="quiet" onPress={logout} />
+              </PortalCard>
+            </Column>
+          </Columns>
+        </>
+      ) : null}
+    </PortalPage>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 20, paddingBottom: 120, gap: 12 },
-  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center', paddingBottom: 40 },
-  narrowForm: { paddingBottom: 140 },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  banner: { padding: 12, borderRadius: 16, backgroundColor: Colors.light.sandTile },
-  bannerText: { fontFamily: Typeface.body, color: Colors.light.primary, lineHeight: 20 },
-  cover: { height: 140, borderRadius: 22, backgroundColor: Colors.light.softBlue, alignItems: 'center', justifyContent: 'center' },
-  hint: { fontFamily: Typeface.body, color: Colors.light.textSecondary },
-  logo: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.softBlue, overflow: 'hidden' },
-  letter: { fontFamily: Typeface.display, fontSize: 28, color: Colors.light.primary },
-  link: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
-  stats: { fontFamily: Typeface.body, color: Colors.light.textSecondary },
-  label: { color: Colors.light.primary, fontFamily: Typeface.bodyStrong, fontSize: 13 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 12, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.backgroundElement, borderWidth: 1, borderColor: Colors.light.border },
-  chipOn: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-  chipText: { fontFamily: Typeface.body, color: Colors.light.primary },
-  chipTextOn: { color: Colors.light.onPrimary },
-  saved: { fontFamily: Typeface.body, color: Colors.light.primary },
-  error: { color: Colors.light.rust, fontFamily: Typeface.body },
-  section: { fontFamily: Typeface.display, fontSize: 24, color: Colors.light.primary, marginTop: 8 },
-  email: { fontFamily: Typeface.body, color: Colors.light.textSecondary },
+  cover: { minHeight: 230, overflow: 'hidden', justifyContent: 'space-between', borderRadius: 20, backgroundColor: Closet.navy },
+  coverFade: {
+    ...StyleSheet.absoluteFill,
+    backgroundImage: 'linear-gradient(180deg, rgba(17, 38, 74, 0) 30%, rgba(17, 38, 74, 0.85) 100%)',
+  },
+  coverActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, padding: 18 },
+  coverWords: { flexDirection: 'row', alignItems: 'center', gap: 20, padding: 24 },
+  coverName: { flexShrink: 1, ...Type.display, color: Closet.ivory },
+  group: { gap: 9 },
 });

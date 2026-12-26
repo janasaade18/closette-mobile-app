@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Head from 'expo-router/head';
 
-import { Colors } from '@/constants/theme';
+import { HookLoader } from '@/components/closet';
+import { Closet } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { roleHome } from '@/features/auth/roleHome';
 import SignInScreen from '@/features/auth/screens/SignInScreen';
@@ -29,7 +30,7 @@ export default function PortalIndexRoute() {
         <Head>
           <title>Closette Partner Portal</title>
         </Head>
-        <ActivityIndicator color={Colors.light.primary} />
+        <HookLoader onIvory />
       </View>
     );
   }
@@ -41,9 +42,10 @@ export default function PortalIndexRoute() {
       </Head>
       <SignInScreen
         variant="portal"
-        title="Closette Partner Portal"
-        subtitle="Sign in to manage your brand or Closette."
         onComplete={() => router.replace('/')}
+        onForgotPassword={(email) =>
+          router.push({ pathname: '/forgot-password', params: email ? { email } : {} })
+        }
         onPartnerApply={() => router.push('/partner')}
       />
     </>
@@ -55,6 +57,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.light.canvas,
+    backgroundColor: Closet.ivory,
   },
 });

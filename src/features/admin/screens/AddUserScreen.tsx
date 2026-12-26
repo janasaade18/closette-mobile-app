@@ -1,20 +1,16 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { Field, PasswordField, PrimaryButton } from '@/components/FormKit';
 import { goBackOr } from '@/lib/navigation';
 import { createClientAccount } from '@/features/admin/api';
 import { authErrorMessage } from '@/features/auth/userProfile';
-import { Field, PasswordField, PrimaryButton } from '@/components/FormKit';
 import { notify } from '@/features/portal/dialog';
-import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
+import { PortalCard, PortalPage, portalText } from '@/features/portal/ui';
 
 export default function AddUserScreen() {
   const router = useRouter();
-  const { isWide } = usePortalLayout();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,30 +47,18 @@ export default function AddUserScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}>
-        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/admin/users')} style={styles.back}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={Colors.light.primary} size={20} />
-          <Text style={styles.backText}>Users</Text>
-        </Pressable>
-        <Text style={styles.title}>Add user</Text>
+    <PortalPage
+      narrow
+      title="Add user"
+      subtitle="Create a login for someone. They choose their own password the first time they sign in."
+      back={{ label: 'Users', onPress: () => goBackOr(router, '/admin/users') }}>
+      <PortalCard>
         <Field label="Name" value={name} onChangeText={setName} />
         <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
         <PasswordField label="Temporary password" value={password} onChangeText={setPassword} />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text style={portalText.error}>{error}</Text> : null}
         <PrimaryButton label="Create user" onPress={() => void submit()} busy={busy} />
-      </ScrollView>
-    </SafeAreaView>
+      </PortalCard>
+    </PortalPage>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 40, gap: 12 },
-  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center' },
-  narrowForm: { paddingBottom: 56 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  backText: { fontFamily: Typeface.body, fontSize: 16, color: Colors.light.primary },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  error: { color: Colors.light.rust, fontFamily: Typeface.body },
-});

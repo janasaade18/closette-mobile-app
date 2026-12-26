@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
+import { Chip, ClosetButton, ClosetField, IconButton } from '@/components/closet';
 import { StatusBlock } from '@/components/FormKit';
-import { Colors } from '@/constants/theme';
+import { Closet } from '@/constants/theme';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { downloadCsvWeb } from '@/features/brands/analyticsApi';
 import {
@@ -16,6 +16,7 @@ import {
   type OrderWithDetails,
 } from '@/features/orders/ordersApi';
 import { confirmAsync } from '@/features/portal/dialog';
+import { Column, Columns, DataTable, Fields, Line, Pill, PortalCard, PortalIcons, PortalPage, portalText, Segments, Select, Stats, TextAction, TwoLines, type TableColumn } from '@/features/portal/ui';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 import type { PayoutRow } from '@/lib/database.types';
 
@@ -45,7 +46,7 @@ import {
   type FinanceRange,
   type ManualMethod,
 } from '../financeApi';
-import { Button, Chip, OrdersTable, Panel, parts, PayoutsList, Tile } from '../FinanceParts';
+import { OrdersTable, PayoutsList } from '../FinanceParts';
 
 const METHODS: ManualMethod[] = ['bank_transfer', 'cash', 'other'];
 
@@ -68,6 +69,8 @@ export default function AdminFinanceScreen() {
   const [savedHold, setSavedHold] = useState(3);
   const [rate, setRate] = useState<{ brandId: string; text: string } | null>(null);
   const [form, setForm] = useState<PayoutForm | null>(null);
+  /** The brand whose other actions are showing. */
+  const [openBrand, setOpenBrand] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; good: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -140,6 +143,21 @@ export default function AdminFinanceScreen() {
       return `Recorded ${dollars(cents)}.`;
     });
 
+  const startPayout = (row: BrandMoney) =>
+    setForm({
+      brandId: row.brandId,
+      amount: (row.ready / 100).toFixed(2),
+      paidOn: today(),
+      method: 'bank_transfer',
+      reference: '',
+    });
+
+  const togglePayouts = (row: BrandMoney) =>
+    void run(async () => {
+      await pausePayouts(row.brandId, !row.paused);
+      return row.paused ? 'Payouts resumed.' : 'Payouts are on hold until you resume them.';
+    });
+
   const refundProblem = async (order: OrderWithDetails) => {
     const ok = await confirmAsync(
       'Refund this order?',
@@ -150,200 +168,258 @@ export default function AdminFinanceScreen() {
     if (ok) await run(async () => refundMessage(await refundOrder(order.id)));
   };
 
+  const columns: TableColumn<BrandMoney>[] = [
+    {
+      key: 'brand',
+      title: 'Brand',
+      flex: 1.5,
+      render: (row) => (
+        <TwoLines title={row.brandName} detail={`${row.orders} ${row.orders === 1 ? 'order' : 'orders'}`} />
+      ),
+    },
+    { key: 'pending', title: 'Pending', width: 84, render: (row) => dollars(row.pending) },
+    { key: 'hold', title: 'On hold', width: 78, render: (row) => dollars(row.onHold) },
+    {
+      key: 'ready',
+      title: 'Ready to pay',
+      width: 88,
+      render: (row) => <Text style={portalText.strong}>{dollars(row.ready)}</Text>,
+    },
+    { key: 'paid', title: 'Paid out', width: 88, render: (row) => dollars(row.paidOut) },
+    { key: 'rate', title: 'Commission', width: 72, render: (row) => `${row.rate}%` },
+    {
+      key: 'stripe',
+      title: 'Stripe',
+      width: 134,
+      render: (row) =>
+        row.paused ? (
+          <Pill label="Payouts on hold" tone="brass" />
+        ) : (
+          <Pill
+            label={STRIPE_LABELS[row.stripeStatus]}
+            tone={row.stripeStatus === 'ready' ? 'olive' : row.stripeStatus === 'not_connected' ? 'rust' : 'brass'}
+          />
+        ),
+    },
+    {
+      key: 'actions',
+      width: 194,
+      render: (row) => {
+        const open = openBrand === row.brandId;
+        return (
+          <Line style={styles.actions}>
+            {row.stripeStatus !== 'ready' ? (
+              <ClosetButton
+                label="Record payout"
+                kind="quiet"
+                compact
+                disabled={busy || row.ready <= 0}
+                onPress={() => startPayout(row)}
+                style={styles.grow}
+              />
+            ) : row.paused ? (
+              <ClosetButton
+                label="Resume payouts"
+                kind="quiet"
+                compact
+                disabled={busy}
+                onPress={() => togglePayouts(row)}
+                style={styles.grow}
+              />
+            ) : (
+              <ClosetButton
+                label="Send now"
+                kind="navy"
+                compact
+                disabled={busy || row.ready <= 0}
+                onPress={() => void run(async () => sendMessage(await sendPayoutsNow(row.brandId)))}
+                style={styles.grow}
+              />
+            )}
+            <IconButton
+              icon={open ? PortalIcons.up : PortalIcons.down}
+              tone="linen"
+              label={open ? 'Hide the other actions' : `More for ${row.brandName}`}
+              onPress={() => setOpenBrand(open ? null : row.brandId)}
+            />
+          </Line>
+        );
+      },
+    },
+  ];
+
   return (
-    <SafeAreaView style={parts.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={parts.content}>
-        <View style={parts.header}>
-          <View>
-            <Text style={parts.title}>Finance</Text>
-            <Text style={parts.testNote}>Test payments, no real money</Text>
-          </View>
-          <View style={parts.line}>
-            <Button
-              label="Export brands"
-              disabled={!shown.length}
-              onPress={() => downloadCsvWeb(`closette-brands-${range}.csv`, brandMoneyCsv(shown))}
-            />
-            <Button
-              label="Export orders"
-              disabled={!orders.length}
-              onPress={() => downloadCsvWeb(`closette-finance-orders-${range}.csv`, financeOrdersCsv(orders))}
-            />
-          </View>
-        </View>
+    <PortalPage
+      title="Finance"
+      subtitle="Test payments, no real money"
+      actions={
+        <>
+          <ClosetButton
+            label="Export brands"
+            kind="quiet"
+            compact
+            icon={PortalIcons.download}
+            disabled={!shown.length}
+            onPress={() => downloadCsvWeb(`closette-brands-${range}.csv`, brandMoneyCsv(shown))}
+          />
+          <ClosetButton
+            label="Export orders"
+            kind="quiet"
+            compact
+            icon={PortalIcons.download}
+            disabled={!orders.length}
+            onPress={() => downloadCsvWeb(`closette-finance-orders-${range}.csv`, financeOrdersCsv(orders))}
+          />
+        </>
+      }>
+      <Line>
+        <Segments options={FINANCE_RANGES} value={range} onChange={setRange} />
+        <Select
+          label="Brand"
+          options={[{ id: 'all', label: 'All brands' }, ...rows.map((row) => ({ id: row.brandId, label: row.brandName }))]}
+          value={brandId ?? 'all'}
+          onChange={(id) => setBrandId(id === 'all' ? null : id)}
+        />
+      </Line>
 
-        <View style={parts.line}>
-          {FINANCE_RANGES.map((item) => (
-            <Chip key={item.id} label={item.label} active={range === item.id} onPress={() => setRange(item.id)} />
-          ))}
-        </View>
-        <View style={parts.line}>
-          <Chip label="All brands" active={!brandId} onPress={() => setBrandId(null)} />
-          {rows.map((row) => (
-            <Chip
-              key={row.brandId}
-              label={row.brandName}
-              active={brandId === row.brandId}
-              onPress={() => setBrandId(row.brandId)}
-            />
-          ))}
-        </View>
+      {message ? <Text style={message.good ? portalText.good : portalText.error}>{message.text}</Text> : null}
+      {loading ? <StatusBlock title="Loading finances" /> : null}
+      {!loading && error ? (
+        <StatusBlock title="Could not load finances" body={error} actionLabel="Try again" onAction={() => void load()} />
+      ) : null}
 
-        {message ? <Text style={message.good ? parts.good : parts.error}>{message.text}</Text> : null}
-        {loading ? <StatusBlock title="Loading finances" /> : null}
-        {!loading && error ? (
-          <StatusBlock title="Could not load finances" body={error} actionLabel="Try again" onAction={() => void load()} />
-        ) : null}
+      {!loading && !error ? (
+        <>
+          <Stats
+            items={[
+              { label: 'Sales', value: dollars(totals.sales) },
+              {
+                label: 'Commission earned',
+                value: dollars(totals.commission),
+                note: 'Stripe’s card fees come out of this',
+              },
+              { label: 'Owed to brands', value: dollars(totals.owed), note: 'As of now' },
+              { label: 'Paid out', value: dollars(totals.paidOut) },
+              { label: 'Refunded', value: dollars(totals.refunds) },
+            ]}
+          />
 
-        {!loading && !error ? (
-          <>
-            <View style={parts.tiles}>
-              <Tile label="Sales" value={dollars(totals.sales)} />
-              <Tile label="Commission earned" value={dollars(totals.commission)} note="Stripe’s card fees come out of this" />
-              <Tile label="Owed to brands" value={dollars(totals.owed)} note="As of now" />
-              <Tile label="Paid out" value={dollars(totals.paidOut)} />
-              <Tile label="Refunded" value={dollars(totals.refunds)} />
-            </View>
-
-            {problems.length || failed.length ? (
-              <Panel title="Needs your decision" meta="Money for these orders waits until you decide.">
-                {problems.map((order) => (
-                  <View key={order.id} style={parts.payout}>
-                    <View style={parts.payoutCopy}>
-                      <Text style={parts.tdStrong}>
-                        {orderName(order)} · {order.brandName} · {formatCurrency(order.totalAmount)}
-                      </Text>
-                      <Text style={parts.muted}>
-                        {order.paymentStatus === 'refund_failed'
+          {problems.length || failed.length ? (
+            <PortalCard title="Needs your decision" meta="Money for these orders waits until you decide." tone="alert">
+              {problems.map((order) => (
+                <View key={order.id} style={styles.decision}>
+                  <View style={styles.decisionWords}>
+                    <TwoLines
+                      title={`${orderName(order)}, ${order.brandName}, ${formatCurrency(order.totalAmount)}`}
+                      detail={
+                        order.paymentStatus === 'refund_failed'
                           ? `The refund failed: ${order.refundError ?? 'no reason given'}`
-                          : `${order.customerName}: ${order.problemNote ?? ''}`}
-                      </Text>
-                    </View>
-                    {order.paymentStatus === 'refund_failed' ? (
-                      <Button
-                        disabled={busy}
-                        label="Try the refund again"
-                        onPress={() => void run(async () => refundMessage(await refundOrder(order.id)))}
-                      />
-                    ) : (
-                      <View style={parts.line}>
-                        <Button
-                          disabled={busy}
-                          label="Pay the brand"
-                          onPress={() =>
-                            void run(async () => {
-                              await releaseProblem(order.id);
-                              return 'Closed the problem. The brand will be paid.';
-                            })
-                          }
-                        />
-                        <Button
-                          tone="danger"
-                          disabled={busy}
-                          label="Refund the customer"
-                          onPress={() => void refundProblem(order)}
-                        />
-                      </View>
-                    )}
-                  </View>
-                ))}
-                {failed.map((payout) => (
-                  <View key={payout.id} style={parts.payout}>
-                    <View style={parts.payoutCopy}>
-                      <Text style={parts.tdStrong}>
-                        Transfer to {payout.brand_name} failed · {dollars(Number(payout.amount_cents))}
-                      </Text>
-                      <Text style={parts.muted}>{payout.failure_reason}</Text>
-                    </View>
-                    <Button
-                      disabled={busy || !payout.brand_id}
-                      label="Try again"
-                      onPress={() => void run(async () => sendMessage(await sendPayoutsNow(payout.brand_id as string)))}
+                          : `${order.customerName}: ${order.problemNote ?? ''}`
+                      }
+                      imageUrl={order.productImageUrl}
                     />
                   </View>
-                ))}
-              </Panel>
-            ) : null}
-
-            <Panel title="Brands" meta="Pending, on hold and ready are as of now. Paid out is for the period above.">
-              {shown.length === 0 ? <Text style={parts.muted}>No brands yet.</Text> : null}
-              <ScrollView horizontal contentContainerStyle={parts.tableWrap}>
-                <View style={[parts.table, { minWidth: 900 }]}>
-                  <View style={parts.row}>
-                    <Text style={[parts.th, parts.wide]}>Brand</Text>
-                    <Text style={[parts.th, parts.num]}>Pending</Text>
-                    <Text style={[parts.th, parts.num]}>On hold</Text>
-                    <Text style={[parts.th, parts.num]}>Ready to pay</Text>
-                    <Text style={[parts.th, parts.num]}>Paid out</Text>
-                    <Text style={[parts.th, parts.status]}>Stripe</Text>
+                  {order.paymentStatus === 'refund_failed' ? (
+                    <ClosetButton
+                      label="Try the refund again"
+                      kind="navy"
+                      compact
+                      disabled={busy}
+                      onPress={() => void run(async () => refundMessage(await refundOrder(order.id)))}
+                    />
+                  ) : (
+                    <Line>
+                      <ClosetButton
+                        label="Pay the brand"
+                        kind="quiet"
+                        compact
+                        disabled={busy}
+                        onPress={() =>
+                          void run(async () => {
+                            await releaseProblem(order.id);
+                            return 'Closed the problem. The brand will be paid.';
+                          })
+                        }
+                      />
+                      <ClosetButton
+                        label="Refund the customer"
+                        kind="navy"
+                        compact
+                        disabled={busy}
+                        onPress={() => void refundProblem(order)}
+                      />
+                    </Line>
+                  )}
+                </View>
+              ))}
+              {failed.map((payout) => (
+                <View key={payout.id} style={styles.decision}>
+                  <View style={styles.decisionWords}>
+                    <TwoLines
+                      title={`Transfer to ${payout.brand_name} failed, ${dollars(Number(payout.amount_cents))}`}
+                      detail={payout.failure_reason}
+                    />
                   </View>
-                  {shown.map((row) => (
-                    <View key={row.brandId} style={parts.rowLine}>
-                      <View style={parts.row}>
-                        <View style={parts.wide}>
-                          <Text style={parts.tdStrong} numberOfLines={1}>
-                            {row.brandName}
-                          </Text>
-                          <Text style={parts.muted}>
-                            {row.rate}% commission · {row.orders} {row.orders === 1 ? 'order' : 'orders'}
-                          </Text>
-                        </View>
-                        <Text style={[parts.td, parts.num]}>{dollars(row.pending)}</Text>
-                        <Text style={[parts.td, parts.num]}>{dollars(row.onHold)}</Text>
-                        <Text style={[parts.tdStrong, parts.num]}>{dollars(row.ready)}</Text>
-                        <Text style={[parts.td, parts.num]}>{dollars(row.paidOut)}</Text>
-                        <Text style={[parts.td, parts.status]}>
-                          {STRIPE_LABELS[row.stripeStatus]}
-                          {row.paused ? ' · Paused' : ''}
-                        </Text>
-                      </View>
-                      <View style={[parts.line, { paddingBottom: 12 }]}>
+                  <ClosetButton
+                    label="Try again"
+                    kind="quiet"
+                    compact
+                    disabled={busy || !payout.brand_id}
+                    onPress={() => void run(async () => sendMessage(await sendPayoutsNow(payout.brand_id as string)))}
+                  />
+                </View>
+              ))}
+            </PortalCard>
+          ) : null}
+
+          <PortalCard title="Brands" meta="Pending, on hold and ready are as of now. Paid out is for the period above.">
+            {shown.length === 0 ? (
+              <Text style={portalText.muted}>No brands yet.</Text>
+            ) : (
+              <DataTable
+                columns={columns}
+                rows={shown}
+                keyOf={(row) => row.brandId}
+                more={(row) =>
+                  openBrand === row.brandId || form?.brandId === row.brandId ? (
+                    <View style={styles.more}>
+                      <Line>
                         {row.stripeStatus === 'ready' ? (
                           <>
-                            <Button
-                              tone="main"
-                              disabled={busy || row.ready <= 0 || row.paused}
-                              label="Send now"
-                              onPress={() => void run(async () => sendMessage(await sendPayoutsNow(row.brandId)))}
-                            />
-                            <Button
-                              disabled={busy}
-                              label={row.paused ? 'Resume payouts' : 'Hold payouts'}
-                              onPress={() =>
-                                void run(async () => {
-                                  await pausePayouts(row.brandId, !row.paused);
-                                  return row.paused ? 'Payouts resumed.' : 'Payouts are on hold until you resume them.';
-                                })
-                              }
+                            {!row.paused ? (
+                              <ClosetButton
+                                label="Hold payouts"
+                                kind="quiet"
+                                compact
+                                disabled={busy}
+                                onPress={() => togglePayouts(row)}
+                              />
+                            ) : null}
+                            <ClosetButton
+                              label="Record payout"
+                              kind="quiet"
+                              compact
+                              disabled={busy || row.ready <= 0}
+                              onPress={() => startPayout(row)}
                             />
                           </>
                         ) : null}
-                        <Button
-                          disabled={busy || row.ready <= 0}
-                          label="Record payout"
-                          onPress={() =>
-                            setForm({
-                              brandId: row.brandId,
-                              amount: (row.ready / 100).toFixed(2),
-                              paidOn: today(),
-                              method: 'bank_transfer',
-                              reference: '',
-                            })
-                          }
-                        />
                         {rate?.brandId === row.brandId ? (
                           <>
-                            <TextInput
-                              accessibilityLabel={`Commission for ${row.brandName}`}
-                              value={rate.text}
-                              onChangeText={(text) => setRate({ brandId: row.brandId, text })}
-                              keyboardType="decimal-pad"
-                              style={[parts.input, parts.smallInput]}
-                            />
-                            <Button
-                              tone="main"
-                              disabled={busy}
+                            <View style={styles.small}>
+                              <ClosetField
+                                onIvory
+                                accessibilityLabel={`Commission for ${row.brandName}`}
+                                value={rate.text}
+                                onChangeText={(text) => setRate({ brandId: row.brandId, text })}
+                                keyboardType="decimal-pad"
+                              />
+                            </View>
+                            <ClosetButton
                               label="Save %"
+                              kind="navy"
+                              compact
+                              disabled={busy}
                               onPress={() =>
                                 void run(async () => {
                                   const value = rate.text.trim() === '' ? NaN : Number(rate.text);
@@ -353,97 +429,126 @@ export default function AdminFinanceScreen() {
                                 })
                               }
                             />
-                            <Button label="Close" onPress={() => setRate(null)} />
+                            <TextAction label="Close" tone="muted" onPress={() => setRate(null)} />
                           </>
                         ) : (
-                          <Button
+                          <ClosetButton
+                            label="Change commission"
+                            kind="quiet"
+                            compact
                             disabled={busy}
-                            label="Change rate"
                             onPress={() => setRate({ brandId: row.brandId, text: String(row.rate) })}
                           />
                         )}
-                      </View>
+                      </Line>
                       {form?.brandId === row.brandId ? (
-                        <View style={[parts.line, { paddingBottom: 14 }]}>
-                          <TextInput
-                            accessibilityLabel="Amount in dollars"
-                            value={form.amount}
-                            onChangeText={(amount) => setForm({ ...form, amount })}
-                            keyboardType="decimal-pad"
-                            placeholder="Amount"
-                            placeholderTextColor={Colors.light.textSecondary}
-                            style={parts.input}
-                          />
-                          <TextInput
-                            accessibilityLabel="Date paid"
-                            value={form.paidOn}
-                            onChangeText={(paidOn) => setForm({ ...form, paidOn })}
-                            placeholder="YYYY-MM-DD"
-                            placeholderTextColor={Colors.light.textSecondary}
-                            style={parts.input}
-                          />
-                          {METHODS.map((method) => (
-                            <Chip
-                              key={method}
-                              label={METHOD_LABELS[method]}
-                              active={form.method === method}
-                              onPress={() => setForm({ ...form, method })}
+                        <>
+                          <Fields>
+                            <ClosetField
+                              label="Amount in dollars"
+                              onIvory
+                              value={form.amount}
+                              onChangeText={(amount) => setForm({ ...form, amount })}
+                              keyboardType="decimal-pad"
+                              placeholder="45.00"
                             />
-                          ))}
-                          <TextInput
-                            accessibilityLabel="Reference"
-                            value={form.reference}
-                            onChangeText={(reference) => setForm({ ...form, reference })}
-                            placeholder="Reference (optional)"
-                            placeholderTextColor={Colors.light.textSecondary}
-                            maxLength={120}
-                            style={[parts.input, { minWidth: 180 }]}
-                          />
-                          <Button tone="main" disabled={busy} label="Save payout" onPress={() => void savePayout(form)} />
-                          <Button label="Close" onPress={() => setForm(null)} />
-                        </View>
+                            <ClosetField
+                              label="Date paid"
+                              onIvory
+                              value={form.paidOn}
+                              onChangeText={(paidOn) => setForm({ ...form, paidOn })}
+                              placeholder="YYYY-MM-DD"
+                            />
+                            <ClosetField
+                              label="Reference (optional)"
+                              onIvory
+                              value={form.reference}
+                              onChangeText={(reference) => setForm({ ...form, reference })}
+                              maxLength={120}
+                            />
+                          </Fields>
+                          <Line>
+                            {METHODS.map((method) => (
+                              <Chip
+                                key={method}
+                                label={METHOD_LABELS[method]}
+                                onIvory
+                                on={form.method === method}
+                                onPress={() => setForm({ ...form, method })}
+                              />
+                            ))}
+                            <ClosetButton
+                              label="Save payout"
+                              kind="navy"
+                              compact
+                              disabled={busy}
+                              onPress={() => void savePayout(form)}
+                            />
+                            <TextAction label="Close" tone="muted" onPress={() => setForm(null)} />
+                          </Line>
+                        </>
                       ) : null}
                     </View>
-                  ))}
-                </View>
-              </ScrollView>
-              <View style={parts.line}>
-                <Text style={parts.td}>Money is ready to pay</Text>
-                <TextInput
+                  ) : null
+                }
+              />
+            )}
+            <Line style={styles.hold}>
+              <Text style={portalText.body}>Money is ready to pay</Text>
+              <View style={styles.small}>
+                <ClosetField
+                  onIvory
                   accessibilityLabel="Days on hold after delivery"
                   value={holdText}
                   onChangeText={setHoldText}
                   keyboardType="number-pad"
-                  style={[parts.input, parts.smallInput]}
                 />
-                <Text style={parts.td}>days after delivery</Text>
-                {holdText.trim() !== String(savedHold) ? (
-                  <Button
-                    tone="main"
-                    disabled={busy}
-                    label="Save"
-                    onPress={() =>
-                      void run(async () => {
-                        if (!/^\d{1,2}$/.test(holdText.trim())) throw new Error('Enter a number of days from 0 to 60.');
-                        await setHoldDays(Number(holdText));
-                        return 'Saved. This applies to every delivered order that isn’t paid out yet.';
-                      })
-                    }
-                  />
-                ) : null}
               </View>
-            </Panel>
+              <Text style={portalText.body}>days after delivery</Text>
+              {holdText.trim() !== String(savedHold) ? (
+                <ClosetButton
+                  label="Save"
+                  kind="navy"
+                  compact
+                  disabled={busy}
+                  onPress={() =>
+                    void run(async () => {
+                      if (!/^\d{1,2}$/.test(holdText.trim())) throw new Error('Enter a number of days from 0 to 60.');
+                      await setHoldDays(Number(holdText));
+                      return 'Saved. This applies to every delivered order that isn’t paid out yet.';
+                    })
+                  }
+                />
+              ) : null}
+            </Line>
+          </PortalCard>
 
-            <Panel title="Orders">
-              <OrdersTable orders={orders} showBrand />
-            </Panel>
-
-            <Panel title="Payouts">
-              <PayoutsList payouts={finished} showBrand />
-            </Panel>
-          </>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+          <Columns>
+            <Column flex={2.6}>
+              <PortalCard title="Orders">
+                <OrdersTable orders={orders} showBrand />
+              </PortalCard>
+            </Column>
+            <Column>
+              <PortalCard title="Payouts">
+                <View>
+                  <PayoutsList payouts={finished} showBrand />
+                </View>
+              </PortalCard>
+            </Column>
+          </Columns>
+        </>
+      ) : null}
+    </PortalPage>
   );
 }
+
+const styles = StyleSheet.create({
+  actions: { gap: 8 },
+  grow: { flexGrow: 1, paddingHorizontal: 10 },
+  decision: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14 },
+  decisionWords: { flexGrow: 1, flexShrink: 1, flexBasis: 260 },
+  more: { gap: 14, marginBottom: 14, padding: 18, borderRadius: 14, backgroundColor: Closet.ivory },
+  small: { width: 76 },
+  hold: { paddingTop: 16, borderTopWidth: 1, borderTopColor: Closet.linen },
+});

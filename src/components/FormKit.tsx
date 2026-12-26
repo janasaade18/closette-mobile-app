@@ -1,30 +1,12 @@
-import { ReactNode, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type TextInputProps,
-} from 'react-native';
+import type { ReactNode } from 'react';
+import { StyleSheet, Text, View, type TextInputProps } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { ClosetButton, ClosetField, ClosetPasswordField, EmptyHangers, HookLoader } from '@/components/closet';
+import { Closet, Surface, Type } from '@/constants/theme';
 
-export function Field({
-  label,
-  ...input
-}: { label: string } & TextInputProps) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        placeholderTextColor={Colors.light.textSecondary}
-        {...input}
-        style={[styles.input, input.multiline && styles.multiline, input.style]}
-      />
-    </View>
-  );
+/** Form parts for the portal, on ivory. */
+export function Field({ label, ...input }: { label: string } & TextInputProps) {
+  return <ClosetField label={label} onIvory {...input} />;
 }
 
 export function PasswordField({
@@ -36,30 +18,14 @@ export function PasswordField({
   value: string;
   onChangeText: (value: string) => void;
 }) {
-  const [hidden, setHidden] = useState(true);
   return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.passwordRow}>
-        <TextInput
-          value={value}
-          onChangeText={onChangeText}
-          secureTextEntry={hidden}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="password"
-          placeholderTextColor={Colors.light.textSecondary}
-          style={[styles.input, styles.passwordInput]}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
-          onPress={() => setHidden((current) => !current)}
-          style={styles.eye}>
-          <Text style={styles.eyeText}>{hidden ? 'Show' : 'Hide'}</Text>
-        </Pressable>
-      </View>
-    </View>
+    <ClosetPasswordField
+      label={label}
+      onIvory
+      value={value}
+      onChangeText={onChangeText}
+      autoComplete="password"
+    />
   );
 }
 
@@ -74,21 +40,10 @@ export function PrimaryButton({
   disabled?: boolean;
   busy?: boolean;
 }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled || busy}
-      onPress={onPress}
-      style={[styles.button, (disabled || busy) && styles.buttonDisabled]}>
-      {busy ? (
-        <ActivityIndicator color={Colors.light.onPrimary} />
-      ) : (
-        <Text style={styles.buttonText}>{label}</Text>
-      )}
-    </Pressable>
-  );
+  return <ClosetButton label={label} kind="navy" disabled={disabled} busy={busy} onPress={onPress} />;
 }
 
+/** Loading, empty and error messages. A title that starts with "Loading" shows the turning hook. */
 export function StatusBlock({
   title,
   body,
@@ -100,12 +55,16 @@ export function StatusBlock({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  if (title.startsWith('Loading')) {
+    return <HookLoader onIvory body={`${title}…`} style={styles.loading} />;
+  }
   return (
     <View style={styles.status}>
+      <EmptyHangers count={3} />
       <Text style={styles.statusTitle}>{title}</Text>
       {body ? <Text style={styles.statusBody}>{body}</Text> : null}
       {actionLabel && onAction ? (
-        <PrimaryButton label={actionLabel} onPress={onAction} />
+        <ClosetButton label={actionLabel} kind="navy" compact onPress={onAction} style={styles.statusButton} />
       ) : null}
     </View>
   );
@@ -114,9 +73,9 @@ export function StatusBlock({
 export function ProgressLabel({ value }: { value: number }) {
   const percent = Math.round(value * 100);
   return (
-    <View style={styles.progressWrap}>
-      <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${percent}%` }]} />
+    <View style={styles.progress}>
+      <View style={styles.track}>
+        <View style={[styles.fill, { width: `${percent}%` }]} />
       </View>
       <Text style={styles.progressText}>Uploading {percent}%</Text>
     </View>
@@ -128,76 +87,14 @@ export function ScreenBody({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  field: { gap: 6 },
-  label: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-  },
-  input: {
-    minHeight: 50,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    color: Colors.light.primary,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-  },
-  multiline: {
-    minHeight: 96,
-    paddingTop: 12,
-    textAlignVertical: 'top',
-  },
-  passwordRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  passwordInput: { flex: 1 },
-  eye: { paddingHorizontal: 4, minWidth: 44, alignItems: 'center' },
-  eyeText: { color: Colors.light.primary, fontFamily: Typeface.bodyStrong, fontSize: 13 },
-  button: {
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-  },
-  buttonDisabled: { opacity: 0.55 },
-  buttonText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 15,
-  },
-  status: {
-    paddingTop: 48,
-    gap: 10,
-    alignItems: 'flex-start',
-  },
-  statusTitle: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.display,
-    fontSize: 28,
-  },
-  statusBody: {
-    color: Colors.light.textSecondary,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  progressWrap: { gap: 6 },
-  progressTrack: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.light.outlineBlue,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Colors.light.primary,
-  },
-  progressText: {
-    color: Colors.light.textSecondary,
-    fontFamily: Typeface.body,
-    fontSize: 12,
-  },
+  loading: { minHeight: 260 },
+  status: { alignItems: 'center', gap: 8, paddingVertical: 36 },
+  statusTitle: { ...Type.heading, color: Closet.ink, textAlign: 'center', marginTop: 14 },
+  statusBody: { ...Type.body, color: Closet.mutedInk, textAlign: 'center', maxWidth: 520 },
+  statusButton: { marginTop: 10, minWidth: 160 },
+  progress: { gap: 6 },
+  track: { height: 8, borderRadius: 4, backgroundColor: Closet.linen, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 4, ...Surface.brass },
+  progressText: { ...Type.small, color: Closet.mutedInk },
   body: { gap: 14 },
 });

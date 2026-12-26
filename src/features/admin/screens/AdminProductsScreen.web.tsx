@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 
+import { ClosetButton, ClosetField } from '@/components/closet';
 import { StatusBlock } from '@/components/FormKit';
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { Closet } from '@/constants/theme';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import {
   checkOlderProductPhotos,
@@ -19,6 +19,7 @@ import { PhotoStatus } from '@/features/catalog/components/PhotoStatus';
 import { REJECT_REASONS, photoSummary, type PhotoNote } from '@/features/catalog/photoCheck';
 import { isOnSale } from '@/features/catalog/sale';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
+import { Grid, Line, Notice, Pill, PortalPage, portalText, ProductTile, SearchBox, Segments, TextAction } from '@/features/portal/ui';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 
 type ProductFilter = 'all' | 'review' | 'rejected' | 'featured' | 'hidden' | 'out_of_stock' | 'sale';
@@ -180,383 +181,194 @@ export default function AdminProductsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View>
-          <Text style={styles.title}>Products</Text>
-          <Text style={styles.subtitle}>Moderate products across all brands</Text>
-          {products.length ? <Text style={styles.subtitle}>Photos: {photoSummary(products)}</Text> : null}
-        </View>
+    <PortalPage
+      title="Products"
+      subtitle={
+        products.length
+          ? `Check photos and moderate every brand. Photos: ${photoSummary(products).replace(/ · /g, ', ')}`
+          : 'Check photos and moderate products from every brand'
+      }>
+      <Line>
+        <SearchBox value={query} onChange={setQuery} placeholder="Search by product name or brand" />
+        <Segments options={FILTERS} value={filter} onChange={setFilter} />
+      </Line>
 
-        {older > 0 ? (
-          <View style={styles.notice}>
-            <Text style={styles.noticeText}>
-              {older} {older === 1 ? 'product was' : 'products were'} added before photo checks. They stay on the app
-              until you check them. Any that fail are taken off.
-            </Text>
-            <View style={styles.actions}>
-              {askOlder ? (
-                <>
-                  <Pressable accessibilityRole="button" onPress={() => void checkOlder()} style={styles.smallPrimary}>
-                    <Text style={styles.smallPrimaryText}>Yes, check {older}</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => setAskOlder(false)} style={styles.smallGhost}>
-                    <Text style={styles.smallGhostText}>Not now</Text>
-                  </Pressable>
-                </>
-              ) : (
-                <Pressable accessibilityRole="button" onPress={() => setAskOlder(true)} style={styles.smallGhost}>
-                  <Text style={styles.smallGhostText}>Check their photos</Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-        ) : null}
-        {beingRechecked > 0 ? (
-          <Text style={styles.subtitle}>Checking {beingRechecked} older {beingRechecked === 1 ? 'photo' : 'photos'}…</Text>
-        ) : null}
+      {older > 0 ? (
+        <Notice
+          title={`${older} ${older === 1 ? 'product was' : 'products were'} added before photo checks existed`}
+          body="They stay on the app until you check them. Any that fail are taken off."
+          action={askOlder ? `Yes, check ${older}` : 'Check their photos'}
+          onAction={() => (askOlder ? void checkOlder() : setAskOlder(true))}>
+          {askOlder ? <ClosetButton label="Not now" kind="line" compact onPress={() => setAskOlder(false)} /> : null}
+        </Notice>
+      ) : null}
+      {beingRechecked > 0 ? (
+        <Text style={portalText.muted}>
+          Checking {beingRechecked} older {beingRechecked === 1 ? 'photo' : 'photos'}…
+        </Text>
+      ) : null}
+      {actionError ? <Text style={portalText.error}>{actionError}</Text> : null}
 
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search by product name or brand"
-          placeholderTextColor={Colors.light.textSecondary}
-          style={styles.search}
+      {loading ? <StatusBlock title="Loading products" /> : null}
+      {!loading && error ? (
+        <StatusBlock
+          title="Could not load products"
+          body={error}
+          actionLabel="Try again"
+          onAction={() => void load()}
         />
+      ) : null}
+      {!loading && !error && visible.length === 0 ? <StatusBlock title="No matching products" /> : null}
 
-        <View style={styles.filters}>
-          {FILTERS.map((item) => {
-            const on = filter === item.id;
-            return (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                onPress={() => setFilter(item.id)}
-                style={[styles.chip, on && styles.chipOn]}>
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+      <Grid>
+        {visible.map((product) => {
+          const busy = busyId === product.id;
+          const onSale = isOnSale(product) && product.salePrice != null;
+          const isHiding = hidingId === product.id;
+          const isRejecting = rejectingId === product.id;
+          const saveReason = () =>
+            void handleHideImmediate(product.id, hideReason.trim() || 'Hidden by Closette');
+          return (
+            <ProductTile
+              key={product.id}
+              name={product.name}
+              detail={[product.brandName, product.category].filter(Boolean).join(', ')}
+              imageUrl={product.imageUrl}
+              price={product.price != null ? formatPrice(onSale ? product.salePrice : product.price) : null}
+              oldPrice={onSale ? formatPrice(product.price) : null}>
+              <Line style={styles.pills}>
+                <PhotoStatus product={product} compact />
+                {product.isFeatured ? <Pill label="Featured" tone="brass" /> : null}
+                {isOnSale(product) ? <Pill label="Sale" tone="rust" /> : null}
+                {product.hiddenByAdmin ? <Pill label="Hidden" tone="grey" /> : null}
+                {product.outOfStock ? <Pill label="Out of stock" tone="grey" /> : null}
+              </Line>
+              {product.hiddenByAdmin ? (
+                <Text style={portalText.muted}>Hidden because: {product.hiddenReason ?? 'Hidden by Closette'}</Text>
+              ) : null}
 
-        {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
-
-        {loading ? <StatusBlock title="Loading products" /> : null}
-        {!loading && error ? (
-          <StatusBlock
-            title="Could not load products"
-            body={error}
-            actionLabel="Try again"
-            onAction={() => void load()}
-          />
-        ) : null}
-        {!loading && !error && visible.length === 0 ? (
-          <StatusBlock title="No matching products" />
-        ) : null}
-
-        <View style={styles.list}>
-          {visible.map((product) => {
-            const busy = busyId === product.id;
-            const onSale = isOnSale(product);
-            const isHiding = hidingId === product.id;
-            const isRejecting = rejectingId === product.id;
-            return (
-              <View key={product.id} style={styles.card}>
-                <View style={styles.rowTop}>
-                  {product.imageUrl ? (
-                    <Image source={{ uri: product.imageUrl }} style={styles.thumb} />
-                  ) : (
-                    <View style={styles.thumb} />
-                  )}
-                  <View style={styles.copy}>
-                    <View style={styles.badges}>
-                      <Text style={styles.name} numberOfLines={1}>
-                        {product.name}
-                      </Text>
-                      {product.isFeatured ? (
-                        <View style={styles.pillNeutral}>
-                          <Text style={styles.pillNeutralText}>Featured</Text>
-                        </View>
-                      ) : null}
-                      {onSale ? (
-                        <View style={styles.pillSale}>
-                          <Text style={styles.pillSaleText}>Sale</Text>
-                        </View>
-                      ) : null}
-                      {product.hiddenByAdmin ? (
-                        <View style={styles.pillHidden}>
-                          <Text style={styles.pillHiddenText}>Hidden</Text>
-                        </View>
-                      ) : null}
-                      {product.outOfStock ? (
-                        <View style={styles.pillHidden}>
-                          <Text style={styles.pillHiddenText}>Out of stock</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text style={styles.meta}>
-                      {product.brandName} · {product.category ?? 'Uncategorized'}
-                      {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
-                      {onSale && product.salePrice != null
-                        ? ` → ${formatPrice(product.salePrice)}`
-                        : ''}
-                    </Text>
-                    <PhotoStatus product={product} compact />
-                    {product.hiddenByAdmin ? (
-                      <Text style={styles.hiddenReason}>
-                        Reason: {product.hiddenReason ?? 'Hidden by Closette'}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
-
-                <View style={styles.actions}>
-                  {product.imageUrl && product.photoStatus !== 'approved' ? (
-                    <Pressable
-                      accessibilityRole="button"
+              {product.imageUrl ? (
+                <Line style={styles.buttons}>
+                  {product.photoStatus !== 'approved' ? (
+                    <ClosetButton
+                      label="Approve"
+                      kind="navy"
+                      compact
+                      accessibilityLabel={`Approve the photo of ${product.name}`}
                       disabled={busy}
                       onPress={() => void decide(product.id, null)}
-                      style={[styles.smallPrimary, busy && styles.disabled]}>
-                      <Text style={styles.smallPrimaryText}>Approve photo</Text>
-                    </Pressable>
+                    />
                   ) : null}
-                  {product.imageUrl && product.photoStatus !== 'rejected' ? (
-                    <Pressable
-                      accessibilityRole="button"
+                  {product.photoStatus !== 'rejected' ? (
+                    <ClosetButton
+                      label={isRejecting ? 'Cancel' : product.photoStatus === 'approved' ? 'Reject photo' : 'Reject'}
+                      kind={isRejecting ? 'quiet' : 'dangerInk'}
+                      compact
+                      accessibilityLabel={isRejecting ? 'Cancel' : `Reject the photo of ${product.name}`}
                       disabled={busy}
                       onPress={() => {
                         setRejectingId(isRejecting ? null : product.id);
                         setOtherReason('');
                       }}
-                      style={[styles.smallGhost, busy && styles.disabled]}>
-                      <Text style={styles.smallGhostText}>{isRejecting ? 'Cancel' : 'Reject photo'}</Text>
-                    </Pressable>
+                    />
                   ) : null}
-                  {product.hiddenByAdmin ? (
-                    <>
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={busy}
-                        onPress={() => void handleUnhide(product.id)}
-                        style={[styles.smallPrimary, busy && styles.disabled]}>
-                        <Text style={styles.smallPrimaryText}>Unhide</Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={busy}
-                        onPress={() => {
-                          setHidingId(isHiding ? null : product.id);
-                          setHideReason(product.hiddenReason ?? '');
-                        }}
-                        style={[styles.smallGhost, busy && styles.disabled]}>
-                        <Text style={styles.smallGhostText}>
-                          {isHiding ? 'Close reason' : 'Edit reason'}
-                        </Text>
-                      </Pressable>
-                    </>
-                  ) : (
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={busy}
-                      onPress={() => void handleHideImmediate(product.id)}
-                      style={[styles.smallDanger, busy && styles.disabled]}>
-                      <Text style={styles.smallDangerText}>Hide</Text>
-                    </Pressable>
-                  )}
+                </Line>
+              ) : null}
 
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() => void handleToggleStock(product)}
-                    style={[styles.smallGhost, busy && styles.disabled]}>
-                    <Text style={styles.smallGhostText}>
-                      {product.outOfStock ? 'Mark in stock' : 'Out of stock'}
-                    </Text>
-                  </Pressable>
-
-                  {product.isFeatured ? (
-                    <Pressable
-                      accessibilityRole="button"
+              {isRejecting ? (
+                <View style={styles.form}>
+                  <Text style={portalText.label}>Why? The brand sees this.</Text>
+                  {REJECT_REASONS.map((reason) => (
+                    <TextAction
+                      key={reason.code}
+                      label={reason.message}
                       disabled={busy}
-                      onPress={() => void handleUnfeature(product.id)}
-                      style={[styles.smallGhost, busy && styles.disabled]}>
-                      <Text style={styles.smallGhostText}>Unfeature</Text>
-                    </Pressable>
-                  ) : null}
+                      onPress={() => void decide(product.id, reason)}
+                    />
+                  ))}
+                  <ClosetField
+                    onIvory
+                    accessibilityLabel="Another reason"
+                    value={otherReason}
+                    onChangeText={setOtherReason}
+                    maxLength={200}
+                    placeholder="Or write a reason"
+                  />
+                  <ClosetButton
+                    label="Reject with this reason"
+                    kind="navy"
+                    compact
+                    disabled={busy || !otherReason.trim()}
+                    onPress={() => void decide(product.id, { code: 'other', message: otherReason.trim() })}
+                  />
                 </View>
+              ) : null}
 
-                {isRejecting ? (
-                  <View style={styles.hideForm}>
-                    {REJECT_REASONS.map((reason) => (
-                      <Pressable
-                        key={reason.code}
-                        accessibilityRole="button"
-                        disabled={busy}
-                        onPress={() => void decide(product.id, reason)}
-                        style={[styles.smallGhost, busy && styles.disabled]}>
-                        <Text style={styles.smallGhostText}>{reason.message}</Text>
-                      </Pressable>
-                    ))}
-                    <TextInput
-                      value={otherReason}
-                      onChangeText={setOtherReason}
-                      maxLength={200}
-                      placeholder="Or write a reason for the brand"
-                      placeholderTextColor={Colors.light.textSecondary}
-                      style={styles.reasonInput}
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={busy || !otherReason.trim()}
-                      onPress={() => void decide(product.id, { code: 'other', message: otherReason.trim() })}
-                      style={[styles.smallPrimary, (busy || !otherReason.trim()) && styles.disabled]}>
-                      <Text style={styles.smallPrimaryText}>Reject with this reason</Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-
-                {isHiding ? (
-                  <View style={styles.hideForm}>
-                    <TextInput
-                      value={hideReason}
-                      onChangeText={(v) => {
-                        setHideReason(v);
-                        setActionError(null);
-                      }}
-                      placeholder="Optional moderation reason shown to the brand"
-                      placeholderTextColor={Colors.light.textSecondary}
-                      style={styles.reasonInput}
-                      onSubmitEditing={() =>
-                        void handleHideImmediate(
-                          product.id,
-                          hideReason.trim() || 'Hidden by Closette',
-                        )
-                      }
-                    />
-                    <Pressable
-                      accessibilityRole="button"
+              <View style={styles.links}>
+                {product.hiddenByAdmin ? (
+                  <>
+                    <TextAction label="Show again" disabled={busy} onPress={() => void handleUnhide(product.id)} />
+                    <TextAction
+                      label={isHiding ? 'Close reason' : 'Edit reason'}
+                      tone="muted"
                       disabled={busy}
-                      onPress={() =>
-                        void handleHideImmediate(
-                          product.id,
-                          hideReason.trim() || 'Hidden by Closette',
-                        )
-                      }
-                      style={[styles.smallPrimary, busy && styles.disabled]}>
-                      <Text style={styles.smallPrimaryText}>Save reason</Text>
-                    </Pressable>
-                  </View>
+                      onPress={() => {
+                        setHidingId(isHiding ? null : product.id);
+                        setHideReason(product.hiddenReason ?? '');
+                      }}
+                    />
+                  </>
+                ) : (
+                  <TextAction
+                    label="Hide"
+                    tone="danger"
+                    disabled={busy}
+                    onPress={() => void handleHideImmediate(product.id)}
+                  />
+                )}
+                <TextAction
+                  label={product.outOfStock ? 'Mark in stock' : 'Mark out of stock'}
+                  tone="muted"
+                  disabled={busy}
+                  onPress={() => void handleToggleStock(product)}
+                />
+                {product.isFeatured ? (
+                  <TextAction
+                    label="Unfeature"
+                    tone="muted"
+                    disabled={busy}
+                    onPress={() => void handleUnfeature(product.id)}
+                  />
                 ) : null}
               </View>
-            );
-          })}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+
+              {isHiding ? (
+                <View style={styles.form}>
+                  <ClosetField
+                    onIvory
+                    accessibilityLabel="Why it is hidden"
+                    value={hideReason}
+                    onChangeText={(v) => {
+                      setHideReason(v);
+                      setActionError(null);
+                    }}
+                    placeholder="Reason shown to the brand"
+                    onSubmitEditing={saveReason}
+                  />
+                  <ClosetButton label="Save reason" kind="navy" compact disabled={busy} onPress={saveReason} />
+                </View>
+              ) : null}
+            </ProductTile>
+          );
+        })}
+      </Grid>
+    </PortalPage>
   );
 }
 
 const styles = StyleSheet.create({
-  notice: { gap: 10, padding: 14, borderRadius: 16, backgroundColor: Colors.light.warningBg },
-  noticeText: { fontFamily: Typeface.body, fontSize: 14, lineHeight: 20, color: Colors.light.warningText },
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 18, paddingBottom: 48, gap: 14 },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  subtitle: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary, marginTop: 2 },
-  search: {
-    height: 44,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.backgroundElement,
-    paddingHorizontal: 14,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    color: Colors.light.primary,
-  },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.backgroundElement,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipOn: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-  chipText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
-  chipTextOn: { color: Colors.light.onPrimary },
-  error: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: '#B42318' },
-  list: { gap: 10 },
-  card: {
-    borderRadius: 22,
-    padding: 16,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 12,
-  },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: Colors.light.softBlue },
-  copy: { flex: 1, gap: 4 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  name: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  meta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  hiddenReason: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: '#B42318' },
-  pillNeutral: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: Colors.light.softBlue },
-  pillNeutralText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: Colors.light.primary },
-  pillSale: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: '#C87941' },
-  pillSaleText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#FFFFFF' },
-  pillHidden: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: '#FEE4E2' },
-  pillHiddenText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#B42318' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  smallPrimary: {
-    height: 34,
-    paddingHorizontal: 14,
-    borderRadius: 17,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smallPrimaryText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.onPrimary },
-  smallGhost: {
-    height: 34,
-    paddingHorizontal: 14,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smallGhostText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
-  smallDanger: {
-    height: 34,
-    paddingHorizontal: 14,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: '#F3C6C6',
-    backgroundColor: '#FFF5F5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smallDangerText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: '#B42318' },
-  hideForm: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  reasonInput: {
-    flex: 1,
-    minWidth: 200,
-    height: 38,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: 12,
-    fontFamily: Typeface.body,
-    fontSize: 14,
-    color: Colors.light.primary,
-  },
-  disabled: { opacity: 0.45 },
+  pills: { gap: 6 },
+  buttons: { gap: 8 },
+  form: { gap: 10, padding: 12, borderRadius: 12, backgroundColor: Closet.ivory },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 'auto' },
 });

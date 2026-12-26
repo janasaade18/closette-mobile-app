@@ -1,6 +1,6 @@
 import { useWindowDimensions } from 'react-native';
 
-export const PORTAL_MAX_WIDTH = 1100;
+export const PORTAL_MAX_WIDTH = 1220;
 export const PORTAL_FORM_MAX_WIDTH = 720;
 
 export function usePortalLayout() {

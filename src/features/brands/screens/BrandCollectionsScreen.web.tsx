@@ -1,10 +1,11 @@
+import { Image } from 'expo-image';
 import { useCallback, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ClosetButton, ClosetField, IconButton, Icons, ShelfRow } from '@/components/closet';
+import { StatusBlock } from '@/components/FormKit';
+import { Closet, Type } from '@/constants/theme';
 import { useFocusEffect } from 'expo-router';
 
-import { StatusBlock } from '@/components/FormKit';
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import {
@@ -22,6 +23,7 @@ import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandN
 import { fetchBrand, fetchOwnedProducts } from '@/features/catalog/api';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import { confirmAsync } from '@/features/portal/dialog';
+import { Line, PortalCard, PortalIcons, PortalPage, portalText, TwoLines } from '@/features/portal/ui';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 
 export default function BrandCollectionsScreen() {
@@ -217,372 +219,239 @@ export default function BrandCollectionsScreen() {
   if (!brandActive) return <InactiveBrandNotice />;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View>
-          <Text style={styles.title}>Collections</Text>
-          <Text style={styles.subtitle}>
-            Group products into named rows that appear in order on your brand page in the app.
-          </Text>
-        </View>
-
-        <View style={styles.createBar}>
-          <TextInput
+    <PortalPage title="Collections" subtitle="Each collection is a shelf on your brand page, in this order.">
+      <View style={styles.create}>
+        <View style={styles.createField}>
+          <ClosetField
+            onIvory
+            accessibilityLabel="Name of the new collection"
             value={newName}
             onChangeText={setNewName}
-            placeholder="e.g. Summer 2027"
-            placeholderTextColor={Colors.light.textSecondary}
+            placeholder="Summer 2027"
             maxLength={80}
             onSubmitEditing={() => void handleCreate()}
-            style={styles.input}
           />
-          <Pressable
-            accessibilityRole="button"
-            disabled={creating}
-            onPress={() => void handleCreate()}
-            style={[styles.primaryButton, creating && styles.disabled]}>
-            <Text style={styles.primaryButtonText}>
-              {creating ? 'Creating…' : 'Create collection'}
-            </Text>
-          </Pressable>
         </View>
+        <ClosetButton
+          label={creating ? 'Creating…' : 'Create collection'}
+          kind="navy"
+          icon={Icons.add}
+          disabled={creating}
+          onPress={() => void handleCreate()}
+        />
+      </View>
 
-        {actionError ? <Text style={styles.errorText}>{actionError}</Text> : null}
+      {actionError ? <Text style={portalText.error}>{actionError}</Text> : null}
 
-        {loading ? <StatusBlock title="Loading collections" /> : null}
-        {!loading && error ? (
-          <StatusBlock
-            title="Could not load collections"
-            body={error}
-            actionLabel="Try again"
-            onAction={() => void load()}
-          />
-        ) : null}
-        {!loading && !error && collections.length === 0 ? (
-          <StatusBlock
-            title="No collections yet"
-            body="Create a collection above to curate horizontal rows on your brand page."
-          />
-        ) : null}
+      {loading ? <StatusBlock title="Loading collections" /> : null}
+      {!loading && error ? (
+        <StatusBlock
+          title="Could not load collections"
+          body={error}
+          actionLabel="Try again"
+          onAction={() => void load()}
+        />
+      ) : null}
+      {!loading && !error && collections.length === 0 ? (
+        <StatusBlock title="No collections yet" body="Create one above to group products on your brand page." />
+      ) : null}
 
-        {collections.map((collection, index) => {
-          const isEditing = editingId === collection.id;
-          const isAdding = addingToId === collection.id;
-          const isBusy = busyId === collection.id;
-          const existingSet = new Set(collection.productIds);
-          const availableProducts = products.filter((p) => !existingSet.has(p.id));
+      {collections.map((collection, index) => {
+        const isEditing = editingId === collection.id;
+        const isAdding = addingToId === collection.id;
+        const isBusy = busyId === collection.id;
+        const existingSet = new Set(collection.productIds);
+        const availableProducts = products.filter((p) => !existingSet.has(p.id));
 
-          return (
-            <View key={collection.id} style={styles.card}>
-              <View style={styles.cardHeader}>
-                {isEditing ? (
-                  <View style={styles.renameRow}>
-                    <TextInput
-                      value={editingName}
-                      onChangeText={setEditingName}
-                      maxLength={80}
-                      style={[styles.input, styles.renameInput]}
-                      onSubmitEditing={() => void handleSaveRename(collection.id)}
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={isBusy}
-                      onPress={() => void handleSaveRename(collection.id)}
-                      style={styles.smallPrimary}>
-                      <Text style={styles.smallPrimaryText}>Save</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setEditingId(null);
-                        setEditingName('');
-                      }}
-                      style={styles.smallGhost}>
-                      <Text style={styles.smallGhostText}>Cancel</Text>
-                    </Pressable>
-                  </View>
-                ) : (
-                  <View style={styles.titleWrap}>
-                    <Text style={styles.collectionName}>{collection.name}</Text>
-                    <Text style={styles.collectionCount}>
-                      {collection.productIds.length}{' '}
-                      {collection.productIds.length === 1 ? 'product' : 'products'}
-                    </Text>
-                  </View>
-                )}
-
-                {!isEditing ? (
-                  <View style={styles.headerActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Move collection up"
-                      disabled={index === 0 || isBusy}
-                      onPress={() => void handleMoveCollection(index, -1)}
-                      style={[styles.smallGhost, index === 0 && styles.disabled]}>
-                      <Text style={styles.smallGhostText}>↑</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Move collection down"
-                      disabled={index === collections.length - 1 || isBusy}
-                      onPress={() => void handleMoveCollection(index, 1)}
-                      style={[
-                        styles.smallGhost,
-                        index === collections.length - 1 && styles.disabled,
-                      ]}>
-                      <Text style={styles.smallGhostText}>↓</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setEditingId(collection.id);
-                        setEditingName(collection.name);
-                      }}
-                      style={styles.smallGhost}>
-                      <Text style={styles.smallGhostText}>Rename</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() =>
-                        setAddingToId(isAdding ? null : collection.id)
-                      }
-                      style={styles.smallPrimary}>
-                      <Text style={styles.smallPrimaryText}>
-                        {isAdding ? 'Done' : 'Add products'}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={isBusy}
-                      onPress={() => void handleDelete(collection)}
-                      style={styles.smallDanger}>
-                      <Text style={styles.smallDangerText}>Delete</Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </View>
-
-              {isAdding ? (
-                <View style={styles.picker}>
-                  <Text style={styles.pickerTitle}>Add from your catalog</Text>
-                  {availableProducts.length === 0 ? (
-                    <Text style={styles.emptyHint}>
-                      All of your catalog products are already in this collection.
-                    </Text>
-                  ) : (
-                    <View style={styles.pickerList}>
-                      {availableProducts.map((product) => (
-                        <View key={product.id} style={styles.pickerRow}>
-                          {product.imageUrl ? (
-                            <Image source={{ uri: product.imageUrl }} style={styles.thumb} />
-                          ) : (
-                            <View style={styles.thumb} />
-                          )}
-                          <View style={styles.itemCopy}>
-                            <Text style={styles.itemName} numberOfLines={1}>
-                              {product.name}
-                            </Text>
-                            <Text style={styles.itemMeta} numberOfLines={1}>
-                              {product.isActive ? 'Live' : 'Hidden'}
-                              {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
-                            </Text>
-                          </View>
-                          <Pressable
-                            accessibilityRole="button"
-                            disabled={isBusy}
-                            onPress={() => void handleAddProduct(collection, product.id)}
-                            style={styles.smallPrimary}>
-                            <Text style={styles.smallPrimaryText}>Add</Text>
-                          </Pressable>
-                        </View>
-                      ))}
-                    </View>
-                  )}
+        return (
+          <PortalCard key={collection.id}>
+            {isEditing ? (
+              <View style={styles.create}>
+                <View style={styles.createField}>
+                  <ClosetField
+                    onIvory
+                    accessibilityLabel="Name of the collection"
+                    value={editingName}
+                    onChangeText={setEditingName}
+                    maxLength={80}
+                    onSubmitEditing={() => void handleSaveRename(collection.id)}
+                  />
                 </View>
-              ) : null}
+                <ClosetButton
+                  label="Save"
+                  kind="navy"
+                  compact
+                  disabled={isBusy}
+                  onPress={() => void handleSaveRename(collection.id)}
+                />
+                <ClosetButton
+                  label="Cancel"
+                  kind="quiet"
+                  compact
+                  onPress={() => {
+                    setEditingId(null);
+                    setEditingName('');
+                  }}
+                />
+              </View>
+            ) : (
+              <View style={styles.head}>
+                <View style={styles.headWords}>
+                  <Text style={styles.name}>{collection.name}</Text>
+                  <Text style={portalText.muted}>
+                    {collection.productIds.length} {collection.productIds.length === 1 ? 'product' : 'products'}
+                  </Text>
+                </View>
+                <Line>
+                  <IconButton
+                    icon={PortalIcons.up}
+                    tone="linen"
+                    label="Move collection up"
+                    disabled={index === 0 || isBusy}
+                    onPress={() => void handleMoveCollection(index, -1)}
+                  />
+                  <IconButton
+                    icon={PortalIcons.down}
+                    tone="linen"
+                    label="Move collection down"
+                    disabled={index === collections.length - 1 || isBusy}
+                    onPress={() => void handleMoveCollection(index, 1)}
+                  />
+                  <ClosetButton
+                    label="Rename"
+                    kind="quiet"
+                    compact
+                    onPress={() => {
+                      setEditingId(collection.id);
+                      setEditingName(collection.name);
+                    }}
+                  />
+                  <ClosetButton
+                    label={isAdding ? 'Done' : 'Add products'}
+                    kind={isAdding ? 'navy' : 'quiet'}
+                    compact
+                    icon={isAdding ? undefined : Icons.add}
+                    onPress={() => setAddingToId(isAdding ? null : collection.id)}
+                  />
+                  <ClosetButton
+                    label="Delete"
+                    kind="dangerInk"
+                    compact
+                    disabled={isBusy}
+                    onPress={() => void handleDelete(collection)}
+                  />
+                </Line>
+              </View>
+            )}
 
-              {collection.productIds.length === 0 ? (
-                <Text style={styles.emptyHint}>
-                  No products in this collection yet. Tap Add products to choose pieces.
-                </Text>
-              ) : (
-                <View style={styles.itemsList}>
+            {collection.productIds.length === 0 ? (
+              <Text style={portalText.muted}>Nothing on this shelf yet. Press Add products to fill it.</Text>
+            ) : (
+              <ShelfRow>
+                <ScrollView horizontal contentContainerStyle={styles.shelf}>
                   {collection.productIds.map((productId, pIndex) => {
                     const product = productById.get(productId);
                     if (!product) return null;
                     return (
-                      <View key={productId} style={styles.itemRow}>
+                      <View key={productId} style={styles.piece}>
                         {product.imageUrl ? (
-                          <Image source={{ uri: product.imageUrl }} style={styles.thumb} />
+                          <Image source={{ uri: product.imageUrl }} style={styles.picture} contentFit="contain" />
                         ) : (
-                          <View style={styles.thumb} />
+                          <View style={styles.picture} />
                         )}
-                        <View style={styles.itemCopy}>
-                          <Text style={styles.itemName} numberOfLines={1}>
-                            {product.name}
-                          </Text>
-                          <Text style={styles.itemMeta} numberOfLines={1}>
-                            {product.isActive ? 'Live' : 'Hidden'}
-                            {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
-                          </Text>
-                        </View>
-                        <View style={styles.itemActions}>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Move product up"
+                        <Text style={styles.pieceName} numberOfLines={1}>
+                          {product.name}
+                        </Text>
+                        <Text style={portalText.muted} numberOfLines={1}>
+                          {[product.isActive ? 'Live' : 'Hidden', product.price != null ? formatPrice(product.price) : null]
+                            .filter(Boolean)
+                            .join(', ')}
+                        </Text>
+                        <View style={styles.pieceActions}>
+                          <IconButton
+                            icon={PortalIcons.left}
+                            tone="linen"
+                            size={30}
+                            label={`Move ${product.name} left`}
                             disabled={pIndex === 0 || isBusy}
                             onPress={() => void handleMoveProduct(collection, pIndex, -1)}
-                            style={[styles.smallGhost, pIndex === 0 && styles.disabled]}>
-                            <Text style={styles.smallGhostText}>↑</Text>
-                          </Pressable>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Move product down"
+                          />
+                          <IconButton
+                            icon={PortalIcons.right}
+                            tone="linen"
+                            size={30}
+                            label={`Move ${product.name} right`}
                             disabled={pIndex === collection.productIds.length - 1 || isBusy}
                             onPress={() => void handleMoveProduct(collection, pIndex, 1)}
-                            style={[
-                              styles.smallGhost,
-                              pIndex === collection.productIds.length - 1 && styles.disabled,
-                            ]}>
-                            <Text style={styles.smallGhostText}>↓</Text>
-                          </Pressable>
-                          <Pressable
-                            accessibilityRole="button"
+                          />
+                          <IconButton
+                            icon={Icons.close}
+                            tone="linen"
+                            size={30}
+                            label={`Remove ${product.name}`}
                             disabled={isBusy}
                             onPress={() => void handleRemoveProduct(collection.id, productId)}
-                            style={styles.smallDanger}>
-                            <Text style={styles.smallDangerText}>Remove</Text>
-                          </Pressable>
+                          />
                         </View>
                       </View>
                     );
                   })}
-                </View>
-              )}
-            </View>
-          );
-        })}
-      </ScrollView>
-    </SafeAreaView>
+                </ScrollView>
+              </ShelfRow>
+            )}
+
+            {isAdding ? (
+              <View style={styles.picker}>
+                <Text style={portalText.label}>Add from your catalog</Text>
+                {availableProducts.length === 0 ? (
+                  <Text style={portalText.muted}>Everything in your catalog is already in this collection.</Text>
+                ) : (
+                  availableProducts.map((product) => (
+                    <View key={product.id} style={styles.pickerRow}>
+                      <View style={styles.pickerWords}>
+                        <TwoLines
+                          title={product.name}
+                          detail={[
+                            product.isActive ? 'Live' : 'Hidden',
+                            product.price != null ? formatPrice(product.price) : null,
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
+                          imageUrl={product.imageUrl}
+                        />
+                      </View>
+                      <ClosetButton
+                        label="Add"
+                        kind="navy"
+                        compact
+                        accessibilityLabel={`Add ${product.name}`}
+                        disabled={isBusy}
+                        onPress={() => void handleAddProduct(collection, product.id)}
+                      />
+                    </View>
+                  ))
+                )}
+              </View>
+            ) : null}
+          </PortalCard>
+        );
+      })}
+    </PortalPage>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 18, paddingBottom: 48, gap: 16 },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  subtitle: {
-    fontFamily: Typeface.body,
-    fontSize: 14,
-    color: Colors.light.textSecondary,
-    marginTop: 4,
-  },
-  createBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' },
-  input: {
-    flex: 1,
-    minWidth: 220,
-    height: 44,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.backgroundElement,
-    paddingHorizontal: 14,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    color: Colors.light.primary,
-  },
-  primaryButton: {
-    height: 44,
-    paddingHorizontal: 18,
-    borderRadius: 22,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryButtonText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.onPrimary },
-  disabled: { opacity: 0.4 },
-  errorText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: '#B42318' },
-  card: {
-    borderRadius: 24,
-    padding: 18,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 14,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  titleWrap: { gap: 2 },
-  collectionName: { fontFamily: Typeface.display, fontSize: 22, color: Colors.light.primary },
-  collectionCount: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  renameRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  renameInput: { minWidth: 180, height: 38 },
-  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
-  smallPrimary: {
-    height: 34,
-    paddingHorizontal: 12,
-    borderRadius: 17,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smallPrimaryText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.onPrimary },
-  smallGhost: {
-    height: 34,
-    paddingHorizontal: 10,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smallGhostText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
-  smallDanger: {
-    height: 34,
-    paddingHorizontal: 12,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: '#F3C6C6',
-    backgroundColor: '#FFF5F5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smallDangerText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: '#B42318' },
-  picker: {
-    borderRadius: 18,
-    padding: 14,
-    backgroundColor: Colors.light.canvas,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 10,
-  },
-  pickerTitle: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  pickerList: { gap: 8 },
-  pickerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  emptyHint: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
-  itemsList: { gap: 8 },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 10,
-    borderRadius: 16,
-    backgroundColor: Colors.light.canvas,
-  },
-  thumb: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: Colors.light.softBlue,
-  },
-  itemCopy: { flex: 1, gap: 2 },
-  itemName: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  itemMeta: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
-  itemActions: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  create: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+  createField: { flexGrow: 1, flexBasis: 260 },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14 },
+  headWords: { gap: 1 },
+  name: { ...Type.heading, color: Closet.ink },
+  shelf: { gap: 14, paddingHorizontal: 16, paddingTop: 18, paddingBottom: 12 },
+  piece: { width: 132, alignItems: 'center', gap: 2 },
+  picture: { width: 112, height: 112, marginBottom: 4 },
+  pieceName: { ...Type.smallBold, color: Closet.ink, textAlign: 'center' },
+  pieceActions: { flexDirection: 'row', gap: 6, marginTop: 6 },
+  picker: { gap: 12, padding: 18, borderRadius: 14, backgroundColor: Closet.ivory },
+  pickerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  pickerWords: { flex: 1, minWidth: 0 },
 });

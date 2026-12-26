@@ -1,3 +1,10 @@
 import ProductFormScreen from '@/features/brands/screens/ProductFormScreen';
+import { BrandShell } from '@/features/portal/PortalShell';
 
-export default ProductFormScreen;
+export default function ProductFormRoute() {
+  return (
+    <BrandShell live={false}>
+      <ProductFormScreen />
+    </BrandShell>
+  );
+}

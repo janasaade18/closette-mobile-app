@@ -3,12 +3,13 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconButton, Icons, Wordmark } from '@/components/closet';
-import { Closet, PageGutter, Surface, Type, Typeface } from '@/constants/theme';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
+import { PortalDoor } from '@/features/auth/components/PortalDoor';
 import { isPortal } from '@/features/auth/surface';
 
 /**
  * The page behind every account form. On the phone it is the navy closet, with the
- * buttons at the bottom. On the portal it is one ivory card.
+ * buttons at the bottom. On the portal it is the ivory side of an open closet.
  */
 export function AuthRoom({
   title,
@@ -41,23 +42,19 @@ export function AuthRoom({
 
   if (isPortal) {
     return (
-      <ScrollView
-        style={styles.portal}
-        contentContainerStyle={styles.portalScroll}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.portalCard}>
-          <Wordmark size={28} color={Closet.ink} />
-          <View style={styles.heading}>
-            <Text style={styles.portalTitle}>{title}</Text>
-            {body ? <Text style={styles.portalBody}>{body}</Text> : null}
-          </View>
-          <View style={styles.form}>
-            {children}
-            {messages}
-          </View>
-          <View style={styles.portalActions}>{actions}</View>
+      <PortalDoor line="Your brand, on every shelf that suits it.">
+        <View style={styles.heading}>
+          <Text accessibilityRole="header" style={[styles.title, { color: Closet.ink }]}>
+            {title}
+          </Text>
+          {body ? <Text style={[styles.body, { color: Closet.mutedInk }]}>{body}</Text> : null}
         </View>
-      </ScrollView>
+        <View style={styles.form}>
+          {children}
+          {messages}
+        </View>
+        <View style={styles.portalActions}>{actions}</View>
+      </PortalDoor>
     );
   }
 
@@ -103,25 +100,5 @@ const styles = StyleSheet.create({
   errorIvory: { color: Closet.rustInk },
   info: { ...Type.small, color: Closet.olive },
   infoIvory: { color: Closet.oliveInk },
-  portal: { flex: 1, backgroundColor: '#F6F0E4' },
-  portalScroll: {
-    flexGrow: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 32,
-    paddingHorizontal: PageGutter,
-  },
-  portalCard: {
-    width: '100%',
-    maxWidth: 440,
-    padding: 28,
-    gap: 20,
-    borderRadius: 20,
-    backgroundColor: Closet.lining,
-    borderWidth: 1,
-    borderColor: Closet.linen,
-  },
-  portalTitle: { ...Type.display, fontFamily: Typeface.displayLight, color: Closet.ink },
-  portalBody: { ...Type.body, color: Closet.mutedInk },
-  portalActions: { gap: 10 },
+  portalActions: { gap: 14 },
 });

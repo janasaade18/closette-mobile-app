@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-
+import { Icons, type ClosetIcon } from '@/components/closet';
 import { StatusBlock } from '@/components/FormKit';
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { Closet } from '@/constants/theme';
+import { SymbolView } from 'expo-symbols';
+
 import {
   fetchAdminAuditLog,
   fetchAdminUsers,
@@ -12,6 +13,7 @@ import {
 } from '@/features/admin/portalApi';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { analyticsDateWindow, type AnalyticsRange } from '@/features/brands/analyticsApi';
+import { DataTable, PortalCard, PortalPage, Select, TwoLines, type TableColumn } from '@/features/portal/ui';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 import type { AdminAuditLogRow } from '@/lib/database.types';
 
@@ -87,11 +89,19 @@ function detailSummary(entry: AdminAuditLogRow): string {
           : typeof d.amount === 'number'
             ? `$${d.amount.toFixed(2)}`
             : '';
-  if (name && reason) return `${name} — ${reason}`;
+  if (name && reason) return `${name}, ${reason}`;
   if (name) return name;
   if (reason) return reason;
   return entry.target_id;
 }
+
+const TARGET_ICONS: Record<AdminAuditLogRow['target_type'], ClosetIcon> = {
+  brand: { ios: 'storefront', android: 'storefront', web: 'storefront' },
+  product: Icons.hanger,
+  user: { ios: 'person', android: 'person', web: 'person' },
+  application: { ios: 'person.crop.rectangle', android: 'assignment_ind', web: 'assignment_ind' },
+  order: { ios: 'shippingbox', android: 'package_2', web: 'package_2' },
+};
 
 export default function AdminActivityScreen() {
   const router = useRouter();
@@ -161,82 +171,58 @@ export default function AdminActivityScreen() {
     }
   };
 
-  return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View>
-          <Text style={styles.title}>Activity log</Text>
-          <Text style={styles.subtitle}>
-            Immutable database record of every admin action
-          </Text>
-        </View>
-
-        <View style={styles.filterGroup}>
-          <Text style={styles.filterLabel}>Date range</Text>
-          <View style={styles.chips}>
-            {RANGES.map((r) => {
-              const on = range === r.id;
-              return (
-                <Pressable
-                  key={r.id}
-                  accessibilityRole="button"
-                  onPress={() => setRange(r.id)}
-                  style={[styles.chip, on && styles.chipOn]}>
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{r.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        {admins.length > 0 ? (
-          <View style={styles.filterGroup}>
-            <Text style={styles.filterLabel}>Admin</Text>
-            <View style={styles.chips}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setAdminFilter('')}
-                style={[styles.chip, adminFilter === '' && styles.chipOn]}>
-                <Text style={[styles.chipText, adminFilter === '' && styles.chipTextOn]}>
-                  All admins
-                </Text>
-              </Pressable>
-              {admins.map((a) => {
-                const on = adminFilter === a.id;
-                return (
-                  <Pressable
-                    key={a.id}
-                    accessibilityRole="button"
-                    onPress={() => setAdminFilter(a.id)}
-                    style={[styles.chip, on && styles.chipOn]}>
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                      {a.display_name || a.email || a.id.slice(0, 8)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+  const columns: TableColumn<AdminAuditLogRow>[] = [
+    {
+      key: 'action',
+      title: 'Action',
+      flex: 1.6,
+      render: (entry) => (
+        <TwoLines
+          title={ACTION_LABELS[entry.action] ?? entry.action}
+          before={
+            <View style={styles.icon}>
+              <SymbolView name={TARGET_ICONS[entry.target_type] ?? Icons.check} size={18} tintColor={Closet.ink} />
             </View>
-          </View>
-        ) : null}
+          }
+        />
+      ),
+    },
+    { key: 'on', title: 'On', flex: 1.4, render: detailSummary },
+    {
+      key: 'by',
+      title: 'By',
+      width: 130,
+      render: (entry) => {
+        const admin = entry.admin_id ? adminById.get(entry.admin_id) : null;
+        return admin?.display_name || admin?.email || (entry.admin_id ? entry.admin_id.slice(0, 8) : 'System');
+      },
+    },
+    { key: 'when', title: 'When', width: 180, render: (entry) => new Date(entry.created_at).toLocaleString() },
+  ];
 
-        <View style={styles.filterGroup}>
-          <Text style={styles.filterLabel}>Action</Text>
-          <View style={styles.chips}>
-            {ACTION_FILTERS.map((a) => {
-              const on = actionFilter === a.id;
-              return (
-                <Pressable
-                  key={a.id || 'all'}
-                  accessibilityRole="button"
-                  onPress={() => setActionFilter(a.id)}
-                  style={[styles.chip, on && styles.chipOn]}>
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{a.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
+  return (
+    <PortalPage
+      title="Activity log"
+      subtitle="Every admin action, kept for good"
+      actions={
+        <>
+          <Select label="Date range" options={RANGES} value={range} onChange={setRange} />
+          <Select
+            label="Admin"
+            options={[
+              { id: '', label: 'All admins' },
+              ...admins.map((admin) => ({
+                id: admin.id,
+                label: admin.display_name || admin.email || admin.id.slice(0, 8),
+              })),
+            ]}
+            value={adminFilter}
+            onChange={setAdminFilter}
+          />
+          <Select label="Action" options={ACTION_FILTERS} value={actionFilter} onChange={setActionFilter} />
+        </>
+      }>
+      <PortalCard>
         {loading ? <StatusBlock title="Loading activity log" /> : null}
         {!loading && error ? (
           <StatusBlock
@@ -247,74 +233,23 @@ export default function AdminActivityScreen() {
           />
         ) : null}
         {!loading && !error && entries.length === 0 ? (
-          <StatusBlock title="No matching activity" body="Admin actions will appear here automatically." />
+          <StatusBlock title="No matching activity" body="Admin actions appear here on their own." />
         ) : null}
-
-        <View style={styles.list}>
-          {entries.map((entry) => {
-            const admin = entry.admin_id ? adminById.get(entry.admin_id) : null;
-            const adminLabel =
-              admin?.display_name || admin?.email || (entry.admin_id ? entry.admin_id.slice(0, 8) : 'System');
-            return (
-              <Pressable
-                key={entry.id}
-                accessibilityRole="link"
-                onPress={() => openTarget(entry)}
-                style={styles.row}>
-                <View style={styles.rowTop}>
-                  <Text style={styles.actionText}>
-                    {ACTION_LABELS[entry.action] ?? entry.action}
-                  </Text>
-                  <Text style={styles.timeText}>
-                    {new Date(entry.created_at).toLocaleString()}
-                  </Text>
-                </View>
-                <Text style={styles.detailText}>{detailSummary(entry)}</Text>
-                <Text style={styles.actorText}>
-                  By {adminLabel} · Open {entry.target_type} →
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+        {!loading && !error && entries.length > 0 ? (
+          <DataTable columns={columns} rows={entries} keyOf={(entry) => entry.id} onOpen={openTarget} />
+        ) : null}
+      </PortalCard>
+    </PortalPage>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 18, paddingBottom: 48, gap: 14 },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  subtitle: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary, marginTop: 2 },
-  filterGroup: { gap: 6 },
-  filterLabel: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: Colors.light.textSecondary },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: {
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.backgroundElement,
+  icon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Closet.linen,
   },
-  chipOn: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-  chipText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: Colors.light.primary },
-  chipTextOn: { color: Colors.light.onPrimary },
-  list: { gap: 8 },
-  row: {
-    borderRadius: 18,
-    padding: 14,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 4,
-  },
-  rowTop: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
-  actionText: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  timeText: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
-  detailText: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.primary },
-  actorText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: Colors.light.textSecondary, marginTop: 2 },
 });
