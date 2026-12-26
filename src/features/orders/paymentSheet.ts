@@ -2,28 +2,26 @@ import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { initPaymentSheet, initStripe, PaymentSheetError, presentPaymentSheet } from '@stripe/stripe-react-native';
 
-import { Colors } from '@/constants/theme';
+import { Closet } from '@/constants/theme';
 
-const theme = Colors.light;
-
-/** The same navy, white and grey as the rest of Closette. */
+/** Ivory with navy, like the other sheets in the app. */
 const appearance = {
   colors: {
-    primary: theme.primary,
-    background: theme.canvas,
-    componentBackground: theme.backgroundElement,
-    componentBorder: theme.border,
-    componentDivider: theme.border,
-    primaryText: theme.primary,
-    secondaryText: theme.textSecondary,
-    componentText: theme.primary,
-    placeholderText: theme.textSecondary,
-    icon: theme.textSecondary,
+    primary: Closet.ink,
+    background: Closet.ivory,
+    componentBackground: Closet.paper,
+    componentBorder: Closet.linen,
+    componentDivider: Closet.linen,
+    primaryText: Closet.ink,
+    secondaryText: Closet.mutedInk,
+    componentText: Closet.ink,
+    placeholderText: Closet.mutedInk,
+    icon: Closet.mutedInk,
   },
   shapes: { borderRadius: 14, borderWidth: 1 },
   primaryButton: {
-    colors: { background: theme.primary, text: theme.onPrimary },
-    shapes: { borderRadius: 24 },
+    colors: { background: Closet.ink, text: Closet.ivory },
+    shapes: { borderRadius: 27 },
   },
 };
 

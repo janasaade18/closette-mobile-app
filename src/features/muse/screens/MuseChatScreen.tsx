@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import {
-  ActivityIndicator,
   Alert,
-  Image,
   Keyboard,
   Modal,
   Platform,
@@ -20,7 +19,17 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import {
+  BrassPull,
+  Chip,
+  ClosetButton,
+  Hook,
+  HookLoader,
+  IconButton,
+  Icons,
+  TopBar,
+} from '@/components/closet';
+import { Closet, PageGutter, Surface, Type, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import {
   authErrorMessage,
@@ -114,7 +123,7 @@ function weatherLabel(
   const base = `${temp}${condition}`.trim();
   if (place) {
     const short = place.split(',')[0]?.trim() || place;
-    return base ? `${base} · ${short}` : short;
+    return base ? `${base}, ${short}` : short;
   }
   return base || 'Live weather';
 }
@@ -150,7 +159,7 @@ export default function MuseChatScreen() {
     {
       id: 1,
       from: 'muse',
-      text: 'Hi — I’m building a first look from your closet. You can also tap a suggestion or type anything.',
+      text: 'Hi, I’m building a first look from your closet. You can also tap a suggestion or type anything.',
     },
   ]);
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -1006,308 +1015,255 @@ export default function MuseChatScreen() {
     return sortBySizeFit(picks, (pick) => pick.fit);
   };
 
+  const confirmDeleteThread = (thread: MuseChatThread) => {
+    Alert.alert('Delete chat?', 'This removes the conversation only.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void deleteMuseThread(thread.id)
+            .then(async () => {
+              if (!user?.id) return;
+              const rows = await listMuseThreads(user.id);
+              setThreads(rows);
+              if (threadId !== thread.id) return;
+              const created = await createMuseThread(user.id, {
+                title: 'Muse chat',
+                context: contextRef.current,
+              });
+              setThreadId(created.id);
+              threadIdRef.current = created.id;
+              setMessages([
+                {
+                  id: 1,
+                  from: 'muse',
+                  text: 'That chat was deleted. Ask me for a new look anytime.',
+                },
+              ]);
+            })
+            .catch((error) => Alert.alert('History', authErrorMessage(error)));
+        },
+      },
+    ]);
+  };
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <View style={styles.screen}>
-        <View pointerEvents="none" style={styles.topOrb} />
-        <View pointerEvents="none" style={styles.bottomOrb} />
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back to Muse outfits"
-            onPress={() => router.replace('/muse')}
-            style={styles.roundButton}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
-              tintColor={Colors.light.primary}
-              size={22}
-            />
-          </Pressable>
-          <View style={styles.sparkle}>
-            <SymbolView
-              name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}
-              tintColor={Colors.light.onPrimary}
-              size={21}
-            />
-          </View>
-          <View style={styles.heading}>
-            <Text style={styles.title}>Muse</Text>
-            <Text style={styles.subtitle}>
-              {memory.facts.length
-                ? `Remembers ${memory.facts.length} note${memory.facts.length === 1 ? '' : 's'}`
-                : 'Closet + marketplace'}
-            </Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Chat history"
+    <SafeAreaView style={styles.room} edges={['top', 'left', 'right']}>
+      <TopBar
+        title="Muse chat"
+        onBack={() => router.replace('/muse')}
+        right={
+          <IconButton
+            icon={{ ios: 'clock.arrow.circlepath', android: 'history', web: 'history' }}
+            label="Chat history"
             onPress={openHistory}
-            style={styles.roundButton}>
-            <SymbolView
-              name={{
-                ios: 'clock.arrow.circlepath',
-                android: 'history',
-                web: 'history',
-              }}
-              tintColor={Colors.light.primary}
-              size={20}
-            />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Start a new conversation"
-            onPress={resetChat}
-            style={styles.roundButton}>
-            <SymbolView
-              name={{ ios: 'plus', android: 'add', web: 'add' }}
-              tintColor={Colors.light.primary}
-              size={23}
-            />
-          </Pressable>
-        </View>
+          />
+        }
+      />
 
-        <View style={styles.contextRow}>
-          <Pressable style={styles.contextDark} onPress={pickOccasion}>
-            <Text style={styles.contextLightText}>{context.occasionLabel}</Text>
-          </Pressable>
-          <Pressable style={styles.contextLight} onPress={pickSchedule}>
-            <Text style={styles.contextText}>{context.scheduleLabel}</Text>
-          </Pressable>
-          <Pressable style={styles.contextLight} onPress={pickWeather}>
-            <Text style={styles.contextText}>
-              {profile?.weather_aware === false && !context.location
-                ? 'Weather off'
-                : weatherLabel(context.weather, context.location)}
-            </Text>
-          </Pressable>
-        </View>
-
+      <View>
         <ScrollView
-          ref={listRef}
-          style={styles.messages}
-          contentContainerStyle={styles.messageList}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={false}
-          onContentSizeChange={() =>
-            listRef.current?.scrollToEnd({ animated: false })
-          }>
-          {loadingCloset ? (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator color={Colors.light.primary} />
-              <Text style={styles.loadingText}>Loading your closet…</Text>
-            </View>
-          ) : null}
-
-          {messages.map((message) =>
-            message.from === 'user' ? (
-              <View key={message.id} style={styles.userBubble}>
-                <Text style={styles.userText}>{message.text}</Text>
-              </View>
-            ) : (
-              <View key={message.id} style={styles.assistantRow}>
-                <View style={styles.miniSparkle}>
-                  <SymbolView
-                    name={{
-                      ios: 'sparkles',
-                      android: 'auto_awesome',
-                      web: 'auto_awesome',
-                    }}
-                    tintColor={Colors.light.onPrimary}
-                    size={14}
-                  />
-                </View>
-                <View style={styles.assistantContent}>
-                  <View style={styles.assistantBubble}>
-                    <Text style={styles.assistantText}>{message.text}</Text>
-                  </View>
-
-                  {message.outfit ? (
-                    <View style={styles.outfitCard}>
-                      <View style={styles.cardHeader}>
-                        <Text style={styles.cardTitle} numberOfLines={2}>
-                          {message.outfit.title}
-                        </Text>
-                        <View style={styles.match}>
-                          <Text style={styles.matchText}>
-                            Match {Math.round(message.outfit.score * 100)}%
-                          </Text>
-                        </View>
-                      </View>
-                      <OutfitCollage
-                        pieces={outfitBoardPieces(message.outfit.outfit, garmentById)}
-                        size="full"
-                        style={styles.board}
-                        tagShop
-                        onPressPiece={(piece) => {
-                          const product =
-                            piece.source === 'shop' ? catalogProductById(piece.id) : undefined;
-                          if (product) setShopProduct(product);
-                        }}
-                      />
-                      <View style={styles.cardActions}>
-                        {isDailyContext ? (
-                          <Pressable
-                            style={styles.tryButton}
-                            onPress={() => void useOutfitForToday(message.outfit!)}>
-                            <Text style={styles.tryText}>Use for today</Text>
-                          </Pressable>
-                        ) : null}
-                        <Pressable
-                          style={styles.secondaryAction}
-                          onPress={() => void feedback(message.outfit!, 'save')}>
-                          <Text style={styles.secondaryActionText}>Save</Text>
-                        </Pressable>
-                        <Pressable
-                          style={styles.secondaryAction}
-                          onPress={() => void feedback(message.outfit!, 'like')}>
-                          <Text style={styles.secondaryActionText}>Like</Text>
-                        </Pressable>
-                        {!isDailyContext ? (
-                          <Pressable
-                            style={styles.tryButton}
-                            onPress={() => tryOutfit(message.outfit!)}>
-                            <Text style={styles.tryText}>Try on</Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {messageShopPicks(message).map((pick) => (
-                    <Pressable
-                      key={`${message.id}-shop-${pick.id}`}
-                      style={styles.productCard}
-                      onPress={() => {
-                        if (pick.catalogProduct) setShopProduct(pick.catalogProduct);
-                      }}>
-                      <View style={styles.productImage}>
-                        <Image
-                          source={{ uri: pick.imageUrl }}
-                          style={styles.productPhoto}
-                          resizeMode="cover"
-                        />
-                        <View style={styles.shopTag}>
-                          <Text style={styles.shopTagText}>Shop pick</Text>
-                        </View>
-                      </View>
-                      <View style={styles.productInfo}>
-                        <Text style={styles.productEyebrow}>Pairs with this outfit</Text>
-                        <View style={styles.productNameRow}>
-                          <Text style={styles.productName} numberOfLines={2}>
-                            {pick.name}
-                          </Text>
-                          {pick.price != null ? (
-                            <Text style={styles.productPrice}>{formatPrice(pick.price)}</Text>
-                          ) : null}
-                        </View>
-                        <Text style={styles.productBrand}>{pick.brandName}</Text>
-                        <SizeFitLabel fit={pick.fit} />
-                        {pick.catalogProduct ? (
-                          <View style={styles.productButtons}>
-                            {isTryOnCategory(pick.category) && (
-                              <Pressable
-                                style={styles.productTry}
-                                onPress={() =>
-                                  router.push({
-                                    pathname: '/see-it-on-me',
-                                    params: { product: pick.id },
-                                  })
-                                }>
-                                <Text style={styles.tryText}>Try on</Text>
-                              </Pressable>
-                            )}
-                            <Pressable
-                              style={styles.buyButton}
-                              onPress={() => setShopProduct(pick.catalogProduct!)}>
-                              <Text style={styles.buyText}>View</Text>
-                            </Pressable>
-                          </View>
-                        ) : null}
-                      </View>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            ),
-          )}
-
-          {busy ? (
-            <View style={styles.assistantRow}>
-              <View style={styles.miniSparkle}>
-                <ActivityIndicator color={Colors.light.onPrimary} size="small" />
-              </View>
-              <View style={styles.assistantBubble}>
-                <Text style={styles.assistantText}>Styling from closet + shop…</Text>
-              </View>
-            </View>
-          ) : null}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.contextRow}>
+          <Chip label={context.occasionLabel} on onPress={pickOccasion} />
+          <Chip label={context.scheduleLabel} onPress={pickSchedule} />
+          <Chip
+            label={
+              profile?.weather_aware === false && !context.location
+                ? 'Weather off'
+                : weatherLabel(context.weather, context.location)
+            }
+            icon={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' }}
+            onPress={pickWeather}
+          />
         </ScrollView>
+      </View>
 
-        {!keyboardOpen ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            style={styles.suggestionStrip}
-            contentContainerStyle={styles.suggestions}>
-            {MUSE_CHAT_STARTERS.map((prompt) => (
-              <Pressable
-                key={prompt}
-                disabled={busy}
-                onPress={() => void sendMessage(prompt)}
-                style={styles.suggestion}>
-                <Text style={styles.suggestionText}>{prompt}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
+      <ScrollView
+        ref={listRef}
+        style={styles.messages}
+        contentContainerStyle={styles.messageList}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}>
+        {loadingCloset ? <HookLoader size={30} body="Loading your closet…" style={styles.loading} /> : null}
 
-        <View
-          style={[
-            styles.composerDock,
-            {
-              // Classic chat pattern: push the composer above the keyboard.
-              // app.json uses android.softwareKeyboardLayoutMode=pan so this
-              // margin is the single source of truth (no double-resize fight).
-              marginBottom: keyboardOpen
-                ? keyboardHeight
-                : Math.max(insets.bottom, 8),
-              paddingBottom: keyboardOpen ? 10 : 8,
-            },
-          ]}>
-          <View style={styles.composerRow}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              onSubmitEditing={() => void sendMessage()}
-              returnKeyType="send"
-              blurOnSubmit={false}
-              editable={!busy}
-              placeholder="Ask Muse about an event or vibe..."
-              placeholderTextColor={Colors.light.textSecondary}
-              style={styles.input}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Send message"
-              disabled={busy || !draft.trim()}
-              onPress={() => void sendMessage()}
-              style={[
-                styles.sendButton,
-                (!draft.trim() || busy) && styles.sendDisabled,
-              ]}>
-              <SymbolView
-                name={{
-                  ios: 'arrow.right',
-                  android: 'arrow_forward',
-                  web: 'arrow_forward',
-                }}
-                tintColor={Colors.light.onPrimary}
-                size={24}
-              />
-            </Pressable>
+        {messages.map((message) =>
+          message.from === 'user' ? (
+            <View key={message.id} style={styles.userBubble}>
+              <Text style={styles.text}>{message.text}</Text>
+            </View>
+          ) : (
+            <View key={message.id} style={styles.museRow}>
+              <Hook size={20} />
+              <View style={styles.museContent}>
+                <Text style={styles.text}>{message.text}</Text>
+
+                {message.outfit ? (
+                  <View style={styles.card}>
+                    <OutfitCollage
+                      pieces={outfitBoardPieces(message.outfit.outfit, garmentById)}
+                      size="full"
+                      style={styles.board}
+                      tagShop
+                      onPressPiece={(piece) => {
+                        const product =
+                          piece.source === 'shop' ? catalogProductById(piece.id) : undefined;
+                        if (product) setShopProduct(product);
+                      }}
+                    />
+                    <View>
+                      <Text style={styles.cardTitle} numberOfLines={2}>
+                        {message.outfit.title}
+                      </Text>
+                      <Text style={styles.cardMeta}>
+                        {Math.round(message.outfit.score * 100)}% match
+                      </Text>
+                    </View>
+                    <View style={styles.cardActions}>
+                      <ClosetButton
+                        label={isDailyContext ? 'Use for today' : 'Try it on'}
+                        compact
+                        onPress={() => {
+                          if (isDailyContext) void useOutfitForToday(message.outfit!);
+                          else tryOutfit(message.outfit!);
+                        }}
+                        style={styles.cardMain}
+                      />
+                      <IconButton
+                        icon={{ ios: 'bookmark', android: 'bookmark_border', web: 'bookmark_border' }}
+                        label="Save outfit"
+                        onPress={() => void feedback(message.outfit!, 'save')}
+                      />
+                      <IconButton
+                        icon={{ ios: 'heart', android: 'favorite_border', web: 'favorite_border' }}
+                        label="Like outfit"
+                        onPress={() => void feedback(message.outfit!, 'like')}
+                      />
+                      {isDailyContext ? (
+                        <IconButton
+                          icon={Icons.person}
+                          label="See it on me"
+                          onPress={() => tryOutfit(message.outfit!)}
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                ) : null}
+
+                {messageShopPicks(message).map((pick) => (
+                  <Pressable
+                    key={`${message.id}-shop-${pick.id}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${pick.name} from ${pick.brandName}`}
+                    style={styles.pick}
+                    onPress={() => {
+                      if (pick.catalogProduct) setShopProduct(pick.catalogProduct);
+                    }}>
+                    <View style={styles.pickPhoto}>
+                      <Image
+                        source={{ uri: pick.imageUrl }}
+                        style={styles.pickImage}
+                        contentFit="contain"
+                      />
+                    </View>
+                    <View style={styles.pickWords}>
+                      <Text style={styles.pickName} numberOfLines={1}>
+                        {pick.name}
+                      </Text>
+                      <Text style={styles.pickMeta} numberOfLines={1}>
+                        {[pick.brandName, pick.price != null ? formatPrice(pick.price) : null]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </Text>
+                      <SizeFitLabel fit={pick.fit} />
+                    </View>
+                    {pick.catalogProduct ? (
+                      <View style={styles.pickActions}>
+                        {isTryOnCategory(pick.category) ? (
+                          <IconButton
+                            icon={Icons.person}
+                            label={`Try on ${pick.name}`}
+                            size={36}
+                            onPress={() =>
+                              router.push({
+                                pathname: '/see-it-on-me',
+                                params: { product: pick.id },
+                              })
+                            }
+                          />
+                        ) : null}
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => setShopProduct(pick.catalogProduct!)}
+                          style={styles.view}>
+                          <Text style={styles.viewText}>View</Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ),
+        )}
+
+        {busy ? (
+          <View style={styles.museRow}>
+            <HookLoader size={20} />
+            <Text style={styles.busyText}>Styling from your closet and the shop…</Text>
           </View>
+        ) : null}
+      </ScrollView>
+
+      {!keyboardOpen ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.starters}
+          contentContainerStyle={styles.starterRow}>
+          {MUSE_CHAT_STARTERS.map((prompt) => (
+            <Chip key={prompt} label={prompt} disabled={busy} onPress={() => void sendMessage(prompt)} />
+          ))}
+        </ScrollView>
+      ) : null}
+
+      <View
+        style={[
+          styles.composerDock,
+          {
+            // Classic chat pattern: push the composer above the keyboard.
+            // app.json uses android.softwareKeyboardLayoutMode=pan so this
+            // margin is the single source of truth (no double-resize fight).
+            marginBottom: keyboardOpen ? keyboardHeight : Math.max(insets.bottom, 8),
+            paddingBottom: keyboardOpen ? 10 : 8,
+          },
+        ]}>
+        <View style={styles.composer}>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            onSubmitEditing={() => void sendMessage()}
+            returnKeyType="send"
+            blurOnSubmit={false}
+            editable={!busy}
+            placeholder="Ask Muse about an event or vibe…"
+            placeholderTextColor={Closet.muted}
+            keyboardAppearance="dark"
+            style={styles.input}
+          />
+          <IconButton
+            icon={{ ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' }}
+            label="Send message"
+            tone="brass"
+            size={38}
+            disabled={busy || !draft.trim()}
+            onPress={() => void sendMessage()}
+          />
         </View>
       </View>
 
@@ -1330,94 +1286,67 @@ export default function MuseChatScreen() {
         animationType="slide"
         transparent
         onRequestClose={() => setHistoryOpen(false)}>
-        <View style={styles.historyBackdrop}>
-          <View style={styles.historySheet}>
-            <View style={styles.historyHeader}>
-              <Text style={styles.historyTitle}>Chat history</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setHistoryOpen(false)}
-                style={styles.roundButton}>
-                <SymbolView
-                  name={{ ios: 'xmark', android: 'close', web: 'close' }}
-                  tintColor={Colors.light.primary}
-                  size={18}
-                />
-              </Pressable>
-            </View>
+        <View style={[styles.room, { paddingTop: insets.top }]}>
+          <TopBar title="Chat history" onBack={() => setHistoryOpen(false)} />
+          <ScrollView contentContainerStyle={styles.history} showsVerticalScrollIndicator={false}>
+            {threads.length === 0 ? (
+              <Text style={styles.historyEmpty}>No saved chats yet.</Text>
+            ) : (
+              threads.map((thread) => (
+                <Pressable
+                  key={thread.id}
+                  accessibilityRole="button"
+                  onPress={() => void openThread(thread)}
+                  style={styles.thread}>
+                  <View style={styles.pickWords}>
+                    <Text style={styles.pickName} numberOfLines={1}>
+                      {thread.title || 'Muse chat'}
+                    </Text>
+                    <Text style={styles.pickMeta}>
+                      {new Date(thread.updated_at).toLocaleDateString('en-US', {
+                        weekday: 'short',
+                        month: 'long',
+                        day: 'numeric',
+                      })}
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete chat"
+                    hitSlop={10}
+                    onPress={() => confirmDeleteThread(thread)}>
+                    <SymbolView
+                      name={{ ios: 'trash', android: 'delete', web: 'delete' }}
+                      size={18}
+                      tintColor={Closet.muted}
+                    />
+                  </Pressable>
+                  <BrassPull />
+                </Pressable>
+              ))
+            )}
             {memory.summary || memory.facts.length ? (
-              <View style={styles.memoryCard}>
-                <Text style={styles.memoryLabel}>What Muse remembers</Text>
-                {memory.summary ? (
-                  <Text style={styles.memorySummary}>{memory.summary}</Text>
-                ) : null}
-                {memory.facts.slice(-6).map((fact) => (
-                  <Text key={fact} style={styles.memoryFact}>
-                    • {fact}
-                  </Text>
-                ))}
+              <View style={styles.memory}>
+                <Text style={styles.memoryTitle}>What Muse remembers</Text>
+                {memory.summary ? <Text style={styles.memoryText}>{memory.summary}</Text> : null}
+                <View style={styles.facts}>
+                  {memory.facts.slice(-6).map((fact) => (
+                    <View key={fact} style={styles.fact}>
+                      <Text style={styles.factText}>{fact}</Text>
+                    </View>
+                  ))}
+                </View>
               </View>
             ) : null}
-            <ScrollView style={styles.historyList}>
-              {threads.length === 0 ? (
-                <Text style={styles.historyEmpty}>No saved chats yet.</Text>
-              ) : (
-                threads.map((thread) => (
-                  <View key={thread.id} style={styles.historyRow}>
-                    <Pressable
-                      style={styles.historyMain}
-                      onPress={() => void openThread(thread)}>
-                      <Text style={styles.historyRowTitle} numberOfLines={1}>
-                        {thread.title || 'Muse chat'}
-                      </Text>
-                      <Text style={styles.historyRowMeta}>
-                        {new Date(thread.updated_at).toLocaleString()}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Delete chat"
-                      onPress={() => {
-                        Alert.alert('Delete chat?', 'This removes the conversation only.', [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Delete',
-                            style: 'destructive',
-                            onPress: () => {
-                              void deleteMuseThread(thread.id)
-                                .then(async () => {
-                                  if (!user?.id) return;
-                                  const rows = await listMuseThreads(user.id);
-                                  setThreads(rows);
-                                  if (threadId !== thread.id) return;
-                                  const created = await createMuseThread(user.id, {
-                                    title: 'Muse chat',
-                                    context: contextRef.current,
-                                  });
-                                  setThreadId(created.id);
-                                  threadIdRef.current = created.id;
-                                  setMessages([
-                                    {
-                                      id: 1,
-                                      from: 'muse',
-                                      text: 'That chat was deleted. Ask me for a new look anytime.',
-                                    },
-                                  ]);
-                                })
-                                .catch((error) =>
-                                  Alert.alert('History', authErrorMessage(error)),
-                                );
-                            },
-                          },
-                        ]);
-                      }}
-                      style={styles.historyDelete}>
-                      <Text style={styles.historyDeleteText}>Delete</Text>
-                    </Pressable>
-                  </View>
-                ))
-              )}
-            </ScrollView>
+          </ScrollView>
+          <View style={[styles.historyFooter, { paddingBottom: Math.max(insets.bottom, 12) + 12 }]}>
+            <ClosetButton
+              label="Start a new conversation"
+              onPress={() => {
+                setHistoryOpen(false);
+                resetChat();
+              }}
+            />
           </View>
         </View>
       </Modal>
@@ -1426,441 +1355,95 @@ export default function MuseChatScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.light.canvas },
-  screen: { flex: 1, backgroundColor: Colors.light.canvas },
-  topOrb: {
-    position: 'absolute',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    right: -38,
-    top: -58,
-    backgroundColor: Colors.light.warmOrb,
-  },
-  bottomOrb: {
-    position: 'absolute',
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    left: -120,
-    top: '55%',
-    backgroundColor: Colors.light.coolOrb,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: PageGutter,
-    paddingTop: 12,
-    paddingBottom: 11,
-  },
-  roundButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  sparkle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-  },
-  heading: { flex: 1 },
-  title: {
-    fontFamily: Typeface.display,
-    fontSize: 23,
-    lineHeight: 26,
-    color: Colors.light.primary,
-  },
-  subtitle: {
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    fontSize: 13,
-  },
-  contextRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: PageGutter,
-    paddingBottom: 10,
-  },
-  contextDark: {
-    paddingHorizontal: 15,
-    height: 40,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-  },
-  contextLight: {
-    paddingHorizontal: 14,
-    height: 40,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 2,
-    borderColor: Colors.light.outlineBlue,
-  },
-  contextText: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.primary,
-  },
-  contextLightText: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-    color: Colors.light.onPrimary,
-  },
+  room: { flex: 1, ...Surface.room },
+  contextRow: { gap: 8, paddingTop: 4, paddingHorizontal: PageGutter, paddingBottom: 12 },
   messages: { flex: 1 },
-  messageList: {
-    paddingHorizontal: PageGutter,
-    paddingTop: 1,
-    paddingBottom: 12,
-    gap: 11,
-  },
-  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
-  loadingText: {
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    fontSize: 14,
-  },
+  messageList: { paddingHorizontal: PageGutter, paddingBottom: 18, gap: 14 },
+  loading: { paddingVertical: 16 },
   userBubble: {
     alignSelf: 'flex-end',
-    maxWidth: '85%',
-    paddingHorizontal: 19,
-    paddingVertical: 13,
-    borderRadius: 26,
-    borderBottomRightRadius: 7,
-    backgroundColor: Colors.light.primary,
-  },
-  userText: {
-    fontFamily: Typeface.body,
-    color: Colors.light.onPrimary,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  assistantRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  miniSparkle: {
-    width: 33,
-    height: 33,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-    marginBottom: 4,
-  },
-  assistantContent: { flex: 1, gap: 10 },
-  assistantBubble: {
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    borderRadius: 25,
-    borderBottomLeftRadius: 7,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  assistantText: {
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.light.primary,
-  },
-  outfitCard: {
-    padding: 16,
-    borderRadius: 27,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-    gap: 8,
-  },
-  cardTitle: {
-    flex: 1,
-    color: Colors.light.primary,
-    fontFamily: Typeface.display,
-    fontSize: 18,
-  },
-  match: {
-    borderRadius: 18,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    backgroundColor: Colors.light.softBlueAlt,
-  },
-  matchText: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.body,
-    fontSize: 12,
-  },
-  board: { width: '100%', height: 280, borderWidth: 0, marginBottom: 10 },
-  marketTile: { position: 'relative' },
-  marketTileImage: { width: '100%', height: '100%' },
-  marketBadge: {
-    position: 'absolute',
-    left: 6,
-    top: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: Colors.light.primary,
-  },
-  marketBadgeText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 10,
-  },
-  cardActions: { flexDirection: 'row', gap: 8 },
-  secondaryAction: {
-    height: 43,
-    paddingHorizontal: 14,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: Colors.light.outlineBlue,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  secondaryActionText: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.body,
-    fontSize: 13,
-  },
-  tryButton: {
-    flex: 1,
-    height: 43,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-  },
-  tryText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-  },
-  productCard: {
-    flexDirection: 'row',
-    gap: 12,
-    padding: 12,
-    borderRadius: 27,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  productImage: {
-    width: 96,
-    height: 108,
-    borderRadius: 19,
-    overflow: 'hidden',
-    backgroundColor: Colors.light.softBlue,
-  },
-  productPhoto: { width: '100%', height: '100%' },
-  shopTag: {
-    position: 'absolute',
-    left: 7,
-    top: 7,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: Colors.light.primary,
-  },
-  shopTagText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 10,
-  },
-  productInfo: { flex: 1, justifyContent: 'space-between', paddingVertical: 2 },
-  productEyebrow: {
-    color: Colors.light.textSecondary,
-    fontFamily: Typeface.body,
-    fontSize: 11,
-    marginBottom: 2,
-  },
-  productNameRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  productName: {
-    flex: 1,
-    color: Colors.light.primary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 15,
-  },
-  productPrice: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-  },
-  productBrand: {
-    color: Colors.light.textSecondary,
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    marginTop: 2,
-    marginBottom: 6,
-  },
-  productButtons: { flexDirection: 'row', gap: 7 },
-  productTry: {
-    flex: 1,
-    height: 37,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-  },
-  buyButton: {
-    flex: 1,
-    height: 37,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: Colors.light.primary,
-  },
-  buyText: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.body,
-    fontSize: 14,
-  },
-  composerDock: {
-    backgroundColor: Colors.light.canvas,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.light.border,
-    paddingTop: 8,
-  },
-  suggestionStrip: {
-    flexGrow: 0,
-    flexShrink: 0,
-    height: 39,
-    marginBottom: 8,
-  },
-  suggestions: { paddingHorizontal: PageGutter, paddingVertical: 0, gap: 8 },
-  suggestion: {
+    maxWidth: '84%',
     paddingHorizontal: 15,
-    height: 39,
-    borderRadius: 22,
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 2,
-    borderColor: Colors.light.outlineBlue,
-  },
-  suggestionText: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.body,
-    fontSize: 13,
-  },
-  composerRow: {
-    flexDirection: 'row',
-    gap: 10,
-    alignItems: 'center',
-    paddingHorizontal: PageGutter,
-    paddingTop: 0,
-  },
-  input: {
-    flex: 1,
-    height: 58,
-    borderWidth: 2,
-    borderColor: Colors.light.outlineBlue,
-    borderRadius: 30,
-    paddingHorizontal: 22,
-    backgroundColor: Colors.light.backgroundElement,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    color: Colors.light.primary,
-  },
-  sendButton: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-  },
-  sendDisabled: { opacity: 0.45 },
-  historyBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(18, 38, 63, 0.35)',
-  },
-  historySheet: {
-    maxHeight: '78%',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    backgroundColor: Colors.light.canvas,
-    paddingBottom: 28,
-  },
-  historyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: PageGutter,
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  historyTitle: {
-    fontFamily: Typeface.display,
-    fontSize: 22,
-    color: Colors.light.primary,
-  },
-  memoryCard: {
-    marginHorizontal: PageGutter,
-    marginBottom: 10,
-    padding: 14,
+    paddingVertical: 11,
     borderRadius: 18,
-    backgroundColor: Colors.light.backgroundElement,
+    borderBottomRightRadius: 5,
+    backgroundColor: Closet.edge,
   },
-  memoryLabel: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    marginBottom: 6,
-  },
-  memorySummary: {
-    fontFamily: Typeface.body,
-    fontSize: 14,
-    color: Colors.light.primary,
-    marginBottom: 6,
-  },
-  memoryFact: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.primary,
-    marginTop: 2,
-  },
-  historyList: { paddingHorizontal: PageGutter },
-  historyEmpty: {
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    paddingVertical: 24,
-  },
-  historyRow: {
+  text: { ...Type.body, color: Closet.ivory },
+  museRow: { flexDirection: 'row', gap: 10 },
+  museContent: { flex: 1, gap: 10 },
+  busyText: { flex: 1, ...Type.body, color: Closet.muted },
+  card: { padding: 12, gap: 12, borderRadius: 18, borderWidth: 1, borderColor: Closet.edge, ...Surface.drawer },
+  board: { width: '100%', height: 250, borderRadius: 12 },
+  cardTitle: { ...Type.label, color: Closet.ivory },
+  cardMeta: { ...Type.small, color: Closet.muted },
+  cardActions: { flexDirection: 'row', gap: 8 },
+  cardMain: { flex: 1, paddingHorizontal: 8 },
+  pick: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.light.outlineBlue,
+    gap: 12,
+    padding: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Closet.edge,
+    ...Surface.drawer,
   },
-  historyMain: { flex: 1 },
-  historyRowTitle: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 15,
-    color: Colors.light.primary,
+  pickPhoto: { width: 62, height: 62, borderRadius: 12, padding: 5, backgroundColor: Closet.lining },
+  pickImage: { width: '100%', height: '100%' },
+  pickWords: { flex: 1, gap: 1 },
+  pickName: { ...Type.label, color: Closet.ivory },
+  pickMeta: { ...Type.small, color: Closet.muted },
+  pickActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  view: {
+    height: 36,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Closet.brass,
   },
-  historyRowMeta: {
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    marginTop: 2,
+  viewText: { ...Type.smallBold, color: Closet.ivory },
+  starters: { flexGrow: 0 },
+  starterRow: { gap: 8, paddingHorizontal: PageGutter, paddingVertical: 8 },
+  composerDock: { paddingHorizontal: PageGutter, paddingTop: 4 },
+  composer: {
+    minHeight: 52,
+    borderRadius: 26,
+    paddingLeft: 18,
+    paddingRight: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Closet.night,
+    borderWidth: 1,
+    borderColor: Closet.edge,
   },
-  historyDelete: { paddingHorizontal: 8, paddingVertical: 6 },
-  historyDeleteText: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.primary,
+  input: { flex: 1, height: 50, fontFamily: Typeface.body, fontSize: 15, color: Closet.ivory },
+  history: { paddingHorizontal: PageGutter, paddingTop: 4, paddingBottom: 20, gap: 12 },
+  historyEmpty: { ...Type.body, color: Closet.muted, textAlign: 'center', paddingVertical: 32 },
+  historyFooter: { paddingHorizontal: PageGutter, paddingTop: 10 },
+  thread: {
+    minHeight: 72,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    borderWidth: 1,
+    borderColor: Closet.edge,
+    ...Surface.drawer,
   },
+  memory: { gap: 12, padding: 18, borderRadius: 18, backgroundColor: Closet.lining },
+  memoryTitle: { ...Type.headingSmall, color: Closet.ink },
+  memoryText: { ...Type.small, color: Closet.mutedInk },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  fact: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Closet.ink,
+  },
+  factText: { ...Type.smallBold, color: Closet.ink },
 });

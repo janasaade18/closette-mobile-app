@@ -1,82 +1,43 @@
 import { Image as ExpoImage } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import type { ComponentProps } from 'react';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import {
+  ClosetButton,
+  type ClosetIcon,
+  Drawer,
+  EmptyHangers,
+  HookLoader,
+  IconButton,
+  Icons,
+  LitBox,
+  SectionTitle,
+  ShelfRow,
+} from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
-import { avatarImageUrl, fetchFeaturedProducts } from '@/features/catalog/api';
+import { tryOnParams } from '@/features/calendar/outfits';
+import { fetchFeaturedProducts } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
 import { useCatalogResource } from '@/features/catalog/useCatalogResource';
 import { garmentDisplayName } from '@/features/closet/services/closetApi';
 import { OccasionChips } from '@/features/daily/components/OccasionChips';
-import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
+import { OutfitBoard } from '@/features/daily/components/OutfitBoard';
 import { useDailyOutfit } from '@/features/daily/useDailyOutfit';
 import { NoteForJana } from '@/features/home/components/NoteForJana';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
 import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
 import { sizeFit, sortBySizeFit } from '@/features/shop/sizeFit';
+import { formatWeatherCondition } from '@/features/weather/useTodayWeather';
+import { weatherIcon } from '@/features/weather/weatherIcon';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 interface ClosetHomeScreenProps {
   onAddPiece: () => void;
-}
-
-type QuickActionIcon = ComponentProps<typeof SymbolView>['name'];
-
-function formatHomeDate(): string {
-  return new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
-function weatherIconFor(condition?: string | null): QuickActionIcon {
-  const c = (condition ?? '').toLowerCase();
-  if (c === 'rain') {
-    return { ios: 'cloud.rain.fill', android: 'rainy', web: 'rainy' };
-  }
-  if (c === 'snow') {
-    return { ios: 'cloud.snow.fill', android: 'weather_snowy', web: 'weather_snowy' };
-  }
-  if (c === 'cloudy') {
-    return { ios: 'cloud.fill', android: 'cloud', web: 'cloud' };
-  }
-  return { ios: 'cloud.sun.fill', android: 'partly_cloudy_day', web: 'partly_cloudy_day' };
-}
-
-function HomeCardSkeleton() {
-  return (
-    <View style={styles.lookCard}>
-      <View style={styles.cardTop}>
-        <View style={styles.skeletonThumb} />
-        <View style={styles.cardRight}>
-          <View style={styles.skeletonTitle} />
-          <View style={styles.skeletonLine} />
-          <View style={styles.skeletonLineShort} />
-        </View>
-      </View>
-      <View style={styles.skeletonActions}>
-        <View style={styles.skeletonPrimaryBtn} />
-        <View style={styles.skeletonSmallBtn} />
-        <View style={styles.skeletonSmallBtn} />
-      </View>
-    </View>
-  );
 }
 
 export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) {
@@ -109,11 +70,6 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
     profile?.display_name?.trim() ||
     preferences.name?.trim() ||
     'there';
-  const photoUrl =
-    avatarImageUrl(profile?.photo_url ?? null) ??
-    preferences.photoUri ??
-    null;
-
   const hour = new Date().getHours();
   const greeting =
     hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -121,15 +77,17 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
   const activeOutfit =
     daily.outfit ?? (daily.status === 'error' ? daily.yesterdayOutfit : null);
 
-  const weatherChipText = (() => {
-    if (daily.weatherOff) return 'Weather off';
-    if (daily.placeName && daily.temperature != null) {
-      return `${daily.placeName} · ${daily.temperature}°`;
-    }
-    if (daily.temperature != null) return `${daily.temperature}°`;
-    if (daily.placeName) return daily.placeName;
-    return 'Set your city';
-  })();
+  const conditionText = formatWeatherCondition(daily.condition, daily.rainChance);
+  const weatherWords =
+    daily.temperature != null
+      ? `${daily.temperature}°${conditionText ? ` and ${conditionText.toLowerCase()}` : ''}`
+      : null;
+  const weatherLine = daily.weatherOff
+    ? 'Weather is off'
+    : weatherWords
+      ? `${weatherWords}${daily.placeName ? ` in ${daily.placeName}` : ''}`
+      : daily.placeName || 'Set your city';
+  const openWeather = () => (daily.weatherOff ? router.navigate('/profile') : setPlacesOpen(true));
 
   const recentGarments = daily.garments.slice(0, 6);
 
@@ -142,298 +100,244 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
     }
   };
 
+  const badge = !activeOutfit
+    ? null
+    : activeOutfit.isYesterdayFallback
+      ? 'Yesterday’s outfit'
+      : activeOutfit.planned
+        ? 'Planned for today'
+        : weatherWords
+          ? `Picked for ${weatherWords}`
+          : 'Today’s look';
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <View style={styles.screen}>
-        <View pointerEvents="none" style={styles.topOrb} />
-        <View pointerEvents="none" style={styles.bottomOrb} />
-
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                void handlePullRefresh();
-              }}
-              tintColor={Colors.light.primary}
-            />
-          }
-          contentContainerStyle={styles.content}>
-          <View style={styles.header}>
-            <View style={styles.headerLeft}>
-              <Text style={styles.dateLine}>{formatHomeDate()}</Text>
-              <Text style={styles.greeting}>{greeting}</Text>
-              <Text style={styles.name} numberOfLines={1}>
-                {name}
+    <SafeAreaView style={styles.room} edges={['top', 'left', 'right']}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void handlePullRefresh();
+            }}
+            tintColor={Closet.brass}
+          />
+        }
+        contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <View style={styles.headerWords}>
+            <Text accessibilityRole="header" style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit>
+              {`${greeting}, ${name}`}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Weather and city"
+              hitSlop={8}
+              onPress={openWeather}
+              style={styles.weather}>
+              <SymbolView name={weatherIcon(daily.condition)} tintColor={Closet.brassLight} size={17} />
+              <Text style={styles.weatherText} numberOfLines={1}>
+                {weatherLine}
               </Text>
-            </View>
-
-            <View style={styles.headerActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Weather and city"
-                onPress={() => (daily.weatherOff ? router.navigate('/profile') : setPlacesOpen(true))}
-                style={styles.weather}>
-                <SymbolView
-                  name={weatherIconFor(daily.condition)}
-                  tintColor={Colors.light.primary}
-                  size={15}
-                />
-                <Text style={styles.weatherText} numberOfLines={1}>
-                  {weatherChipText}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open profile settings"
-                onPress={() => router.navigate('/profile')}
-                style={styles.avatar}>
-                {photoUrl ? (
-                  <Image source={{ uri: photoUrl }} style={styles.avatarImage} />
-                ) : (
-                  <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
-                )}
-              </Pressable>
-            </View>
+            </Pressable>
           </View>
-          <NoteForJana name={name} />
+          <IconButton
+            icon={{ ios: 'bell', android: 'notifications', web: 'notifications' }}
+            label="Reminders"
+            onPress={() => router.navigate('/profile')}
+          />
+        </View>
+        <NoteForJana name={name} />
 
-          {daily.status === 'loading' ? (
-            <HomeCardSkeleton />
-          ) : daily.status === 'too_few_pieces' ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyTitle}>
-                Add a few more pieces to get a daily outfit
-              </Text>
+        {daily.status === 'loading' ? (
+          <LitBox shelf>
+            <HookLoader onIvory body="Muse is picking today’s look" style={styles.boardWait} />
+          </LitBox>
+        ) : daily.status === 'too_few_pieces' ? (
+          <LitBox>
+            <View style={styles.empty}>
+              <EmptyHangers count={3} />
+              <Text style={styles.emptyTitle}>Add a few more pieces</Text>
               <Text style={styles.emptyBody}>
-                Once you have a few pieces in your closet, Muse will put together today&apos;s look for you.
+                Snap a top, a bottom and shoes so Muse can style your daily look.
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={onAddPiece}
-                style={styles.emptyBtn}>
-                <Text style={styles.emptyBtnText}>Add a piece</Text>
-              </Pressable>
+              <ClosetButton label="Add a piece" kind="navy" onPress={onAddPiece} style={styles.emptyButton} />
             </View>
-          ) : daily.status === 'error' && !activeOutfit ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyTitle}>Couldn&apos;t make today&apos;s outfit</Text>
+          </LitBox>
+        ) : daily.status === 'error' && !activeOutfit ? (
+          <LitBox>
+            <View style={styles.empty}>
+              <EmptyHangers count={3} lit={1} />
+              <Text style={styles.emptyTitle}>Couldn’t make today’s outfit</Text>
               <Text style={styles.emptyBody}>
                 {daily.error || 'Check your connection and try again.'}
               </Text>
-              <Pressable
-                accessibilityRole="button"
+              <ClosetButton
+                label="Try again"
+                kind="navy"
                 onPress={() => {
                   void daily.refresh({ forceNew: true });
                 }}
-                style={styles.emptyBtn}>
-                <Text style={styles.emptyBtnText}>Try again</Text>
-              </Pressable>
-            </View>
-          ) : activeOutfit ? (
-            <View style={styles.lookCard}>
-              {daily.status === 'error' && activeOutfit.isYesterdayFallback ? (
-                <View style={styles.fallbackBanner}>
-                  <Text style={styles.fallbackText}>
-                    Couldn&apos;t reach Muse · Showing yesterday&apos;s outfit
-                  </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      void daily.refresh({ forceNew: true });
-                    }}>
-                    <Text style={styles.fallbackRetry}>Try again</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-
-              {daily.planNotice ? (
-                <View style={styles.fallbackBanner}>
-                  <Text style={styles.fallbackText}>{daily.planNotice}</Text>
-                </View>
-              ) : null}
-
-              {activeOutfit.planned ? (
-                <View style={styles.plannedRow}>
-                  <View style={styles.plannedPill}>
-                    <Text style={styles.plannedPillText}>Planned for today</Text>
-                  </View>
-                  {activeOutfit.planNote ? (
-                    <Text style={styles.plannedNote} numberOfLines={1}>
-                      {activeOutfit.planNote}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-
-              <OccasionChips
-                selectedChipId={daily.selectedChip.id}
-                disabled={daily.changingOccasion || daily.shuffling}
-                fallbackMessage={daily.occasionFallbackMessage}
-                onSelect={(chip) => {
-                  void daily.selectOccasion(chip);
-                }}
+                style={styles.emptyButton}
               />
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open Today's look"
-                onPress={() => router.push('/today')}
-                style={styles.cardTop}>
-                <OutfitCollage pieces={activeOutfit.pieces} size="thumb" />
-
-                <View style={styles.cardRight}>
-                  <Text style={styles.lookTitle}>Today&apos;s look</Text>
-                  <Text style={styles.lookReason} numberOfLines={2}>
-                    {activeOutfit.reason}
-                  </Text>
-                  <Text style={styles.lookMeta}>
-                    {activeOutfit.pieces.length}{' '}
-                    {activeOutfit.pieces.length === 1 ? 'piece' : 'pieces'} · View look ›
-                  </Text>
-                </View>
-              </Pressable>
-
-              <View style={styles.cardActions}>
+            </View>
+          </LitBox>
+        ) : activeOutfit ? (
+          <View style={styles.look}>
+            {daily.status === 'error' && activeOutfit.isYesterdayFallback ? (
+              <View style={styles.notice}>
+                <Text style={styles.noticeText}>Couldn’t reach Muse. This is yesterday’s outfit.</Text>
                 <Pressable
                   accessibilityRole="button"
-                  disabled={daily.feedbackBusy}
+                  hitSlop={8}
                   onPress={() => {
-                    void daily.wearToday();
-                  }}
-                  style={[
-                    styles.wearBtn,
-                    activeOutfit.worn && styles.wearBtnDone,
-                  ]}>
-                  <Text style={styles.wearBtnText}>
-                    {activeOutfit.worn ? 'Wearing today ✓' : 'Wear today'}
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Shuffle outfit"
-                  disabled={daily.shuffling}
-                  onPress={() => {
-                    void daily.shuffle();
-                  }}
-                  style={styles.iconActionBtn}>
-                  {daily.shuffling ? (
-                    <ActivityIndicator size="small" color={Colors.light.primary} />
-                  ) : (
-                    <SymbolView
-                      name={{ ios: 'shuffle', android: 'shuffle', web: 'shuffle' }}
-                      size={17}
-                      tintColor={Colors.light.primary}
-                    />
-                  )}
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={activeOutfit.saved ? 'Saved' : 'Save outfit'}
-                  disabled={daily.feedbackBusy}
-                  onPress={() => {
-                    void daily.toggleSave();
-                  }}
-                  style={[
-                    styles.iconActionBtn,
-                    activeOutfit.saved && styles.iconActionBtnActive,
-                  ]}>
-                  <SymbolView
-                    name={{
-                      ios: activeOutfit.saved ? 'bookmark.fill' : 'bookmark',
-                      android: activeOutfit.saved ? 'bookmark' : 'bookmark_border',
-                      web: activeOutfit.saved ? 'bookmark' : 'bookmark_border',
-                    }}
-                    size={17}
-                    tintColor={
-                      activeOutfit.saved ? Colors.light.onPrimary : Colors.light.primary
-                    }
-                  />
+                    void daily.refresh({ forceNew: true });
+                  }}>
+                  <Text style={styles.noticeAction}>Try again</Text>
                 </Pressable>
               </View>
-            </View>
-          ) : null}
+            ) : null}
+            {daily.planNotice ? (
+              <View style={styles.notice}>
+                <Text style={styles.noticeText}>{daily.planNotice}</Text>
+              </View>
+            ) : null}
 
-          <View style={styles.quickActions}>
-            <QuickAction
-              icon={{ ios: 'plus', android: 'add', web: 'add' }}
-              title="Add piece"
-              onPress={onAddPiece}
+            <OccasionChips
+              selectedChipId={daily.selectedChip.id}
+              disabled={daily.changingOccasion || daily.shuffling}
+              fallbackMessage={daily.occasionFallbackMessage}
+              onSelect={(chip) => {
+                void daily.selectOccasion(chip);
+              }}
             />
-            <QuickAction
-              icon={{ ios: 'viewfinder', android: 'center_focus_strong', web: 'center_focus_strong' }}
-              title="Try on"
-              onPress={() => router.push('/see-it-on-me')}
-            />
-            <QuickAction
-              icon={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }}
-              title="Plan week"
-              onPress={() => router.push('/calendar')}
-            />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open Today's look"
+              onPress={() => router.push('/today')}>
+              <OutfitBoard
+                pieces={activeOutfit.pieces}
+                height={290}
+                badge={badge}
+                badgeIcon={activeOutfit.planned ? { ios: 'calendar', android: 'event', web: 'event' } : Icons.sparkles}
+              />
+            </Pressable>
+
+            <Text style={styles.reason} numberOfLines={2}>
+              {activeOutfit.planned && activeOutfit.planNote ? activeOutfit.planNote : activeOutfit.reason}
+            </Text>
+
+            <View style={styles.actions}>
+              <LookAction
+                icon={activeOutfit.worn ? Icons.check : Icons.hanger}
+                title={activeOutfit.worn ? 'Wearing it' : 'Wear today'}
+                selected={activeOutfit.worn}
+                disabled={daily.feedbackBusy}
+                onPress={() => {
+                  void daily.wearToday();
+                }}
+              />
+              <LookAction
+                icon={{ ios: 'shuffle', android: 'shuffle', web: 'shuffle' }}
+                title="Shuffle"
+                busy={daily.shuffling}
+                onPress={() => {
+                  void daily.shuffle();
+                }}
+              />
+              <LookAction
+                icon={{
+                  ios: activeOutfit.saved ? 'bookmark.fill' : 'bookmark',
+                  android: activeOutfit.saved ? 'bookmark' : 'bookmark_border',
+                  web: activeOutfit.saved ? 'bookmark' : 'bookmark_border',
+                }}
+                title={activeOutfit.saved ? 'Saved' : 'Save'}
+                selected={activeOutfit.saved}
+                disabled={daily.feedbackBusy}
+                onPress={() => {
+                  void daily.toggleSave();
+                }}
+              />
+              <LookAction
+                icon={Icons.person}
+                title="See it on me"
+                onPress={() =>
+                  router.push({ pathname: '/see-it-on-me', params: tryOnParams(activeOutfit.pieces) })
+                }
+              />
+            </View>
           </View>
+        ) : null}
 
-          {!featured.loading && !featured.error && sortedFeatured.length > 0 ? (
-            <View style={styles.featuredSection}>
-              <Text style={styles.sectionTitle}>Featured in the shop</Text>
+        <View style={styles.group}>
+          <SectionTitle title="Quick drawers" />
+          <Drawer title="Add a piece" subtitle="Take a photo or pick one" onPress={onAddPiece} />
+          <Drawer
+            title="Plan my week"
+            subtitle="Outfits and events on your calendar"
+            onPress={() => router.push('/calendar')}
+          />
+        </View>
+
+        {recentGarments.length > 0 ? (
+          <View style={styles.group}>
+            <SectionTitle title="Recently added" action="See all" onAction={() => router.navigate('/closet')} />
+            <ShelfRow>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.recentItems}>
-                {sortedFeatured.map((item) => (
-                  <FeaturedProductCard
-                    key={item.id}
-                    product={item}
-                    fit={sizeFit(item, profile)}
-                    onPress={() => setFeaturedProduct(item)}
-                  />
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          {recentGarments.length > 0 ? (
-            <View style={styles.recentSection}>
-              <Text style={styles.sectionTitle}>Recently added</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.recentItems}>
+                contentContainerStyle={styles.shelf}>
                 {recentGarments.map((item) => (
                   <Pressable
                     key={item.id}
                     accessibilityRole="button"
                     accessibilityLabel={garmentDisplayName(item)}
                     onPress={() => router.navigate('/closet')}
-                    style={styles.recentTile}>
+                    style={styles.shelfItem}>
                     {item.cutout_url ? (
                       <ExpoImage
                         source={{ uri: item.cutout_url }}
-                        style={styles.recentImg}
+                        style={styles.shelfImage}
                         contentFit="contain"
+                        contentPosition="bottom"
                       />
                     ) : (
-                      <SymbolView
-                        name={{ ios: 'tshirt.fill', android: 'checkroom', web: 'checkroom' }}
-                        size={26}
-                        tintColor={Colors.light.textSecondary}
-                      />
+                      <SymbolView name={Icons.hanger} size={30} tintColor={Closet.oak} />
                     )}
                   </Pressable>
                 ))}
               </ScrollView>
-            </View>
-          ) : null}
-        </ScrollView>
-        <FeaturedProductSheet
-          product={featuredProduct}
-          source="home"
-          onClose={() => setFeaturedProduct(null)}
-        />
-      </View>
+            </ShelfRow>
+          </View>
+        ) : null}
+
+        {!featured.loading && !featured.error && sortedFeatured.length > 0 ? (
+          <View style={styles.group}>
+            <SectionTitle title="Featured in the shop" action="Shop" onAction={() => router.navigate('/shop')} />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.bleed}
+              contentContainerStyle={styles.featured}>
+              {sortedFeatured.map((item) => (
+                <FeaturedProductCard
+                  key={item.id}
+                  product={item}
+                  fit={sizeFit(item, profile)}
+                  onPress={() => setFeaturedProduct(item)}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+      </ScrollView>
+
+      <FeaturedProductSheet
+        product={featuredProduct}
+        source="home"
+        onClose={() => setFeaturedProduct(null)}
+      />
 
       {user?.id ? (
         <PlacesManagerModal
@@ -450,338 +354,73 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
   );
 }
 
-function QuickAction({
+function LookAction({
   icon,
   title,
   onPress,
+  selected = false,
+  disabled = false,
+  busy = false,
 }: {
-  icon: QuickActionIcon;
+  icon: ClosetIcon;
   title: string;
   onPress: () => void;
+  selected?: boolean;
+  disabled?: boolean;
+  busy?: boolean;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      onPress={onPress}
-      style={styles.quickAction}>
-      <SymbolView name={icon} tintColor={Colors.light.primary} size={24} />
-      <Text style={styles.quickTitle}>{title}</Text>
-    </Pressable>
+    <View style={styles.action}>
+      <IconButton
+        icon={icon}
+        label={title}
+        size={48}
+        tone={selected ? 'brass' : 'panel'}
+        disabled={disabled}
+        busy={busy}
+        onPress={onPress}
+      />
+      <Text style={styles.actionText} numberOfLines={1}>
+        {title}
+      </Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.light.canvas },
-  screen: { flex: 1, overflow: 'hidden', backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 18, paddingBottom: 125, gap: 16 },
-  topOrb: {
-    position: 'absolute',
-    width: 152,
-    height: 152,
-    borderRadius: 76,
-    right: -66,
-    top: -92,
-    backgroundColor: Colors.light.warmOrb,
-  },
-  bottomOrb: {
-    position: 'absolute',
-    width: 268,
-    height: 268,
-    borderRadius: 134,
-    left: -112,
-    top: 455,
-    backgroundColor: Colors.light.coolOrb,
-  },
-  header: {
+  room: { flex: 1, ...Surface.room },
+  content: { paddingHorizontal: PageGutter, paddingTop: 8, paddingBottom: 124, gap: 24 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerWords: { flex: 1, gap: 2 },
+  greeting: { ...Type.title, color: Closet.ivory },
+  weather: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+  weatherText: { flexShrink: 1, ...Type.small, color: Closet.muted },
+  boardWait: { height: 330 },
+  empty: { alignItems: 'center', gap: 6, paddingTop: 34, paddingBottom: 24, paddingHorizontal: 0 },
+  emptyTitle: { ...Type.heading, color: Closet.ink, textAlign: 'center', marginTop: 20 },
+  emptyBody: { ...Type.small, color: Closet.mutedInk, textAlign: 'center', paddingHorizontal: 28 },
+  emptyButton: { alignSelf: 'stretch', marginTop: 18, marginHorizontal: 32 },
+  look: { gap: 16 },
+  notice: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  headerLeft: {
-    flex: 1,
-  },
-  dateLine: {
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.textSecondary,
-    marginBottom: 2,
-  },
-  greeting: {
-    fontSize: 15,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  name: {
-    fontSize: 30,
-    lineHeight: 35,
-    fontFamily: Typeface.display,
-    color: Colors.light.primary,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  weather: {
-    height: 38,
-    maxWidth: 145,
-    paddingHorizontal: 12,
-    borderRadius: 19,
-    backgroundColor: Colors.light.backgroundElement,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  weatherText: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-    color: Colors.light.primary,
-    flexShrink: 1,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-    overflow: 'hidden',
-  },
-  avatarImage: { width: 48, height: 48 },
-  avatarText: {
-    color: Colors.light.onPrimary,
-    fontSize: 18,
-    fontFamily: Typeface.display,
-  },
-  lookCard: {
-    padding: 16,
-    borderRadius: 28,
-    backgroundColor: Colors.light.backgroundElement,
-    gap: 14,
-  },
-  fallbackBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.light.sand,
+    gap: 12,
+    padding: 12,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    gap: 8,
-  },
-  fallbackText: {
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-    flex: 1,
-  },
-  fallbackRetry: {
-    fontSize: 12,
-    fontFamily: Typeface.display,
-    color: Colors.light.primary,
-    textDecorationLine: 'underline',
-  },
-  plannedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  plannedPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.light.sand,
-  },
-  plannedPillText: {
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-  },
-  plannedNote: {
-    fontSize: 12,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    flex: 1,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  cardRight: {
-    flex: 1,
-    gap: 6,
-  },
-  lookTitle: {
-    color: Colors.light.primary,
-    fontSize: 20,
-    fontFamily: Typeface.display,
-  },
-  lookReason: {
-    color: Colors.light.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: Typeface.body,
-  },
-  lookMeta: {
-    color: Colors.light.primary,
-    fontSize: 13,
-    fontFamily: Typeface.bodyStrong,
-    marginTop: 2,
-  },
-  cardActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  wearBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  wearBtnDone: {
-    backgroundColor: Colors.light.slate,
-  },
-  wearBtnText: {
-    color: Colors.light.onPrimary,
-    fontSize: 14,
-    fontFamily: Typeface.bodyStrong,
-  },
-  iconActionBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.light.canvas,
     borderWidth: 1,
-    borderColor: Colors.light.border,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: Closet.brass,
+    backgroundColor: Closet.brassTint,
   },
-  iconActionBtnActive: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
-  },
-  emptyCard: {
-    padding: 20,
-    borderRadius: 28,
-    backgroundColor: Colors.light.backgroundElement,
-    gap: 8,
-  },
-  emptyTitle: {
-    color: Colors.light.primary,
-    fontSize: 18,
-    fontFamily: Typeface.display,
-  },
-  emptyBody: {
-    color: Colors.light.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: Typeface.body,
-  },
-  emptyBtn: {
-    alignSelf: 'flex-start',
-    marginTop: 6,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 999,
-    backgroundColor: Colors.light.primary,
-  },
-  emptyBtnText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-  },
-  quickActions: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  quickAction: {
-    flex: 1,
-    height: 86,
-    borderRadius: 26,
-    backgroundColor: Colors.light.backgroundElement,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  quickTitle: {
-    fontFamily: Typeface.body,
-    color: Colors.light.primary,
-    fontSize: 14,
-  },
-  // The content column already spaces sections 16 apart.
-  featuredSection: {},
-  recentSection: {
-    marginTop: 2,
-  },
-  sectionTitle: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.display,
-    fontSize: 19,
-    marginBottom: 10,
-  },
-  recentItems: {
-    gap: 12,
-  },
-  recentTile: {
-    width: 88,
-    height: 88,
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    padding: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  recentImg: {
-    width: '100%',
-    height: '100%',
-  },
-  skeletonThumb: {
-    width: 130,
-    height: 140,
-    borderRadius: 20,
-    backgroundColor: Colors.light.canvas,
-  },
-  skeletonTitle: {
-    width: '72%',
-    height: 20,
-    borderRadius: 8,
-    backgroundColor: Colors.light.canvas,
-  },
-  skeletonLine: {
-    width: '94%',
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: Colors.light.canvas,
-  },
-  skeletonLineShort: {
-    width: '55%',
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: Colors.light.canvas,
-  },
-  skeletonActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  skeletonPrimaryBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.light.canvas,
-  },
-  skeletonSmallBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.light.canvas,
-  },
+  noticeText: { flex: 1, ...Type.small, color: Closet.brassLight },
+  noticeAction: { ...Type.smallBold, color: Closet.brass },
+  reason: { ...Type.small, color: Closet.muted, textAlign: 'center' },
+  actions: { flexDirection: 'row', justifyContent: 'space-between' },
+  action: { flex: 1, alignItems: 'center', gap: 8 },
+  actionText: { ...Type.tiny, color: Closet.ivory },
+  group: { gap: 12 },
+  shelf: { flexGrow: 1, alignItems: 'flex-end', paddingHorizontal: 16, paddingTop: 16, gap: 16 },
+  shelfItem: { width: 66, height: 76, alignItems: 'center', justifyContent: 'flex-end' },
+  shelfImage: { width: '100%', height: '100%' },
+  bleed: { marginHorizontal: -PageGutter },
+  featured: { paddingHorizontal: PageGutter, gap: 18 },
 });

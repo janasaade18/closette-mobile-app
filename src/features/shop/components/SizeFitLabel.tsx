@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Closet, Type } from '@/constants/theme';
 
 import type { SizeFit } from '../sizeFit';
 
@@ -27,16 +27,11 @@ export function SizeFitLabel({
 const styles = StyleSheet.create({
   pill: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 8,
+    marginTop: 4,
+    paddingHorizontal: 9,
     paddingVertical: 2,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.canvas,
+    borderRadius: 11,
+    backgroundColor: Closet.linen,
   },
-  text: {
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-  },
+  text: { ...Type.tiny, color: Closet.ink },
 });

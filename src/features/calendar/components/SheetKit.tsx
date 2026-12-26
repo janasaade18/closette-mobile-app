@@ -1,7 +1,5 @@
-import { SymbolView } from 'expo-symbols';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -13,61 +11,66 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton, SheetHandle, SheetHeading, TopBar } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { pieceSlotLabel } from '@/features/daily/types';
+import { upperFirst } from '@/lib/text';
 
 import type { ShownPiece } from '../outfits';
 
+/** What the parts below are lying on. Outside a sheet that is the navy screen. */
+type Tone = 'navy' | 'ivory';
+const SheetTone = createContext<Tone>('navy');
+export const useSheetTone = () => useContext(SheetTone);
+
 export function OutfitSheet({
   title,
+  subtitle,
   onClose,
   onBack,
+  tone = 'ivory',
+  right,
   children,
 }: {
   title: string;
+  subtitle?: string;
   onClose: () => void;
   /** Shows a back arrow instead of a close button. */
   onBack?: () => void;
+  /** `navy` looks like a page of its own instead of an ivory sheet. */
+  tone?: Tone;
+  /** An extra button in the top bar of a navy sheet. */
+  right?: ReactNode;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const navy = tone === 'navy';
+  const leave = onBack ?? onClose;
   return (
-    <Modal
-      visible
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onBack ?? onClose}>
-      <KeyboardAvoidingView
-        style={styles.sheet}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.toolbar, { paddingTop: Platform.OS === 'ios' ? 18 : insets.top + 12 }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={onBack ? 'Back' : 'Close'}
-            onPress={onBack ?? onClose}
-            style={styles.iconBtn}>
-            <SymbolView
-              name={
-                onBack
-                  ? { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }
-                  : { ios: 'xmark', android: 'close', web: 'close' }
-              }
-              size={18}
-              tintColor={Colors.light.primary}
-            />
-          </Pressable>
-          <Text style={styles.toolbarTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          <View style={styles.iconSpace} />
-        </View>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-          {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={leave}>
+      <SheetTone.Provider value={tone}>
+        <KeyboardAvoidingView
+          style={[
+            navy ? styles.navySheet : styles.sheet,
+            { paddingTop: Platform.OS === 'ios' ? 0 : insets.top },
+          ]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          {navy ? (
+            <TopBar title={title} onBack={leave} close={!onBack} right={right} style={styles.navyBar} />
+          ) : (
+            <View style={styles.toolbar}>
+              <SheetHandle />
+              <SheetHeading title={title} subtitle={subtitle} onClose={leave} back={Boolean(onBack)} />
+            </View>
+          )}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
+            {children}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SheetTone.Provider>
     </Modal>
   );
 }
@@ -88,36 +91,30 @@ export function SheetButton({
   /** Two of these sit side by side in a ButtonRow. */
   half?: boolean;
 }) {
-  const primary = kind === 'primary';
+  const navy = useSheetTone() === 'navy';
+  if (kind === 'danger' && !half) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: Boolean(disabled || busy), busy: Boolean(busy) }}
+        disabled={disabled || busy}
+        onPress={onPress}
+        style={[styles.textButton, (disabled || busy) && styles.dimmed]}>
+        <Text style={[Type.label, { color: navy ? Closet.rust : Closet.rustInk }]}>{label}</Text>
+      </Pressable>
+    );
+  }
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: Boolean(disabled || busy), busy: Boolean(busy) }}
-      disabled={disabled || busy}
+    <ClosetButton
+      label={label}
+      kind={
+        kind === 'primary' ? (navy ? 'brass' : 'navy') : kind === 'danger' ? 'danger' : navy ? 'line' : 'quiet'
+      }
+      disabled={disabled}
+      busy={busy}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        half && styles.half,
-        primary && styles.buttonPrimary,
-        (disabled || pressed) && styles.dimmed,
-      ]}>
-      {busy ? (
-        <ActivityIndicator
-          size="small"
-          color={primary ? Colors.light.onPrimary : Colors.light.primary}
-        />
-      ) : (
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.buttonText,
-            primary && styles.buttonTextPrimary,
-            kind === 'danger' && styles.buttonTextDanger,
-          ]}>
-          {label}
-        </Text>
-      )}
-    </Pressable>
+      style={half ? styles.half : undefined}
+    />
   );
 }
 
@@ -126,25 +123,37 @@ export function ButtonRow({ children }: { children: ReactNode }) {
 }
 
 export function SheetNote({ title, body }: { title?: string; body: string }) {
+  const navy = useSheetTone() === 'navy';
   return (
-    <View style={styles.note}>
-      {title ? <Text style={styles.noteTitle}>{title}</Text> : null}
-      <Text style={styles.noteBody}>{body}</Text>
+    <View style={[styles.note, navy && styles.noteNavy]}>
+      {title ? <Text style={[styles.noteTitle, navy && styles.onNavy]}>{title}</Text> : null}
+      <Text style={[styles.noteBody, navy && styles.mutedOnNavy]}>{body}</Text>
     </View>
   );
 }
 
 export function PieceNames({ pieces }: { pieces: readonly ShownPiece[] }) {
+  const navy = useSheetTone() === 'navy';
   return (
-    <View style={styles.pieces}>
+    <View style={[styles.pieces, navy && styles.noteNavy]}>
       {pieces.map((piece, index) => (
         <View
           key={piece.id}
-          style={[styles.pieceRow, index < pieces.length - 1 && styles.pieceBorder]}>
-          <Text style={[styles.pieceName, piece.missing && styles.pieceMissing]} numberOfLines={1}>
-            {piece.name}
+          style={[
+            styles.pieceRow,
+            index < pieces.length - 1 && styles.pieceBorder,
+            navy && { borderBottomColor: Closet.edge },
+          ]}>
+          <Text
+            style={[
+              styles.pieceName,
+              navy && styles.onNavy,
+              piece.missing && (navy ? styles.mutedOnNavy : styles.pieceMissing),
+            ]}
+            numberOfLines={1}>
+            {upperFirst(piece.name)}
           </Text>
-          <Text style={styles.pieceMeta} numberOfLines={1}>
+          <Text style={[styles.pieceMeta, navy && styles.mutedOnNavy]} numberOfLines={1}>
             {piece.missing
               ? 'No longer in your closet'
               : piece.source === 'shop'
@@ -158,82 +167,44 @@ export function PieceNames({ pieces }: { pieces: readonly ShownPiece[] }) {
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: Colors.light.canvas },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: PageGutter,
-    paddingBottom: 12,
-  },
-  toolbarTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontFamily: Typeface.display,
-    fontSize: 19,
-    color: Colors.light.primary,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  iconSpace: { width: 40 },
-  content: { paddingHorizontal: PageGutter, paddingTop: 4, gap: 14 },
+  sheet: { flex: 1, backgroundColor: Closet.lining },
+  navySheet: { flex: 1, ...Surface.room },
+  navyBar: { paddingTop: 8 },
+  toolbar: { paddingHorizontal: PageGutter, gap: 14, paddingBottom: 14 },
+  content: { paddingHorizontal: PageGutter, paddingTop: 2, gap: 14 },
   row: { flexDirection: 'row', gap: 10 },
-  half: { flex: 1 },
-  button: {
-    minHeight: 48,
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  buttonPrimary: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
+  half: { flex: 1, paddingHorizontal: 10 },
+  textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   dimmed: { opacity: 0.6 },
-  buttonText: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  buttonTextPrimary: { color: Colors.light.onPrimary },
-  buttonTextDanger: { color: Colors.light.rust },
   note: {
-    borderRadius: 22,
+    borderRadius: 16,
     padding: 18,
-    gap: 6,
-    backgroundColor: Colors.light.backgroundElement,
+    gap: 4,
+    backgroundColor: Closet.paper,
+    borderWidth: 1,
+    borderColor: Closet.linen,
   },
-  noteTitle: { fontFamily: Typeface.display, fontSize: 17, color: Colors.light.primary },
-  noteBody: {
-    fontFamily: Typeface.body,
-    fontSize: 14,
-    lineHeight: 21,
-    color: Colors.light.textSecondary,
-  },
+  noteNavy: { borderColor: Closet.edge, ...Surface.drawer },
+  noteTitle: { ...Type.headingSmall, color: Closet.ink },
+  noteBody: { ...Type.small, color: Closet.mutedInk },
+  onNavy: { color: Closet.ivory },
+  mutedOnNavy: { color: Closet.muted },
   pieces: {
-    borderRadius: 22,
+    borderRadius: 16,
     paddingHorizontal: 16,
-    backgroundColor: Colors.light.backgroundElement,
+    backgroundColor: Closet.paper,
+    borderWidth: 1,
+    borderColor: Closet.linen,
   },
   pieceRow: {
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 13,
   },
-  pieceBorder: { borderBottomWidth: 1, borderBottomColor: Colors.light.border },
-  pieceName: {
-    flexShrink: 1,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 15,
-    color: Colors.light.primary,
-  },
-  pieceMissing: { color: Colors.light.textSecondary },
-  pieceMeta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
+  pieceBorder: { borderBottomWidth: 1, borderBottomColor: Closet.linen },
+  pieceName: { flexShrink: 1, ...Type.label, color: Closet.ink },
+  pieceMissing: { color: Closet.mutedInk },
+  pieceMeta: { ...Type.small, color: Closet.mutedInk },
 });

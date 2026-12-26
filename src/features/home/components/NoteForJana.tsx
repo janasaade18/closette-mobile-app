@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Closet, Type } from '@/constants/theme';
 
 /**
  * Hi Jana! Only an account whose name starts with "Jana" sees this.
@@ -53,12 +53,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    marginTop: 16,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderRadius: 16,
-    backgroundColor: Colors.light.softBlue,
+    borderRadius: 14,
+    backgroundColor: Closet.lining,
   },
-  text: { flex: 1, fontFamily: Typeface.display, fontSize: 18, color: Colors.light.primary },
-  hide: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
+  text: { flex: 1, ...Type.heading, color: Closet.ink },
+  hide: { ...Type.smallBold, color: Closet.brassInk },
 });

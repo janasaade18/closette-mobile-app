@@ -1,31 +1,37 @@
 import { SymbolView } from 'expo-symbols';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Closet, Typeface } from '@/constants/theme';
 
 type Props = {
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
+  /** A button at the end of the box. */
+  right?: ReactNode;
 };
 
 export function ClosetSearchField({
   value,
   onChangeText,
-  placeholder = 'Search colour, type, pattern…',
+  placeholder = 'Search your closet',
+  right,
 }: Props) {
   return (
     <View style={styles.wrap}>
       <SymbolView
         name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
-        size={18}
-        tintColor={Colors.light.textSecondary}
+        size={20}
+        tintColor={Closet.muted}
       />
       <TextInput
+        accessibilityLabel={placeholder}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={Colors.light.textSecondary}
+        placeholderTextColor={Closet.muted}
+        keyboardAppearance="dark"
         style={styles.input}
         autoCapitalize="none"
         autoCorrect={false}
@@ -37,42 +43,38 @@ export function ClosetSearchField({
           accessibilityRole="button"
           accessibilityLabel="Clear search"
           onPress={() => onChangeText('')}
-          hitSlop={8}
-          style={styles.clear}>
+          hitSlop={8}>
           <SymbolView
             name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
             size={18}
-            tintColor={Colors.light.slate}
+            tintColor={Closet.muted}
           />
         </Pressable>
       ) : null}
+      {right}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
+    height: 48,
+    borderRadius: 24,
+    paddingLeft: 16,
+    paddingRight: 7,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    minHeight: 48,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: Colors.light.backgroundElement,
+    backgroundColor: Closet.night,
     borderWidth: 1,
-    borderColor: Colors.light.border,
+    borderColor: Closet.edge,
   },
   input: {
     flex: 1,
+    alignSelf: 'stretch',
+    paddingVertical: 0,
     fontFamily: Typeface.body,
     fontSize: 15,
-    color: Colors.light.primary,
-    paddingVertical: 10,
-  },
-  clear: {
-    width: 28,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
+    color: Closet.ivory,
   },
 });

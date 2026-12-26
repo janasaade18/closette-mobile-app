@@ -1,18 +1,11 @@
-import { StatusBar } from 'expo-status-bar';
+import { Image } from 'expo-image';
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
-import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
+import { LitBox } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
+import OnboardingStep from '@/onboarding/components/OnboardingStep';
 import PreferenceChip from '@/onboarding/components/PreferenceChip';
-import PrimaryButton from '@/onboarding/components/PrimaryButton';
 import { SIZES } from '@/onboarding/options';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
@@ -40,77 +33,53 @@ export default function FitScreen({
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <StatusBar style="dark" />
-      <OnboardingHeader
-        step={3}
-        title="Your fit"
-        subtitle="Helps Muse and See it on me suggest the right sizes."
-        onBack={onBack}
-        onSignOut={onSignOut}
-      />
+    <OnboardingStep
+      step={3}
+      title="Your fit"
+      subtitle="Shop picks open on the right size, so you never have to guess."
+      onAction={handleContinue}
+      onBack={onBack}
+      onSignOut={onSignOut}>
+      <Text style={styles.label}>Top size</Text>
+      <View style={styles.row}>
+        {SIZES.map((size) => (
+          <PreferenceChip
+            key={`top-${size}`}
+            label={size}
+            shape="size"
+            selected={topSize === size}
+            onPress={() => setTopSize(size)}
+          />
+        ))}
+      </View>
 
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        <Text style={styles.label}>Top size</Text>
-        <View style={styles.row}>
-          {SIZES.map((size) => (
-            <PreferenceChip
-              key={`top-${size}`}
-              label={size}
-              shape="circle"
-              selected={topSize === size}
-              onPress={() => setTopSize(size)}
-            />
-          ))}
+      <Text style={styles.label}>Bottom size</Text>
+      <View style={styles.row}>
+        {SIZES.map((size) => (
+          <PreferenceChip
+            key={`bottom-${size}`}
+            label={size}
+            shape="size"
+            selected={bottomSize === size}
+            onPress={() => setBottomSize(size)}
+          />
+        ))}
+      </View>
+
+      <LitBox shelf>
+        <View style={styles.clothes}>
+          <Image source={require('@/assets/images/closet/blouse.webp')} style={styles.blouse} contentFit="contain" />
+          <Image source={require('@/assets/images/closet/jeans.webp')} style={styles.jeans} contentFit="contain" />
         </View>
-
-        <Text style={styles.label}>Bottom size</Text>
-        <View style={styles.row}>
-          {SIZES.map((size) => (
-            <PreferenceChip
-              key={`bottom-${size}`}
-              label={size}
-              shape="circle"
-              selected={bottomSize === size}
-              onPress={() => setBottomSize(size)}
-            />
-          ))}
-        </View>
-      </ScrollView>
-
-      <PrimaryButton title="Continue" onPress={handleContinue} />
-    </KeyboardAvoidingView>
+      </LitBox>
+    </OnboardingStep>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: 24,
-    paddingTop: 54,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  content: {
-    paddingBottom: 24,
-  },
-  label: {
-    fontSize: 13,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    marginBottom: 10,
-    marginTop: 18,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 10,
-  },
+  label: { ...Type.headingSmall, color: Closet.ivory, marginBottom: 12 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginBottom: 24 },
+  clothes: { height: 196, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 16 },
+  blouse: { width: 124, height: 134 },
+  jeans: { width: 80, height: 178 },
 });

@@ -2,7 +2,8 @@ import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Icons } from '@/components/closet';
+import { Closet, Surface, Type } from '@/constants/theme';
 
 import { SLOT_TITLES } from '../slots';
 import type { TryOnSelection, TryOnSlot } from '../types';
@@ -19,91 +20,79 @@ export function SlotCard({ slot, piece, blockedReason, onPress, onRemove }: Prop
   const blocked = Boolean(blockedReason) && !piece;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={piece ? `${SLOT_TITLES[slot]}: ${piece.name}. Change` : `Add a ${SLOT_TITLES[slot].toLowerCase()}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, piece && styles.filled, blocked && styles.blocked, pressed && styles.pressed]}>
-      <View style={styles.header}>
-        <Text style={styles.slotTitle}>{SLOT_TITLES[slot]}</Text>
+    <View style={styles.wrap}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={piece ? `${SLOT_TITLES[slot]}: ${piece.name}. Change` : `Add a ${SLOT_TITLES[slot].toLowerCase()}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.tile, piece ? styles.filled : styles.open, blocked && styles.blocked, pressed && styles.pressed]}>
         {piece ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Remove ${piece.name}`}
-            hitSlop={10}
-            onPress={onRemove}
-            style={styles.remove}>
-            <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={12} tintColor={Colors.light.primary} />
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={styles.art}>
-        {piece?.imageUrl ? (
-          <Image source={{ uri: piece.imageUrl }} style={styles.image} contentFit="contain" transition={150} />
+          <>
+            <View style={styles.light} />
+            {piece.imageUrl ? (
+              <Image source={{ uri: piece.imageUrl }} style={styles.image} contentFit="contain" transition={150} />
+            ) : (
+              <SymbolView name={Icons.hanger} size={26} tintColor={Closet.linen} />
+            )}
+          </>
         ) : (
-          <View style={styles.empty}>
-            <SymbolView
-              name={{ ios: 'plus', android: 'add', web: 'add' }}
-              size={20}
-              tintColor={blocked ? Colors.light.textSecondary : Colors.light.primary}
-            />
-            <Text style={[styles.emptyText, blocked && styles.blockedText]}>{blockedReason ?? 'Add'}</Text>
-          </View>
+          <SymbolView name={Icons.add} size={20} tintColor={blocked ? Closet.muted : Closet.brassLight} />
         )}
-      </View>
-
+      </Pressable>
       {piece ? (
-        <View>
-          <Text numberOfLines={1} style={styles.name}>
-            {piece.name}
-          </Text>
-          <Text numberOfLines={1} style={styles.source}>
-            {piece.source === 'closet' ? 'My closet' : piece.brandName ?? 'Shop'}
-          </Text>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${piece.name}`}
+          hitSlop={10}
+          onPress={onRemove}
+          style={styles.remove}>
+          <SymbolView name={Icons.close} size={11} tintColor={Closet.ivory} />
+        </Pressable>
       ) : null}
-    </Pressable>
+      <Text style={styles.title} numberOfLines={1}>
+        {SLOT_TITLES[slot]}
+      </Text>
+      <Text style={styles.note} numberOfLines={2}>
+        {piece
+          ? piece.source === 'closet'
+            ? 'My closet'
+            : piece.brandName ?? 'Shop'
+          : blockedReason ?? 'Add'}
+      </Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    flex: 1,
-    minHeight: 190,
-    padding: 12,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: Colors.light.borderBlue,
-    backgroundColor: Colors.light.backgroundElement,
-    gap: 8,
+  wrap: { flex: 1, alignItems: 'center', gap: 2 },
+  tile: {
+    width: '100%',
+    height: 80,
+    borderRadius: 14,
+    marginBottom: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
-  filled: { borderStyle: 'solid', borderColor: Colors.light.border },
+  filled: { backgroundColor: Closet.lining, padding: 6 },
+  open: { backgroundColor: Closet.night, borderWidth: 1, borderColor: Closet.edge },
   blocked: { opacity: 0.55 },
   pressed: { opacity: 0.8 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  slotTitle: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
+  light: { position: 'absolute', top: 0, right: 0, left: 0, height: 18, ...Surface.light },
+  image: { width: '100%', height: '100%' },
   remove: {
+    position: 'absolute',
+    top: -6,
+    right: -4,
     width: 24,
     height: 24,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundSelected,
+    backgroundColor: Closet.ink,
+    borderWidth: 1,
+    borderColor: Closet.brass,
   },
-  art: {
-    flex: 1,
-    borderRadius: 12,
-    backgroundColor: Colors.light.canvas,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  image: { width: '100%', height: '100%' },
-  empty: { alignItems: 'center', gap: 4, paddingHorizontal: 6 },
-  emptyText: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.primary, textAlign: 'center' },
-  blockedText: { color: Colors.light.textSecondary },
-  name: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.text },
-  source: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
+  title: { ...Type.smallBold, color: Closet.ivory },
+  note: { ...Type.tiny, color: Closet.muted, textAlign: 'center' },
 });

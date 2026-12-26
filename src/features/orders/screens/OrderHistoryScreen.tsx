@@ -1,20 +1,21 @@
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import {
+  Chip,
+  ClosetButton,
+  ClosetField,
+  EmptyHangers,
+  Hook,
+  HookLoader,
+  TopBar,
+} from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { OutfitSheet } from '@/features/calendar/components/SheetKit';
 import { ReceiptSheet } from '@/features/orders/components/ReceiptSheet';
 import {
   cancelMyOrder,
@@ -46,13 +47,16 @@ const STATUS_FILTERS: (ProductOrderStatus | 'all')[] = [
 const STEPS: ProductOrderStatus[] = ['pending', 'confirmed', 'shipped', 'delivered'];
 
 const STATUS_STYLE: Record<ProductOrderStatus, { bg: string; fg: string; label: string }> = {
-  pending: { bg: '#FEF0C7', fg: '#B54708', label: 'Pending' },
-  confirmed: { bg: '#E0F2FE', fg: '#026AA2', label: 'Confirmed' },
-  shipped: { bg: '#EDE9FE', fg: '#5925DC', label: 'Shipped' },
-  delivered: { bg: '#ECFDF3', fg: '#067647', label: 'Delivered' },
-  cancelled: { bg: '#FEE4E2', fg: '#B42318', label: 'Cancelled' },
-  returned: { bg: '#FEE4E2', fg: '#B42318', label: 'Returned' },
+  pending: { bg: Closet.linen, fg: Closet.ink, label: 'Pending' },
+  confirmed: { bg: Closet.brassLight, fg: Closet.ink, label: 'Confirmed' },
+  shipped: { bg: Closet.ivory, fg: Closet.ink, label: 'Shipped' },
+  delivered: { bg: Closet.olive, fg: Closet.night, label: 'Delivered' },
+  cancelled: { bg: Closet.rustTint, fg: Closet.rust, label: 'Cancelled' },
+  returned: { bg: Closet.rustTint, fg: Closet.rust, label: 'Returned' },
 };
+
+/** Quick starts for the report. */
+const PROBLEMS = ['Wrong size', 'Wrong item', 'Damaged', 'Never arrived'];
 
 const PAYMENT_TEXT: Partial<Record<PaymentStatus, string>> = {
   paid: 'Paid',
@@ -168,328 +172,267 @@ export default function OrderHistoryScreen() {
   }, [orders, statusFilter]);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={() => router.back()}
-          style={styles.back}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
-            tintColor={Colors.light.primary}
-            size={20}
-          />
-          <Text style={styles.backText}>Back</Text>
-        </Pressable>
-
-        <View>
-          <Text style={styles.title}>Order history</Text>
-          <Text style={styles.subtitle}>
-            Track every order from confirmed to delivered.
-          </Text>
-        </View>
-
+    <SafeAreaView style={styles.room} edges={['top', 'left', 'right']}>
+      <TopBar title="Order history" onBack={() => router.back()} />
+      <View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}>
-          {STATUS_FILTERS.map((status) => {
-            const active = statusFilter === status;
-            return (
-              <Pressable
-                key={status}
-                onPress={() => setStatusFilter(status)}
-                style={[styles.chip, active && styles.chipActive]}>
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {status === 'all' ? `All (${orders.length})` : STATUS_STYLE[status].label}
-                </Text>
-              </Pressable>
-            );
-          })}
+          contentContainerStyle={styles.chips}>
+          {STATUS_FILTERS.map((status) => (
+            <Chip
+              key={status}
+              label={status === 'all' ? `All (${orders.length})` : STATUS_STYLE[status].label}
+              on={statusFilter === status}
+              onPress={() => setStatusFilter(status)}
+            />
+          ))}
         </ScrollView>
+      </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {error && !reporting ? <Text style={styles.error}>{error}</Text> : null}
 
         {loading ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={Colors.light.primary} />
-          </View>
+          <HookLoader body="Loading your orders…" style={styles.wait} />
         ) : visible.length === 0 ? (
-          <View style={styles.emptyCard}>
+          <View style={styles.empty}>
+            <EmptyHangers count={3} lit={1} onNavy />
             <Text style={styles.emptyTitle}>
               {orders.length === 0 ? 'No orders yet' : 'No orders with this status'}
             </Text>
             <Text style={styles.emptyBody}>
               {orders.length === 0
-                ? 'When you add products to your cart and check out, your orders and live status updates will appear here.'
-                : 'Try selecting All to view your full order history.'}
+                ? 'When you buy something from the shop, you can follow it here.'
+                : 'Choose All to see every order.'}
             </Text>
             {orders.length === 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.replace('/shop')}
-                style={styles.primaryBtn}>
-                <Text style={styles.primaryBtnText}>Start shopping</Text>
-              </Pressable>
+              <ClosetButton label="Start shopping" onPress={() => router.replace('/shop')} style={styles.emptyButton} />
             ) : null}
           </View>
         ) : (
-          <View style={styles.list}>
-            {visible.map((order) => {
-              const pill = STATUS_STYLE[order.status];
-              const stepIdx = STEPS.indexOf(order.status);
-              return (
-                <View key={order.id} style={styles.card}>
-                  <View style={styles.cardTop}>
-                    {order.productImageUrl ? (
-                      <Image
-                        source={{ uri: order.productImageUrl }}
-                        style={styles.thumb}
-                        contentFit="cover"
-                      />
-                    ) : (
-                      <View style={styles.thumb} />
-                    )}
-                    <View style={styles.cardCopy}>
-                      <View style={styles.titleRow}>
-                        <Text style={styles.productName} numberOfLines={1}>
-                          {orderName(order)}
-                        </Text>
-                        <View style={[styles.statusPill, { backgroundColor: pill.bg }]}>
-                          <Text style={[styles.statusPillText, { color: pill.fg }]}>
-                            {pill.label}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text style={styles.brandMeta}>
-                        {order.brandName} · Qty {order.quantity} ·{' '}
-                        <Text style={styles.totalStrong}>
-                          {formatCurrency(order.totalAmount)}
-                        </Text>
-                      </Text>
-                      <Text style={styles.dateMeta}>
-                        Ordered {formatDate(order.createdAt)}
-                        {PAYMENT_TEXT[order.paymentStatus] ? ` · ${PAYMENT_TEXT[order.paymentStatus]}` : ''}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {stepIdx >= 0 ? (
-                    <View style={styles.stepper}>
-                      {STEPS.map((step, idx) => {
-                        const reached = stepIdx >= idx;
-                        return (
-                          <View key={step} style={styles.stepItem}>
-                            <View style={[styles.stepDot, reached && styles.stepDotActive]} />
-                            <Text style={[styles.stepLabel, reached && styles.stepLabelActive]}>
-                              {STATUS_STYLE[step].label}
-                            </Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  ) : null}
-
-                  <View style={styles.detailBox}>
-                    <Text style={styles.detailText}>
-                      Delivering to {order.customerLocation} · {order.customerPhone}
+          visible.map((order) => {
+            const pill = STATUS_STYLE[order.status];
+            const at = STEPS.indexOf(order.status);
+            const canReport =
+              order.status === 'delivered' && order.paymentStatus === 'paid' && order.problemStatus !== 'open';
+            const hasReceipt = Boolean(order.checkoutId && receipts.has(order.checkoutId));
+            const canCancel = Boolean(
+              refundAction(order, 'shopper') ||
+                (order.paymentStatus === 'before_payments' && order.status === 'pending'),
+            );
+            return (
+              <View key={order.id} style={styles.card}>
+                <View style={styles.cardTop}>
+                  <View style={styles.words}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {order.brandName}
                     </Text>
-                    {order.notes ? (
-                      <Text style={styles.detailNotes}>Note: {order.notes}</Text>
+                    <Text style={styles.meta}>Ordered {formatDate(order.createdAt)}</Text>
+                  </View>
+                  <View style={[styles.pill, { backgroundColor: pill.bg }]}>
+                    <Text style={[styles.pillText, { color: pill.fg }]}>{pill.label}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.product}>
+                  <View style={styles.thumb}>
+                    {order.productImageUrl ? (
+                      <Image source={{ uri: order.productImageUrl }} style={styles.thumbImage} contentFit="contain" />
                     ) : null}
                   </View>
-
-                  {order.problemStatus ? (
-                    <Text style={styles.problem}>
-                      {order.problemStatus === 'open'
-                        ? `You reported: “${order.problemNote ?? ''}” Closette is looking into it.`
-                        : 'The problem you reported is resolved.'}
+                  <View style={styles.words}>
+                    <Text style={styles.name} numberOfLines={2}>
+                      {orderName(order)}
                     </Text>
-                  ) : null}
-
-                  {order.checkoutId && receipts.has(order.checkoutId) ? (
-                    <Pressable accessibilityRole="button" onPress={() => setReceiptId(order.checkoutId)}>
-                      <Text style={styles.link}>View receipt</Text>
-                    </Pressable>
-                  ) : null}
-
-                  {reporting?.id === order.id ? (
-                    <View style={styles.reportBox}>
-                      <TextInput
-                        value={reporting.note}
-                        onChangeText={(note) => setReporting({ ...reporting, note })}
-                        placeholder="What’s wrong with your order?"
-                        placeholderTextColor={Colors.light.textSecondary}
-                        multiline
-                        maxLength={500}
-                        style={styles.reportInput}
-                      />
-                      <View style={styles.reportActions}>
-                        <Pressable
-                          accessibilityRole="button"
-                          disabled={reporting.busy}
-                          onPress={() => void sendReport()}
-                          style={[styles.reportSend, reporting.busy && styles.cancelBtnDisabled]}>
-                          <Text style={styles.reportSendText}>{reporting.busy ? 'Sending…' : 'Send'}</Text>
-                        </Pressable>
-                        <Pressable accessibilityRole="button" onPress={() => setReporting(null)} style={styles.reportClose}>
-                          <Text style={styles.link}>Close</Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  ) : order.status === 'delivered' && order.paymentStatus === 'paid' && order.problemStatus !== 'open' ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => setReporting({ id: order.id, note: '', busy: false })}>
-                      <Text style={styles.link}>Report a problem</Text>
-                    </Pressable>
-                  ) : null}
-
-                  {refundAction(order, 'shopper') ||
-                  (order.paymentStatus === 'before_payments' && order.status === 'pending') ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={cancellingId === order.id}
-                      onPress={() => void handleCancelOrder(order)}
-                      style={[
-                        styles.cancelBtn,
-                        cancellingId === order.id && styles.cancelBtnDisabled,
-                      ]}>
-                      <Text style={styles.cancelBtnText}>
-                        {cancellingId === order.id ? 'Cancelling…' : 'Cancel order'}
-                      </Text>
-                    </Pressable>
-                  ) : null}
+                    <Text style={styles.meta}>
+                      {[`Quantity ${order.quantity}`, PAYMENT_TEXT[order.paymentStatus]].filter(Boolean).join(', ')}
+                    </Text>
+                  </View>
+                  <Text style={styles.price}>{formatCurrency(order.totalAmount)}</Text>
                 </View>
+
+                {at >= 0 ? (
+                  <View
+                    accessible
+                    accessibilityLabel={`${pill.label}, step ${at + 1} of ${STEPS.length}`}
+                    style={styles.steps}>
+                    {STEPS.map((step, index) => (
+                      <View key={step} style={styles.step}>
+                        <View style={styles.stepLine}>
+                          <View
+                            style={[styles.rail, index > 0 && (index <= at ? styles.railOn : styles.railOff)]}
+                          />
+                          {index === at ? (
+                            <Hook size={22} />
+                          ) : (
+                            <View style={[styles.dot, index < at && styles.dotOn]} />
+                          )}
+                          <View
+                            style={[
+                              styles.rail,
+                              index < STEPS.length - 1 && (index < at ? styles.railOn : styles.railOff),
+                            ]}
+                          />
+                        </View>
+                        <Text style={[styles.stepText, index <= at && styles.stepTextOn]}>
+                          {STATUS_STYLE[step].label}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+
+                <Text style={styles.meta}>
+                  To {order.customerLocation}, {order.customerPhone}
+                  {order.notes ? `\nNote: ${order.notes}` : ''}
+                </Text>
+
+                {order.problemStatus ? (
+                  <Text style={styles.problem}>
+                    {order.problemStatus === 'open'
+                      ? `You reported: “${order.problemNote ?? ''}” Closette is looking into it.`
+                      : 'The problem you reported is resolved.'}
+                  </Text>
+                ) : null}
+
+                {hasReceipt || canReport ? (
+                  <View style={styles.buttons}>
+                    {hasReceipt ? (
+                      <ClosetButton
+                        label="View receipt"
+                        kind="line"
+                        compact
+                        style={styles.half}
+                        onPress={() => setReceiptId(order.checkoutId)}
+                      />
+                    ) : null}
+                    {canReport ? (
+                      <ClosetButton
+                        label="Report a problem"
+                        kind="line"
+                        compact
+                        style={styles.half}
+                        onPress={() => {
+                          setError(null);
+                          setReporting({ id: order.id, note: '', busy: false });
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
+                {canCancel ? (
+                  <ClosetButton
+                    label="Cancel order"
+                    kind="danger"
+                    compact
+                    busy={cancellingId === order.id}
+                    disabled={cancellingId === order.id}
+                    onPress={() => void handleCancelOrder(order)}
+                  />
+                ) : null}
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+
+      {openReceipt ? <ReceiptSheet receipt={openReceipt} onClose={() => setReceiptId(null)} /> : null}
+      {reporting ? (
+        <OutfitSheet
+          title="Report a problem"
+          subtitle="What’s wrong with your order?"
+          onClose={() => {
+            setReporting(null);
+            setError(null);
+          }}>
+          <View style={styles.problems}>
+            {PROBLEMS.map((label) => {
+              const on = reporting.note.startsWith(label);
+              return (
+                <Chip
+                  key={label}
+                  label={label}
+                  onIvory
+                  on={on}
+                  onPress={() => {
+                    const old = PROBLEMS.find((entry) => reporting.note.startsWith(entry));
+                    const rest = (old ? reporting.note.slice(old.length) : reporting.note).replace(/^[.\s]+/, '');
+                    const start = on ? '' : `${label}. `;
+                    setReporting({ ...reporting, note: `${start}${rest}`.slice(0, 500) });
+                  }}
+                />
               );
             })}
           </View>
-        )}
-      </ScrollView>
-      {openReceipt ? <ReceiptSheet receipt={openReceipt} onClose={() => setReceiptId(null)} /> : null}
+          <ClosetField
+            label="Tell us more"
+            onIvory
+            multiline
+            maxLength={500}
+            value={reporting.note}
+            onChangeText={(note) => setReporting({ ...reporting, note })}
+            placeholder="What happened?"
+          />
+          <Text style={styles.sheetNote}>The brand isn’t paid until this is sorted out.</Text>
+          {error ? <Text style={styles.sheetError}>{error}</Text> : null}
+          <ClosetButton
+            label="Send"
+            kind="navy"
+            busy={reporting.busy}
+            disabled={reporting.busy}
+            onPress={() => void sendReport()}
+          />
+        </OutfitSheet>
+      ) : null}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 48, gap: 14 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  backText: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  subtitle: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary, marginTop: 2 },
-  chipRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
-  chip: {
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipActive: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-  chipText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
-  chipTextActive: { color: Colors.light.onPrimary },
-  error: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: '#B42318' },
-  center: { paddingVertical: 40, alignItems: 'center' },
-  emptyCard: {
-    padding: 24,
-    borderRadius: 24,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 10,
-  },
-  emptyTitle: { fontFamily: Typeface.display, fontSize: 20, color: Colors.light.primary },
-  emptyBody: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary, lineHeight: 20 },
-  primaryBtn: {
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-    marginTop: 4,
-  },
-  primaryBtnText: { fontFamily: Typeface.display, fontSize: 15, color: Colors.light.onPrimary },
-  list: { gap: 12 },
-  card: {
-    padding: 16,
-    borderRadius: 22,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 12,
-  },
-  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  thumb: { width: 64, height: 64, borderRadius: 16, backgroundColor: Colors.light.softBlue },
-  cardCopy: { flex: 1, gap: 4, minWidth: 0 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  productName: { flex: 1, fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  statusPill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12 },
-  statusPillText: { fontFamily: Typeface.bodyStrong, fontSize: 11 },
-  brandMeta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  totalStrong: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
-  dateMeta: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
-  stepper: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  stepItem: { alignItems: 'center', gap: 4, flex: 1 },
-  stepDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: Colors.light.border,
-  },
-  stepDotActive: { backgroundColor: Colors.light.primary },
-  stepLabel: { fontFamily: Typeface.body, fontSize: 11, color: Colors.light.textSecondary },
-  stepLabelActive: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
-  detailBox: { gap: 2 },
-  detailText: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  detailNotes: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
-  problem: { fontFamily: Typeface.body, fontSize: 13, color: '#B54708', lineHeight: 19 },
-  link: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary, textDecorationLine: 'underline' },
-  reportBox: { gap: 10 },
-  reportInput: {
-    minHeight: 76,
+  room: { flex: 1, ...Surface.room },
+  chips: { gap: 8, paddingHorizontal: PageGutter, paddingTop: 4, paddingBottom: 14 },
+  content: { paddingHorizontal: PageGutter, paddingBottom: 48, gap: 14 },
+  wait: { height: 320 },
+  error: {
+    ...Type.small,
+    color: Closet.ivory,
+    overflow: 'hidden',
+    padding: 13,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.canvas,
-    padding: 12,
-    fontFamily: Typeface.body,
-    fontSize: 14,
-    color: Colors.light.primary,
-    textAlignVertical: 'top',
+    borderColor: Closet.rust,
+    backgroundColor: Closet.rustTint,
   },
-  reportActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  reportSend: {
-    height: 38,
-    paddingHorizontal: 20,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-  },
-  reportSendText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.onPrimary },
-  reportClose: { paddingVertical: 8 },
-  cancelBtn: {
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#FDA29B',
-    backgroundColor: '#FEF3F2',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelBtnDisabled: { opacity: 0.55 },
-  cancelBtnText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: '#B42318' },
+  empty: { alignItems: 'center', gap: 10, paddingTop: 48 },
+  emptyTitle: { ...Type.heading, color: Closet.ivory, marginTop: 14 },
+  emptyBody: { ...Type.body, color: Closet.muted, textAlign: 'center' },
+  emptyButton: { alignSelf: 'stretch', marginTop: 14 },
+  card: { gap: 14, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: Closet.edge, ...Surface.drawer },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  words: { flex: 1, gap: 1 },
+  name: { ...Type.label, color: Closet.ivory },
+  meta: { ...Type.small, color: Closet.muted },
+  pill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 13 },
+  pillText: { ...Type.tiny },
+  product: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  thumb: { width: 58, height: 64, borderRadius: 10, padding: 5, backgroundColor: Closet.lining },
+  thumbImage: { width: '100%', height: '100%' },
+  price: { ...Type.label, color: Closet.brassLight },
+  steps: { flexDirection: 'row' },
+  step: { flex: 1, alignItems: 'center', gap: 4 },
+  stepLine: { height: 24, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rail: { flex: 1, height: 3, borderRadius: 2 },
+  railOn: { backgroundColor: Closet.brass },
+  railOff: { backgroundColor: Closet.edge },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: Closet.edge },
+  dotOn: { backgroundColor: Closet.brass },
+  stepText: { ...Type.tiny, color: Closet.muted },
+  stepTextOn: { color: Closet.brassLight },
+  problem: { ...Type.small, color: Closet.brassLight },
+  buttons: { flexDirection: 'row', gap: 10 },
+  half: { flex: 1, paddingHorizontal: 8 },
+  problems: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sheetNote: { ...Type.small, color: Closet.mutedInk },
+  sheetError: { ...Type.smallBold, color: Closet.rustInk },
 });

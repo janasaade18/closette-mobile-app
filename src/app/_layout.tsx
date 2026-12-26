@@ -1,18 +1,20 @@
 import {
-  Fredoka_500Medium,
-  Fredoka_600SemiBold,
+  Fredoka_300Light,
+  Fredoka_400Regular,
 } from '@expo-google-fonts/fredoka';
 import {
+  Nunito_500Medium,
   Nunito_600SemiBold,
   Nunito_700Bold,
 } from '@expo-google-fonts/nunito';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { Closet } from '@/constants/theme';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { EventReminderSync, NotificationRouter } from '@/features/notifications';
 import { CartProvider } from '@/features/orders/CartContext';
@@ -20,11 +22,24 @@ import { OnboardingProvider } from '@/onboarding/OnboardingContext';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
+/** Navy behind every screen, so nothing flashes white between two of them. */
+const closetTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    primary: Closet.brass,
+    background: Closet.navy,
+    card: Closet.night,
+    text: Closet.ivory,
+    border: Closet.edge,
+  },
+};
+
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
   const [fontsLoaded, fontError] = useFonts({
-    Fredoka_500Medium,
-    Fredoka_600SemiBold,
+    Fredoka_300Light,
+    Fredoka_400Regular,
+    Nunito_500Medium,
     Nunito_600SemiBold,
     Nunito_700Bold,
   });
@@ -42,7 +57,8 @@ export default function RootLayout() {
   }
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={closetTheme}>
+      <StatusBar style="light" />
       <AnimatedSplashOverlay />
       <AuthProvider>
         <CartProvider>

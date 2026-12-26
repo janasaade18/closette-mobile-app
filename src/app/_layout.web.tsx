@@ -1,8 +1,9 @@
 import {
-  Fredoka_500Medium,
-  Fredoka_600SemiBold,
+  Fredoka_300Light,
+  Fredoka_400Regular,
 } from '@expo-google-fonts/fredoka';
 import {
+  Nunito_500Medium,
   Nunito_600SemiBold,
   Nunito_700Bold,
 } from '@expo-google-fonts/nunito';
@@ -22,8 +23,9 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const [fontsLoaded, fontError] = useFonts({
-    Fredoka_500Medium,
-    Fredoka_600SemiBold,
+    Fredoka_300Light,
+    Fredoka_400Regular,
+    Nunito_500Medium,
     Nunito_600SemiBold,
     Nunito_700Bold,
   });

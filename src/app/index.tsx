@@ -1,25 +1,24 @@
-import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton, EmptyHangers, LoadingRoom } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { roleHome } from '@/features/auth/roleHome';
 import { isPortal } from '@/features/auth/surface';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import FirstOpenScreen from '@/onboarding/screens/FirstOpenScreen';
 import IntroCarouselScreen from '@/onboarding/screens/IntroCarouselScreen';
 import SplashScreen from '@/onboarding/screens/SplashScreen';
 import WelcomeScreen from '@/onboarding/screens/WelcomeScreen';
 
 /** Module-level flag so the launch splash only plays once per app launch. */
 let hasShownLaunchSplash = false;
+
+/** Set once the first-open film has played on this phone. */
+const FILM_SEEN_KEY = 'closette:first-open-film';
 
 export default function IndexRoute() {
   const router = useRouter();
@@ -35,6 +34,8 @@ export default function IndexRoute() {
   } = useAuth();
 
   const [splashDone, setSplashDone] = useState(hasShownLaunchSplash);
+  /** `null` until we know whether the film has played before. */
+  const [showFilm, setShowFilm] = useState<boolean | null>(hasShownLaunchSplash ? false : null);
   const [showingIntro, setShowingIntro] = useState(false);
   const [retrying, setRetrying] = useState(false);
 
@@ -78,6 +79,18 @@ export default function IndexRoute() {
     router,
   ]);
 
+  useEffect(() => {
+    if (showFilm !== null) return;
+    AsyncStorage.getItem(FILM_SEEN_KEY)
+      .then((seen) => setShowFilm(!seen))
+      .catch(() => setShowFilm(false));
+  }, [showFilm]);
+
+  const handleFilmFinish = () => {
+    AsyncStorage.setItem(FILM_SEEN_KEY, '1').catch(() => undefined);
+    handleSplashFinish();
+  };
+
   const handleSplashFinish = () => {
     hasShownLaunchSplash = true;
     setSplashDone(true);
@@ -108,15 +121,13 @@ export default function IndexRoute() {
   };
 
   if (!splashDone) {
+    if (showFilm === null) return <View style={styles.blank} />;
+    if (showFilm) return <FirstOpenScreen onFinish={handleFilmFinish} />;
     return <SplashScreen onFinish={handleSplashFinish} />;
   }
 
   if (loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator color={Colors.light.primary} />
-      </View>
-    );
+    return <LoadingRoom />;
   }
 
   if (!session) {
@@ -139,100 +150,48 @@ export default function IndexRoute() {
   if (profileStatus === 'error' || profileStatus === 'missing') {
     return (
       <View style={styles.errorContainer}>
-        <Text style={styles.errorTitle}>Couldn&apos;t load your profile</Text>
-        <Text style={styles.errorBody}>
-          Check your connection and try again, or sign out to switch accounts.
+        <EmptyHangers count={3} lit={1} onNavy />
+        <Text accessibilityRole="header" style={styles.errorTitle}>
+          Couldn’t load your profile
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          disabled={retrying}
+        <Text style={styles.errorBody}>
+          Your closet is safe. Check your internet and try again.
+        </Text>
+        <ClosetButton
+          label="Try again"
+          busy={retrying}
           onPress={() => {
             void handleRetryProfile();
           }}
-          style={[styles.primaryBtn, retrying && styles.btnDisabled]}>
-          {retrying ? (
-            <ActivityIndicator color={Colors.light.onPrimary} />
-          ) : (
-            <Text style={styles.primaryBtnText}>Try again</Text>
-          )}
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
+          style={styles.wide}
+        />
+        <ClosetButton
+          label="Sign out"
+          kind="line"
           disabled={retrying}
           onPress={() => {
             void handleSignOut();
           }}
-          style={styles.secondaryBtn}>
-          <Text style={styles.secondaryBtnText}>Sign out</Text>
-        </Pressable>
+          style={styles.wide}
+        />
       </View>
     );
   }
 
-  return (
-    <View style={styles.centered}>
-      <ActivityIndicator color={Colors.light.primary} />
-    </View>
-  );
+  return <LoadingRoom />;
 }
 
 const styles = StyleSheet.create({
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.canvas,
-  },
+  blank: { flex: 1, backgroundColor: Closet.navy },
   errorContainer: {
     flex: 1,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: PageGutter,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
+    paddingHorizontal: PageGutter,
+    ...Surface.room,
   },
-  errorTitle: {
-    fontFamily: Typeface.display,
-    fontSize: 24,
-    color: Colors.light.primary,
-    textAlign: 'center',
-  },
-  errorBody: {
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    lineHeight: 22,
-    color: Colors.light.textSecondary,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  primaryBtn: {
-    width: '100%',
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnDisabled: {
-    opacity: 0.7,
-  },
-  primaryBtnText: {
-    fontFamily: Typeface.display,
-    fontSize: 16,
-    color: Colors.light.onPrimary,
-  },
-  secondaryBtn: {
-    width: '100%',
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryBtnText: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 15,
-    color: Colors.light.primary,
-  },
+  errorTitle: { ...Type.title, color: Closet.ivory, textAlign: 'center' },
+  errorBody: { ...Type.body, color: Closet.muted, textAlign: 'center', marginBottom: 12 },
+  wide: { alignSelf: 'stretch' },
 });

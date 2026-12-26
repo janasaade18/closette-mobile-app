@@ -1,7 +1,6 @@
-import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { Closet, PageGutter, Type } from '@/constants/theme';
 import type { ClosetGarment } from '@/features/closet/types';
 import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 
@@ -10,22 +9,8 @@ import { withClosetPhotos } from '../outfits';
 import type { CalendarEvent, OutfitDay } from '../types';
 import { EventDot } from './DayEvents';
 
-const CARD_PADDING = 8;
-const MAX_CELL = 76;
-
-function StatusMark({ status }: { status: OutfitDay['status'] }) {
-  return (
-    <View style={[styles.mark, status === 'worn' ? styles.markWorn : styles.markPlanned]}>
-      {status === 'worn' ? (
-        <SymbolView
-          name={{ ios: 'checkmark', android: 'check', web: 'check' }}
-          size={8}
-          tintColor={Colors.light.onPrimary}
-        />
-      ) : null}
-    </View>
-  );
-}
+const GAP = 4;
+const MAX_CELL = 80;
 
 function eventsLabel(events: readonly CalendarEvent[]): string {
   if (!events.length) return '';
@@ -52,22 +37,22 @@ export function MonthGrid({
   onPressDay: (day: DayKey) => void;
 }) {
   const { width } = useWindowDimensions();
-  const cell = Math.min(MAX_CELL, Math.floor((width - (PageGutter + CARD_PADDING) * 2) / 7));
-  const picture = { width: cell - 4, height: Math.round(cell * 1.12) };
+  const cell = Math.min(MAX_CELL, Math.floor((width - PageGutter * 2 - GAP * 6) / 7));
+  const size = { width: cell, height: Math.round(cell * 1.44) };
 
   return (
     <View style={styles.card}>
       <View style={styles.week}>
         {WEEKDAYS.map((name) => (
           <Text key={name} style={[styles.weekday, { width: cell }]}>
-            {name}
+            {name.slice(0, 1)}
           </Text>
         ))}
       </View>
       {monthWeeks(month).map((week, index) => (
         <View key={index} style={styles.week}>
           {week.map((day, position) => {
-            if (!day) return <View key={`blank-${position}`} style={{ width: cell }} />;
+            if (!day) return <View key={`blank-${position}`} style={size} />;
             const entry = days.get(day);
             const dayEvents = events.get(day) ?? [];
             const isToday = day === today;
@@ -83,31 +68,25 @@ export function MonthGrid({
                 onPress={() => onPressDay(day)}
                 style={({ pressed }) => [
                   styles.day,
-                  { width: cell },
+                  size,
+                  entry && styles.dayFull,
+                  entry?.status === 'planned' && styles.dayPlanned,
+                  isToday && styles.dayToday,
                   (pressed || disabled) && styles.dimmed,
                 ]}>
-                <View style={[styles.number, isToday && styles.numberToday]}>
-                  <Text style={[styles.numberText, isToday && styles.numberTextToday]}>
-                    {Number(day.slice(8))}
-                  </Text>
-                  {dayEvents.length ? (
-                    <View style={styles.eventDot}>
-                      <EventDot important={dayEvents.some((event) => event.important)} size={7} />
-                    </View>
-                  ) : null}
-                </View>
                 {entry ? (
-                  <View>
-                    <OutfitCollage
-                      pieces={withClosetPhotos(entry.pieces, closet)}
-                      size="thumb"
-                      style={[styles.picture, picture]}
-                    />
-                    <StatusMark status={entry.status} />
+                  <OutfitCollage
+                    pieces={withClosetPhotos(entry.pieces, closet)}
+                    size="thumb"
+                    style={styles.picture}
+                  />
+                ) : null}
+                <Text style={[styles.number, entry && styles.numberFull]}>{Number(day.slice(8))}</Text>
+                {dayEvents.length ? (
+                  <View style={styles.eventDot}>
+                    <EventDot important={dayEvents.some((event) => event.important)} size={8} />
                   </View>
-                ) : (
-                  <View style={[styles.picture, styles.emptyPicture, picture]} />
-                )}
+                ) : null}
               </Pressable>
             );
           })}
@@ -115,11 +94,11 @@ export function MonthGrid({
       ))}
       <View style={styles.legend}>
         <View style={styles.legendItem}>
-          <View style={[styles.legendDot, styles.markWorn]} />
+          <View style={styles.legendBox} />
           <Text style={styles.legendText}>Worn</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendDot, styles.markPlanned]} />
+          <View style={[styles.legendBox, styles.legendPlanned]} />
           <Text style={styles.legendText}>Planned</Text>
         </View>
         <View style={styles.legendItem}>
@@ -136,64 +115,27 @@ export function MonthGrid({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    alignItems: 'center',
-    paddingHorizontal: CARD_PADDING,
-    paddingTop: 14,
-    paddingBottom: 14,
-    gap: 6,
-    borderRadius: 26,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  week: { flexDirection: 'row' },
-  weekday: {
-    textAlign: 'center',
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 11,
-    color: Colors.light.textSecondary,
-  },
-  day: { alignItems: 'center', gap: 3, paddingVertical: 3 },
-  dimmed: { opacity: 0.4 },
-  number: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Beside the date, away from the worn and planned marks on the picture.
-  eventDot: { position: 'absolute', top: 1, right: -8 },
-  numberToday: { backgroundColor: Colors.light.primary },
-  numberText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: Colors.light.primary },
-  numberTextToday: { color: Colors.light.onPrimary },
-  picture: { borderRadius: 10 },
-  emptyPicture: { backgroundColor: Colors.light.canvas },
-  mark: {
-    position: 'absolute',
-    right: 2,
-    bottom: 2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
+  card: { gap: 10 },
+  week: { flexDirection: 'row', justifyContent: 'space-between' },
+  weekday: { ...Type.tiny, color: Closet.muted, textAlign: 'center' },
+  day: {
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: Closet.panel,
     borderWidth: 1.5,
-    borderColor: Colors.light.backgroundElement,
-    // Above the pieces, which have their own Android elevation.
-    zIndex: 20,
-    elevation: 6,
+    borderColor: Closet.panel,
   },
-  markWorn: { backgroundColor: Colors.light.primary },
-  markPlanned: { backgroundColor: Colors.light.accentAmber },
-  legend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    columnGap: 16,
-    rowGap: 6,
-    paddingTop: 6,
-  },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendText: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
+  dayFull: { backgroundColor: Closet.lining, borderColor: Closet.lining },
+  dayPlanned: { borderColor: 'rgba(216, 174, 98, 0.75)' },
+  dayToday: { borderWidth: 2.5, borderColor: Closet.brass },
+  dimmed: { opacity: 0.4 },
+  number: { position: 'absolute', top: 3, left: 5, ...Type.tiny, color: Closet.ivory },
+  numberFull: { color: Closet.ink },
+  eventDot: { position: 'absolute', top: 6, right: 5 },
+  picture: { position: 'absolute', top: 16, right: 0, bottom: 0, left: 0, width: '100%', height: 'auto', borderRadius: 0 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 4 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  legendBox: { width: 14, height: 14, borderRadius: 4, backgroundColor: Closet.lining },
+  legendPlanned: { borderWidth: 2.5, borderColor: Closet.brass },
+  legendText: { ...Type.small, color: Closet.muted },
 });

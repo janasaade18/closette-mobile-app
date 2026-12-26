@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Chip, HookLoader, LitBox } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
 import type { ClosetteUserProfile } from '@/features/auth/types';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import type { ClosetGarment } from '@/features/closet/types';
-import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
+import { OutfitBoard } from '@/features/daily/components/OutfitBoard';
 import { buildDailyOutfitFromMuse } from '@/features/daily/dailyStore';
 import { buildRecentOutfits } from '@/features/daily/recentOutfits';
 import type { DailyOutfitData } from '@/features/daily/types';
@@ -15,7 +16,7 @@ import type { DayKey } from '../dates';
 import { fetchDayWeather } from '../dayWeather';
 import { withClosetPhotos } from '../outfits';
 import type { OutfitInput } from '../types';
-import { ButtonRow, PieceNames, SheetButton, SheetNote } from './SheetKit';
+import { PieceNames, SheetButton, SheetNote } from './SheetKit';
 
 const OCCASIONS = [
   { label: 'Casual', value: 'casual' },
@@ -110,26 +111,20 @@ export function MuseDayPlanner({
   return (
     <>
       <View style={styles.chips}>
-        {OCCASIONS.map((item) => {
-          const selected = item.value === occasion;
-          return (
-            <Pressable
-              key={item.value}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              onPress={() => setOccasion(item.value)}
-              style={[styles.chip, selected && styles.chipOn]}>
-              <Text style={[styles.chipText, selected && styles.chipTextOn]}>{item.label}</Text>
-            </Pressable>
-          );
-        })}
+        {OCCASIONS.map((item) => (
+          <Chip
+            key={item.value}
+            label={item.label}
+            on={item.value === occasion}
+            onPress={() => setOccasion(item.value)}
+          />
+        ))}
       </View>
 
       {!current ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={Colors.light.primary} />
-          <Text style={styles.loadingText}>Muse is putting looks together…</Text>
-        </View>
+        <LitBox shelf>
+          <HookLoader onIvory body="Muse is putting looks together" style={styles.loading} />
+        </LitBox>
       ) : current.error ? (
         <>
           <SheetNote title="Couldn’t reach Muse" body={current.error} />
@@ -137,38 +132,34 @@ export function MuseDayPlanner({
         </>
       ) : option ? (
         <>
-          <OutfitCollage pieces={pieces} size="full" />
+          <OutfitBoard pieces={pieces} height={320} />
           <Text style={styles.reason}>{option.reason}</Text>
           <Text style={styles.weather}>{current.weatherNote}</Text>
+          <SheetButton
+            kind="primary"
+            label="Use this"
+            busy={busy}
+            onPress={() =>
+              onUse({
+                pieces: option.pieces,
+                occasion: option.occasion,
+                recommendationId: option.recommendationId,
+                outfitId: option.outfitId,
+              })
+            }
+          />
+          <SheetButton
+            label={
+              current.options.length > 1
+                ? `Show me another (${current.index + 1} of ${current.options.length})`
+                : 'No other looks'
+            }
+            disabled={busy || current.options.length < 2}
+            onPress={() =>
+              setResult({ ...current, index: (current.index + 1) % current.options.length })
+            }
+          />
           <PieceNames pieces={pieces} />
-          <ButtonRow>
-            <SheetButton
-              half
-              kind="primary"
-              label="Use this"
-              busy={busy}
-              onPress={() =>
-                onUse({
-                  pieces: option.pieces,
-                  occasion: option.occasion,
-                  recommendationId: option.recommendationId,
-                  outfitId: option.outfitId,
-                })
-              }
-            />
-            <SheetButton
-              half
-              label={
-                current.options.length > 1
-                  ? `Try another (${current.index + 1}/${current.options.length})`
-                  : 'No other looks'
-              }
-              disabled={busy || current.options.length < 2}
-              onPress={() =>
-                setResult({ ...current, index: (current.index + 1) % current.options.length })
-              }
-            />
-          </ButtonRow>
         </>
       ) : (
         <SheetNote
@@ -182,19 +173,7 @@ export function MuseDayPlanner({
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', gap: 8 },
-  chip: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  chipOn: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-  chipText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  chipTextOn: { color: Colors.light.onPrimary },
-  loading: { alignItems: 'center', gap: 12, paddingVertical: 72 },
-  loadingText: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
-  reason: { fontFamily: Typeface.body, fontSize: 15, lineHeight: 22, color: Colors.light.text },
-  weather: { fontFamily: Typeface.body, fontSize: 13, lineHeight: 19, color: Colors.light.textSecondary },
+  loading: { height: 376 },
+  reason: { ...Type.body, color: Closet.muted },
+  weather: { ...Type.small, color: Closet.muted },
 });

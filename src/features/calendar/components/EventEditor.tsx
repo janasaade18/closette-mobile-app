@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { BrassSwitch, ClosetField } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
 import { authErrorMessage } from '@/features/auth/userProfile';
 
 import { dayTitle, type DayKey } from '../dates';
@@ -69,58 +70,48 @@ export function EventEditor({
 
   return (
     <>
-      <View style={styles.card}>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          maxLength={MAX_EVENT_TITLE}
-          autoFocus={!event}
-          returnKeyType="done"
-          accessibilityLabel="Event title"
-          placeholder="Maya’s wedding"
-          placeholderTextColor={Colors.light.textSecondary}
-          style={styles.input}
-        />
-        <View style={[styles.row, styles.line]}>
-          <View style={styles.copy}>
-            <Text style={styles.label}>Important</Text>
-            <Text style={styles.hint}>
-              {remindersOff
-                ? 'Event reminders are off in Settings'
-                : 'Remind me the evening before'}
-            </Text>
-          </View>
-          <Switch
-            accessibilityLabel="Important"
-            value={important}
-            onValueChange={setImportant}
-            trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }}
-            thumbColor={Colors.light.onPrimary}
-            ios_backgroundColor={Colors.light.outlineBlue}
+      <ClosetField
+        label="Event title"
+        onIvory
+        value={title}
+        onChangeText={setTitle}
+        maxLength={MAX_EVENT_TITLE}
+        autoFocus={!event}
+        returnKeyType="done"
+        placeholder="Maya’s wedding"
+      />
+      <View style={styles.field}>
+        <Text style={styles.fieldLabel}>Day</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Day, ${dayTitle(day)}`}
+          accessibilityState={{ expanded: pickingDay, disabled: !event }}
+          disabled={!event}
+          onPress={() => setPickingDay(!pickingDay)}
+          style={styles.dayBox}>
+          <Text style={styles.dayText}>{dayTitle(day)}</Text>
+          {event ? <Text style={styles.change}>{pickingDay ? 'Close' : 'Change'}</Text> : null}
+        </Pressable>
+        {pickingDay ? (
+          <DayPicker
+            day={day}
+            onPick={(next) => {
+              setDay(next);
+              setPickingDay(false);
+            }}
           />
-        </View>
-        {event ? (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Day, ${dayTitle(day)}`}
-              accessibilityState={{ expanded: pickingDay }}
-              onPress={() => setPickingDay(!pickingDay)}
-              style={[styles.row, styles.line]}>
-              <Text style={styles.label}>Day</Text>
-              <Text style={styles.value}>{dayTitle(day)}</Text>
-            </Pressable>
-            {pickingDay ? (
-              <DayPicker
-                day={day}
-                onPick={(next) => {
-                  setDay(next);
-                  setPickingDay(false);
-                }}
-              />
-            ) : null}
-          </>
         ) : null}
+      </View>
+      <View style={styles.row}>
+        <View style={styles.copy}>
+          <Text style={styles.label}>Important</Text>
+          <Text style={styles.hint}>
+            {remindersOff
+              ? 'Marks the day with a star. Reminders are off in your profile'
+              : 'Marks the day with a star and reminds you the evening before'}
+          </Text>
+        </View>
+        <BrassSwitch label="Important" value={important} onValueChange={setImportant} />
       </View>
       <SheetButton
         kind="primary"
@@ -143,28 +134,23 @@ export function EventEditor({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  input: {
-    minHeight: 56,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 17,
-    color: Colors.light.primary,
-  },
-  row: {
-    minHeight: 56,
+  field: { gap: 7 },
+  fieldLabel: { ...Type.smallBold, color: Closet.mutedInk },
+  dayBox: {
+    minHeight: 48,
+    borderRadius: 12,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 10,
+    backgroundColor: Closet.paper,
+    borderWidth: 1.25,
+    borderColor: Closet.linen,
   },
-  line: { borderTopWidth: 1, borderTopColor: Colors.light.border },
+  dayText: { ...Type.body, color: Closet.ink },
+  change: { ...Type.smallBold, color: Closet.brassInk },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
   copy: { flex: 1, gap: 1 },
-  label: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  hint: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  value: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.primary },
+  label: { ...Type.label, color: Closet.ink },
+  hint: { ...Type.small, color: Closet.mutedInk },
 });
