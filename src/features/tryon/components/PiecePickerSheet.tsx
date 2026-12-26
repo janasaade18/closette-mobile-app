@@ -1,8 +1,6 @@
 import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Modal,
   Pressable,
@@ -12,7 +10,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { HookLoader, SheetHandle, SheetHeading } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { formatPrice } from '@/features/catalog/types';
 import type { CatalogProduct } from '@/features/catalog/types';
 import type { ClosetGarment } from '@/features/closet/types';
@@ -55,12 +54,10 @@ export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, o
 
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.sheet, { paddingTop: Math.max(insets.top, 12) }]}>
+      <View style={styles.sheet}>
         <View style={styles.toolbar}>
-          <Text style={styles.title}>Choose a {title}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}>
-            <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={16} tintColor={Colors.light.primary} />
-          </Pressable>
+          <SheetHandle />
+          <SheetHeading title={`Choose a ${title}`} onClose={onClose} />
         </View>
 
         <View style={styles.tabs}>
@@ -75,7 +72,7 @@ export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, o
                 onPress={() => setTab(value)}
                 style={[styles.tab, active && styles.tabActive]}>
                 <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                  {value === 'closet' ? 'My closet' : 'Shop'} · {count}
+                  {value === 'closet' ? 'My closet' : 'Shop'} ({count})
                 </Text>
               </Pressable>
             );
@@ -84,7 +81,7 @@ export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, o
 
         {loading ? (
           <View style={styles.center}>
-            <ActivityIndicator color={Colors.light.primary} />
+            <HookLoader onIvory />
           </View>
         ) : (
           <FlatList
@@ -113,8 +110,9 @@ export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, o
                   accessibilityLabel={`Choose ${item.name}`}
                   accessibilityState={{ selected }}
                   onPress={() => onSelect(item)}
-                  style={({ pressed }) => [styles.item, selected && styles.itemSelected, pressed && styles.pressed]}>
-                  <View style={styles.itemArt}>
+                  style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
+                  <View style={[styles.itemArt, selected && styles.itemSelected]}>
+                    <View style={styles.light} />
                     {item.imageUrl ? (
                       <Image source={{ uri: item.imageUrl }} style={styles.itemImage} contentFit="contain" transition={120} />
                     ) : null}
@@ -124,7 +122,7 @@ export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, o
                   </Text>
                   {item.source === 'shop' ? (
                     <Text numberOfLines={1} style={styles.itemMeta}>
-                      {[item.brandName, formatPrice(item.price)].filter(Boolean).join(' · ')}
+                      {[item.brandName, formatPrice(item.price)].filter(Boolean).join(', ')}
                     </Text>
                   ) : null}
                 </Pressable>
@@ -138,58 +136,40 @@ export function PiecePickerSheet({ slot, closet, catalog, loading, selectedId, o
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: Colors.light.canvas },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: PageGutter,
-    paddingVertical: 12,
-  },
-  title: { fontFamily: Typeface.display, fontSize: 22, color: Colors.light.primary },
-  close: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
+  sheet: { flex: 1, backgroundColor: Closet.lining },
+  toolbar: { paddingHorizontal: PageGutter, gap: 16, paddingBottom: 14 },
   tabs: {
     flexDirection: 'row',
     marginHorizontal: PageGutter,
+    height: 44,
     padding: 4,
-    borderRadius: 14,
-    backgroundColor: Colors.light.softBlue,
-    gap: 4,
+    borderRadius: 22,
+    backgroundColor: Closet.linen,
   },
-  tab: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
-  tabActive: { backgroundColor: Colors.light.backgroundElement },
-  tabText: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
-  tabTextActive: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
-  grid: { paddingHorizontal: PageGutter, paddingTop: 16, gap: 12 },
-  row: { gap: 12 },
-  item: {
-    flex: 1 / 3,
-    padding: 8,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-    backgroundColor: Colors.light.backgroundElement,
-    gap: 4,
-  },
-  itemSelected: { borderColor: Colors.light.primary },
-  pressed: { opacity: 0.8 },
+  tab: { flex: 1, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  tabActive: { backgroundColor: Closet.ink },
+  tabText: { ...Type.smallBold, color: Closet.ink },
+  tabTextActive: { color: Closet.ivory },
+  grid: { paddingHorizontal: PageGutter, paddingTop: 18, gap: 16 },
+  row: { gap: 14 },
+  item: { width: '30.6%', gap: 2 },
   itemArt: {
-    aspectRatio: 3 / 4,
-    borderRadius: 10,
-    backgroundColor: Colors.light.canvas,
+    height: 112,
+    borderRadius: 14,
+    padding: 10,
+    marginBottom: 5,
     overflow: 'hidden',
+    backgroundColor: Closet.paper,
+    borderWidth: 1.25,
+    borderColor: Closet.linen,
   },
+  itemSelected: { borderWidth: 2.5, borderColor: Closet.ink },
+  light: { position: 'absolute', top: 0, right: 0, left: 0, height: 22, ...Surface.light },
+  pressed: { opacity: 0.8 },
   itemImage: { width: '100%', height: '100%' },
-  itemName: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: Colors.light.text },
-  itemMeta: { fontFamily: Typeface.body, fontSize: 11, color: Colors.light.textSecondary },
+  itemName: { ...Type.tiny, color: Closet.ink },
+  itemMeta: { ...Type.tiny, color: Closet.mutedInk },
   center: { paddingVertical: 48, paddingHorizontal: 24, alignItems: 'center', gap: 6 },
-  emptyTitle: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary, textAlign: 'center' },
-  emptyText: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary, textAlign: 'center' },
+  emptyTitle: { ...Type.headingSmall, color: Closet.ink, textAlign: 'center' },
+  emptyText: { ...Type.small, color: Closet.mutedInk, textAlign: 'center' },
 });

@@ -8,6 +8,7 @@ export default function SignUpRoute() {
     <SignUpScreen
       onComplete={(nextRoute) => router.replace(nextRoute as Href)}
       onSignIn={() => router.replace('/sign-in')}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/sign-in'))}
     />
   );
 }

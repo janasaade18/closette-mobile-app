@@ -1,7 +1,8 @@
 import { Fragment } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { ClosetButton } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
 import { OutfitSheet } from '@/features/calendar/components/SheetKit';
 import { formatCurrency, orderName } from '@/features/orders/ordersApi';
 import type { Receipt } from '@/features/orders/receipt';
@@ -35,9 +36,8 @@ export function ReceiptSheet({ receipt, onClose }: { receipt: Receipt; onClose: 
   const customer = orders[0];
   return (
     <OutfitSheet title="Receipt" onClose={onClose}>
-      <View style={styles.card}>
+      <View style={styles.page}>
         <View style={styles.head}>
-          <Text style={styles.wordmark}>Closette</Text>
           <Text style={styles.total}>{money(totalCents)}</Text>
           <Text style={styles.muted}>Paid {paidText(receipt.paidAt)}</Text>
         </View>
@@ -57,7 +57,7 @@ export function ReceiptSheet({ receipt, onClose }: { receipt: Receipt; onClose: 
                       REFUND_TEXT[order.paymentStatus],
                     ]
                       .filter(Boolean)
-                      .join(' · ') || 'Qty 1'}
+                      .join(', ') || 'Qty 1'}
                   </Text>
                 </View>
                 <Text style={styles.rowValue}>{formatCurrency(order.totalAmount)}</Text>
@@ -84,43 +84,25 @@ export function ReceiptSheet({ receipt, onClose }: { receipt: Receipt; onClose: 
         </View>
 
         <Text style={styles.testNote}>Test payment, no real money</Text>
+        <ClosetButton label="Done" kind="navy" onPress={onClose} />
       </View>
     </OutfitSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    padding: 20,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.backgroundElement,
-    gap: 18,
-  },
-  head: { alignItems: 'center', gap: 4, paddingVertical: 8 },
-  wordmark: { fontFamily: Typeface.display, fontSize: 18, color: Colors.light.primary },
-  total: { fontFamily: Typeface.display, fontSize: 38, color: Colors.light.primary },
-  muted: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  block: { gap: 12, paddingTop: 18, borderTopWidth: 1, borderColor: Colors.light.border },
-  brand: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.textSecondary },
+  page: { gap: 18 },
+  head: { alignItems: 'center', gap: 4, paddingBottom: 6 },
+  total: { ...Type.display, fontSize: 46, lineHeight: 56, color: Closet.ink },
+  muted: { ...Type.small, color: Closet.mutedInk },
+  block: { gap: 12, paddingTop: 18, borderTopWidth: 1, borderColor: Closet.linen },
+  brand: { ...Type.smallBold, color: Closet.brassInk },
   nextBrand: { marginTop: 6 },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
   item: { flex: 1, gap: 2, minWidth: 0 },
-  itemName: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  rowLabel: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
-  rowValue: {
-    flexShrink: 1,
-    textAlign: 'right',
-    fontFamily: Typeface.body,
-    fontSize: 14,
-    color: Colors.light.primary,
-  },
-  strong: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  testNote: {
-    textAlign: 'center',
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-  },
+  itemName: { ...Type.label, color: Closet.ink },
+  rowLabel: { ...Type.body, color: Closet.mutedInk },
+  rowValue: { flexShrink: 1, textAlign: 'right', ...Type.body, color: Closet.ink },
+  strong: { ...Type.label, color: Closet.ink },
+  testNote: { textAlign: 'center', ...Type.small, color: Closet.mutedInk },
 });

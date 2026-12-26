@@ -1,27 +1,16 @@
-import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { COMPATIBLE_PHOTO } from '@/lib/photoPicker';
-import { Colors, Typeface } from '@/constants/theme';
+import { ClosetField } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { avatarImageUrl, uploadAvatar } from '@/features/catalog/api';
-import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
+import { COMPATIBLE_PHOTO } from '@/lib/photoPicker';
+import OnboardingStep from '@/onboarding/components/OnboardingStep';
 import PreferenceChip from '@/onboarding/components/PreferenceChip';
-import PrimaryButton from '@/onboarding/components/PrimaryButton';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 const GENDERS = ['Male', 'Female', 'Non-binary', 'Prefer not to say'];
@@ -136,72 +125,62 @@ export default function BasicInfoScreen({
   const previewUri = pendingLocalUri ?? photoUri;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <StatusBar style="dark" />
-      <OnboardingHeader
-        step={1}
-        title="Let's meet you"
-        subtitle="Name, gender, and city — Muse uses these from day one for weather and shop picks."
-        onBack={onBack}
-        onSignOut={onSignOut}
-      />
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        <View style={styles.avatarWrap}>
-          <View style={styles.avatar}>
-            {previewUri ? (
-              <Image source={{ uri: previewUri }} style={styles.photo} />
-            ) : (
-              <View style={styles.camera}>
-                <View style={styles.cameraBody} />
-                <View style={styles.cameraLens} />
-              </View>
-            )}
-            {uploadingPhoto ? (
-              <View style={styles.uploadOverlay}>
-                <ActivityIndicator color={Colors.light.onPrimary} />
-              </View>
-            ) : null}
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Choose profile photo"
-            disabled={uploadingPhoto}
-            style={styles.addPhoto}
-            onPress={() => {
-              void pickPhoto();
-            }}>
-            <Text style={styles.addPhotoText}>+</Text>
-          </Pressable>
+    <OnboardingStep
+      step={1}
+      title="Let’s get to know you"
+      subtitle="Muse uses these from day one for weather and shop picks."
+      action={uploadingPhoto ? 'Uploading photo…' : 'Continue'}
+      onAction={handleContinue}
+      actionDisabled={!trimmedName || uploadingPhoto}
+      onBack={onBack}
+      onSignOut={onSignOut}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Choose profile photo"
+        disabled={uploadingPhoto}
+        onPress={() => {
+          void pickPhoto();
+        }}
+        style={styles.photoRow}>
+        <View style={styles.avatar}>
+          {previewUri ? (
+            <Image source={{ uri: previewUri }} style={styles.photo} />
+          ) : (
+            <SymbolView
+              name={{ ios: 'camera', android: 'add_a_photo', web: 'add_a_photo' }}
+              size={26}
+              tintColor={Closet.brassLight}
+            />
+          )}
+          {uploadingPhoto ? (
+            <View style={styles.uploadOverlay}>
+              <ActivityIndicator color={Closet.ivory} />
+            </View>
+          ) : null}
         </View>
+        <Text style={styles.photoText}>{previewUri ? 'Change photo' : 'Choose profile photo'}</Text>
+      </Pressable>
 
-        {uploadError ? (
-          <View style={styles.uploadErrorRow}>
-            <Text style={styles.errorText}>{uploadError}</Text>
-            {pendingLocalUri ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void performUpload(pendingLocalUri);
-                }}
-                style={styles.retryBtn}>
-                <Text style={styles.retryBtnText}>Retry upload</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
+      {uploadError ? (
+        <View style={styles.uploadErrorRow}>
+          <Text style={styles.errorText}>{uploadError}</Text>
+          {pendingLocalUri ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => {
+                void performUpload(pendingLocalUri);
+              }}>
+              <Text style={styles.photoText}>Try again</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
-        <Text style={styles.label}>Your name *</Text>
-        <TextInput
-          style={styles.input}
+      <View style={styles.fields}>
+        <ClosetField
+          label="Your name"
           placeholder="Layla"
-          placeholderTextColor={Colors.light.textSecondary}
           value={name}
           onChangeText={(value) => {
             setName(value);
@@ -210,161 +189,56 @@ export default function BasicInfoScreen({
             }
           }}
           autoCapitalize="words"
+          error={nameError}
         />
-        {nameError ? <Text style={styles.errorText}>{nameError}</Text> : null}
-
-        <Text style={styles.label}>City</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Beirut"
-          placeholderTextColor={Colors.light.textSecondary}
-          value={location}
-          onChangeText={setLocation}
-        />
-
-        <Text style={styles.label}>Gender</Text>
-        <View style={styles.chips}>
-          {GENDERS.map((option) => (
-            <PreferenceChip
-              key={option}
-              label={option}
-              selected={gender === option}
-              onPress={() => setGender(option)}
-            />
-          ))}
+        <ClosetField label="City" placeholder="Beirut" value={location} onChangeText={setLocation} />
+        <View style={styles.gender}>
+          <Text style={styles.genderTitle}>Gender</Text>
+          <View style={styles.chips}>
+            {GENDERS.map((option) => (
+              <PreferenceChip
+                key={option}
+                label={option}
+                selected={gender === option}
+                onPress={() => setGender(option)}
+              />
+            ))}
+          </View>
         </View>
-      </ScrollView>
-
-      <PrimaryButton
-        title={uploadingPhoto ? 'Uploading photo…' : 'Continue'}
-        onPress={handleContinue}
-        disabled={!trimmedName || uploadingPhoto}
-      />
-    </KeyboardAvoidingView>
+      </View>
+    </OnboardingStep>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: 24,
-    paddingTop: 54,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  content: {
-    paddingBottom: 24,
-    alignItems: 'stretch',
-  },
-  avatarWrap: {
-    alignSelf: 'center',
-    marginTop: 12,
-    marginBottom: 14,
-  },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 16, alignSelf: 'flex-start' },
   avatar: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    backgroundColor: Colors.light.bubble,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    backgroundColor: Closet.panel,
+    borderWidth: 1.5,
+    borderColor: Closet.brass,
   },
-  photo: {
-    width: 112,
-    height: 112,
-  },
+  photo: { width: 84, height: 84 },
   uploadOverlay: {
     position: 'absolute',
     top: 0,
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(27, 58, 95, 0.55)',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Closet.scrim,
   },
-  camera: {
-    width: 36,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cameraBody: {
-    width: 34,
-    height: 24,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: Colors.light.primary,
-  },
-  cameraLens: {
-    position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 2,
-    borderColor: Colors.light.primary,
-  },
-  addPhoto: {
-    position: 'absolute',
-    right: 0,
-    bottom: 4,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.light.sand,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addPhotoText: {
-    fontSize: 20,
-    lineHeight: 22,
-    color: Colors.light.primary,
-    fontFamily: Typeface.displayMedium,
-  },
-  uploadErrorRow: {
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  retryBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: Colors.light.primary,
-  },
-  retryBtnText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-  },
-  errorText: {
-    color: Colors.light.rust,
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    marginTop: 6,
-  },
-  label: {
-    fontSize: 13,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    marginBottom: 8,
-    marginTop: 16,
-  },
-  input: {
-    height: 54,
-    borderRadius: 27,
-    paddingHorizontal: 18,
-    fontSize: 16,
-    fontFamily: Typeface.body,
-    color: Colors.light.text,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
+  photoText: { ...Type.label, color: Closet.brass },
+  uploadErrorRow: { gap: 8, marginTop: 12 },
+  errorText: { ...Type.small, color: Closet.rust },
+  fields: { gap: 22, marginTop: 24 },
+  gender: { gap: 12 },
+  genderTitle: { ...Type.headingSmall, color: Closet.ivory },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
 });

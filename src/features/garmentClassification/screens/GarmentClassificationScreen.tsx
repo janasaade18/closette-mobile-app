@@ -1,8 +1,7 @@
-import { Image as ExpoImage } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Image,
   Pressable,
@@ -14,8 +13,18 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import {
+  Chip,
+  ClosetButton,
+  HookLoader,
+  IconButton,
+  Icons,
+  LitBox,
+  TopBar,
+} from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
+import { OutfitSheet } from '@/features/calendar/components/SheetKit';
 import { cutoutTips, newSaveId, saveGarmentToCloset } from '@/features/closet/services/closetApi';
 import {
   PATTERN_OPTIONS,
@@ -35,7 +44,6 @@ import {
 } from '@/features/garmentClassification/services/garmentClassificationApi';
 import {
   FAMILY_ORDER,
-  colorLabel,
   familySwatch,
   readColor,
   readGarmentColors,
@@ -47,8 +55,6 @@ import {
   UNKNOWN_PATTERN_COPY,
   UNKNOWN_TEXTURE_COPY,
 } from '@/features/closet/utils/closetOrganize';
-
-const LIGHTING_RED = '#D93025';
 
 /**
  * JPEG quality for garment photos. The server shrinks them to 2048 px and saves
@@ -87,16 +93,16 @@ function confirmedLabel(
 function lookPatternCopy(id: string | null | undefined) {
   const trimmed = id?.trim();
   if (!trimmed || trimmed.toLowerCase() === 'unknown') return UNKNOWN_PATTERN_COPY;
-  return `Pattern ${displayName(trimmed)}`;
+  return displayName(trimmed);
 }
 
 function lookTextureCopy(id: string | null | undefined) {
   const trimmed = id?.trim();
   if (!trimmed || trimmed.toLowerCase() === 'unknown') return UNKNOWN_TEXTURE_COPY;
-  return `Texture ${displayName(trimmed)}`;
+  return displayName(trimmed);
 }
 
-const LIGHTING_INFO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7.25" stroke="${Colors.light.warningText}" stroke-width="1.5"/><path d="M9 8.2v4" stroke="${Colors.light.warningText}" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="5.6" r="0.9" fill="${Colors.light.warningText}"/></svg>`;
+type Detail = 'category' | 'type' | 'pattern' | 'texture';
 
 interface GarmentClassificationScreenProps {
   onBack?: () => void;
@@ -139,6 +145,8 @@ export default function GarmentClassificationScreen({
   onBack,
 }: GarmentClassificationScreenProps) {
   const insets = useSafeAreaInsets();
+  /** Which list is open to change what Closette read. */
+  const [editing, setEditing] = useState<Detail | null>(null);
   const { user } = useAuth();
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(
@@ -427,349 +435,240 @@ export default function GarmentClassificationScreen({
 
   const canSort = Boolean(imageUri) && !isAnalyzing && !lightingBad;
   const showConfirm = Boolean(result) && Boolean(selected) && lightingOk;
-  const sortLabel = isAnalyzing
-    ? 'Sorting…'
-    : lightingBad
-      ? 'Retake in better light'
-      : imageUri
-        ? 'Sort this piece'
-        : 'Take a photo first';
+  const typeName = displayName(selected?.subcategory ?? result?.subcategory);
+  const patternId = editedPattern ?? appearanceGarment?.pattern?.primary;
+  const textureId = editedTexture ?? appearanceGarment?.texture?.primary;
 
-  // When lighting fails, the button becomes a shortcut to retake the photo.
-  const canPressSort = canSort || lightingBad;
-
-  const primaryCta = showConfirm ? (
-    <Pressable
-      style={[styles.sortButton, isSaving && styles.sortButtonDisabled]}
-      onPress={confirmSelection}
-      disabled={isSaving}>
-      <Text style={styles.sortButtonText}>
-        {isSaving ? 'Saving to closet…' : 'Save to closet'}
-      </Text>
-    </Pressable>
-  ) : (
-    <Pressable
-      style={[styles.sortButton, !canPressSort && styles.sortButtonDisabled]}
-      onPress={lightingBad ? takePhoto : analyzeGarment}
-      disabled={!canPressSort}>
-      <Text style={[styles.sortButtonText, !canPressSort && styles.sortButtonTextDisabled]}>
-        {sortLabel}
-      </Text>
-    </Pressable>
-  );
+  const details: Record<
+    Detail,
+    { label: string; value: string; options: { id: string; name: string }[]; picked?: string | null; pick: (id: string) => void }
+  > = {
+    category: {
+      label: 'Category',
+      value: taxonomyGroups.find((group) => group.id === selected?.category)?.name ?? 'Choose',
+      options: taxonomyGroups.map((group) => ({ id: group.id, name: group.name })),
+      picked: selected?.category,
+      pick: selectCategory,
+    },
+    type: {
+      label: 'Type',
+      value: selected ? displayName(selected.subcategory) : 'Choose',
+      options: typeOptions.map((id) => ({ id, name: displayName(id) })),
+      picked: selected?.subcategory,
+      pick: (id) =>
+        setSelected((current) =>
+          current ? { ...current, subcategory: id } : { category: result?.category ?? 'tops', subcategory: id },
+        ),
+    },
+    pattern: {
+      label: 'Pattern',
+      value: lookPatternCopy(patternId),
+      options: PATTERN_OPTIONS.map((id) => ({ id, name: displayName(id) })),
+      picked: editedPattern,
+      pick: setEditedPattern,
+    },
+    texture: {
+      label: 'Texture',
+      value: lookTextureCopy(textureId),
+      options: TEXTURE_OPTIONS.map((id) => ({ id, name: displayName(id) })),
+      picked: editedTexture,
+      pick: setEditedTexture,
+    },
+  };
+  const boxes: Detail[] = appearanceGarment
+    ? ['category', 'type', 'pattern', 'texture']
+    : ['category', 'type'];
+  const open = editing ? details[editing] : null;
 
   return (
-    <View
-      style={[
-        styles.screen,
-        {
-          paddingTop: Math.max(insets.top, 24) + 12,
-          paddingBottom: Math.max(insets.bottom, 16),
-        },
-      ]}>
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={onBack}
-          disabled={!onBack}
-          hitSlop={8}
-          style={styles.back}>
-          <Text style={styles.backIcon}>{onBack ? '‹' : ''}</Text>
-        </Pressable>
-      </View>
+    <View style={[styles.room, { paddingTop: Math.max(insets.top, 24) }]}>
+      <TopBar
+        title="Add a piece"
+        onBack={onBack}
+        close
+        right={
+          imageUri ? (
+            <>
+              <IconButton
+                icon={{ ios: 'photo', android: 'photo_library', web: 'photo_library' }}
+                label="Choose another photo from the gallery"
+                disabled={isSaving}
+                onPress={() => void pickImage()}
+              />
+              <IconButton
+                icon={{ ios: 'camera', android: 'photo_camera', web: 'photo_camera' }}
+                label="Take another photo"
+                disabled={isSaving}
+                onPress={() => void takePhoto()}
+              />
+            </>
+          ) : null
+        }
+      />
 
       <ScrollView
-        style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Add a piece</Text>
-        <Text style={styles.subtitle}>
-          Photograph one garment, or pick it from your gallery. Closette names the
-          category and type.
-        </Text>
-
-        <View style={styles.actions}>
-          <Pressable style={styles.photoButton} onPress={takePhoto}>
-            <Text style={styles.photoButtonText}>Take photo</Text>
-          </Pressable>
-          <Pressable style={styles.galleryButton} onPress={pickImage}>
-            <Text style={styles.galleryButtonText}>Gallery</Text>
-          </Pressable>
-        </View>
-
-        <View
-          style={[styles.frame, lightingBad && styles.frameBadLight]}
-          onLayout={(event) => {
-            const { width, height } = event.nativeEvent.layout;
-            setFrameLayout({ width, height });
-          }}>
-          {imageUri ? (
-            <>
-              <Image source={{ uri: imageUri }} style={styles.image} resizeMode="contain" />
-              {result?.bbox && imageSize ? (
-                <BBoxOverlay
-                  bbox={result.bbox}
-                  imageWidth={imageSize.width}
-                  imageHeight={imageSize.height}
-                  frameWidth={frameLayout.width || 1}
-                  frameHeight={frameLayout.height || 320}
+        <LitBox rail={!imageUri} shelf style={lightingBad && styles.badLight}>
+          <View
+            style={styles.frame}
+            onLayout={(event) => {
+              const { width, height } = event.nativeEvent.layout;
+              setFrameLayout({ width, height });
+            }}>
+            {imageUri ? (
+              <>
+                <Image source={{ uri: imageUri }} style={styles.image} resizeMode="contain" />
+                {result?.bbox && imageSize ? (
+                  <BBoxOverlay
+                    bbox={result.bbox}
+                    imageWidth={imageSize.width}
+                    imageHeight={imageSize.height}
+                    frameWidth={frameLayout.width || 1}
+                    frameHeight={frameLayout.height || 320}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <View style={styles.placeholder}>
+                <SymbolView name={Icons.hanger} size={84} tintColor={Closet.brass} />
+                <Text style={styles.placeholderText}>Your photo will show up here</Text>
+              </View>
+            )}
+            {isAnalyzing ? (
+              <View style={styles.reading}>
+                <HookLoader
+                  onIvory
+                  title="Reading the garment…"
+                  body="Naming it and finding its colors"
+                  style={styles.readingInside}
                 />
-              ) : null}
-            </>
-          ) : (
-            <View style={styles.placeholder}>
-              <View style={styles.placeholderMark} />
-              <Text style={styles.placeholderText}>Your photo will show up here</Text>
-            </View>
-          )}
-          {isAnalyzing ? (
-            <View style={styles.loadingOverlay}>
-              <ActivityIndicator color={Colors.light.onPrimary} size="large" />
-              <Text style={styles.loadingText}>Reading the garment…</Text>
-            </View>
-          ) : null}
-        </View>
+              </View>
+            ) : null}
+          </View>
+        </LitBox>
+
+        {!imageUri ? (
+          <>
+            <Text style={styles.tip}>
+              Photograph one garment in good light, laid flat or on a hanger. Closette names it for you.
+            </Text>
+            <ClosetButton
+              label="Take photo"
+              icon={{ ios: 'camera', android: 'photo_camera', web: 'photo_camera' }}
+              onPress={() => void takePhoto()}
+            />
+            <ClosetButton label="Choose from gallery" kind="line" onPress={() => void pickImage()} />
+          </>
+        ) : null}
 
         {lightingWarn && lighting ? (
-          <View style={styles.warnCard}>
-            <ExpoImage
-              source={{
-                uri: `data:image/svg+xml;utf8,${encodeURIComponent(LIGHTING_INFO_SVG)}`,
-              }}
-              style={styles.warnIcon}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
-            <Text style={styles.warnText}>{lighting.guidance}</Text>
+          <View style={styles.note}>
+            <Text style={styles.noteText}>{lighting.guidance}</Text>
             <Pressable
-              onPress={takePhoto}
-              style={styles.warnRetake}
               accessibilityRole="button"
-              accessibilityLabel="Retake photo">
-              <Text style={styles.warnRetakeText}>Retake</Text>
+              accessibilityLabel="Retake photo"
+              hitSlop={8}
+              onPress={() => void takePhoto()}>
+              <Text style={styles.link}>Retake</Text>
             </Pressable>
           </View>
         ) : null}
 
-        <View style={styles.ctaInline}>{primaryCta}</View>
-
         {lightingBad && lighting ? (
-          <View style={styles.lightCard}>
-            <Text style={styles.lightTitle}>Lighting is too poor</Text>
-            <Text style={styles.lightBody}>{lighting.guidance}</Text>
-            <Text style={styles.lightHint}>
-              Retake the photo or pick another one. Closette won&apos;t read a badly lit photo
-              because it skews the type and color.
+          <View style={styles.problem}>
+            <Text style={styles.problemTitle}>It’s too dark to read</Text>
+            <Text style={styles.problemText}>{lighting.guidance}</Text>
+            <Text style={styles.problemText}>
+              Bad light makes Closette get the type and color wrong, so take it again or pick another photo.
             </Text>
           </View>
         ) : null}
 
         {error ? (
-          <View style={styles.errorCard}>
-            <Text style={styles.errorTitle}>Could not classify</Text>
-            <Text style={styles.errorBody}>{error}</Text>
+          <View style={styles.problem}>
+            <Text style={styles.problemTitle}>Could not read this photo</Text>
+            <Text style={styles.problemText}>{error}</Text>
           </View>
         ) : null}
 
         {result ? (
-          <View style={styles.resultCard}>
-            <View style={styles.statusRow}>
-              <Text style={styles.statusPill}>{result.status.toUpperCase()}</Text>
-              {result.confidence != null ? (
-                <Text style={styles.confidenceText}>
-                  {Math.round(result.confidence * 100)}% sure
+          <>
+            <View style={styles.found}>
+              <SymbolView name={Icons.sparkles} size={20} tintColor={Closet.brassLight} />
+              <Text style={styles.foundText}>
+                <Text style={styles.foundName}>
+                  {shownColor ? `${shadeLabel(shownColor.name)} ${typeName.toLowerCase()}` : typeName}
                 </Text>
-              ) : null}
-            </View>
-
-            <Text style={styles.resultTitle}>
-              {displayName(selected?.subcategory ?? result.subcategory)}
-            </Text>
-            <Text style={styles.resultBody}>
-              Edit anything Closette got wrong — corrections teach the model.
-              {result.reason ? ` · ${result.reason.replace(/_/g, ' ')}` : ''}
-            </Text>
-            <Text style={styles.statusCopy}>{statusCopy(result)}</Text>
-
-            <View style={styles.editBlock}>
-              <Text style={styles.editLabel}>Category</Text>
-              <View style={styles.editRow}>
-                {taxonomyGroups.map((group) => {
-                  const active = selected?.category === group.id;
-                  return (
-                    <Pressable
-                      key={group.id}
-                      onPress={() => selectCategory(group.id)}
-                      style={[styles.editChip, active && styles.editChipActive]}>
-                      <Text
-                        style={[
-                          styles.editChipText,
-                          active && styles.editChipTextActive,
-                        ]}>
-                        {group.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.editBlock}>
-              <Text style={styles.editLabel}>Type</Text>
-              <View style={styles.editRow}>
-                {typeOptions.map((typeId) => {
-                  const active = selected?.subcategory === typeId;
-                  return (
-                    <Pressable
-                      key={typeId}
-                      onPress={() =>
-                        setSelected((current) =>
-                          current
-                            ? { ...current, subcategory: typeId }
-                            : { category: result.category ?? 'tops', subcategory: typeId },
-                        )
-                      }
-                      style={[styles.editChip, active && styles.editChipActive]}>
-                      <Text
-                        style={[
-                          styles.editChipText,
-                          active && styles.editChipTextActive,
-                        ]}>
-                        {displayName(typeId)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                {result.confidence != null ? `, ${Math.round(result.confidence * 100)}% sure` : ''}
+                {'. '}
+                {result.status === 'success' ? 'Change anything that looks off.' : statusCopy(result)}
+              </Text>
             </View>
 
             {result.alternatives && result.alternatives.length > 0 ? (
-              <View style={styles.altBlock}>
-                <Text style={styles.altLabel}>AI suggestions</Text>
-                <View style={styles.altRow}>
-                  {result.alternatives.map((alternative) => {
-                    const active = selected?.subcategory === alternative.subcategory;
-                    return (
-                      <Pressable
-                        key={`${alternative.subcategory}-${alternative.confidence}`}
-                        onPress={() => chooseAlternative(alternative)}
-                        style={[styles.altChip, active && styles.altChipActive]}>
-                        <Text
-                          style={[
-                            styles.altChipText,
-                            active && styles.altChipTextActive,
-                          ]}>
-                          {displayName(alternative.subcategory)}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.altChipMeta,
-                            active && styles.altChipTextActive,
-                          ]}>
-                          {Math.round(alternative.confidence * 100)}%
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+              <View style={styles.group}>
+                <Text style={styles.label}>Or is it</Text>
+                <View style={styles.chips}>
+                  {result.alternatives.map((alternative) => (
+                    <Chip
+                      key={`${alternative.subcategory}-${alternative.confidence}`}
+                      label={`${displayName(alternative.subcategory)} ${Math.round(alternative.confidence * 100)}%`}
+                      on={selected?.subcategory === alternative.subcategory}
+                      onPress={() => chooseAlternative(alternative)}
+                    />
+                  ))}
                 </View>
               </View>
             ) : null}
 
-            {result.models?.classifier ? (
-              <Text style={styles.modelMeta}>
-                {result.models.classifier}
-                {result.latency_ms != null ? ` · ${Math.round(result.latency_ms)} ms` : ''}
-              </Text>
-            ) : null}
-
+            <View style={styles.boxes}>
+              {boxes.map((detail) => (
+                <View key={detail} style={styles.boxField}>
+                  <Text style={styles.label}>{details[detail].label}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${details[detail].label}, ${details[detail].value}. Change`}
+                    onPress={() => setEditing(detail)}
+                    style={styles.box}>
+                    <Text style={styles.boxText} numberOfLines={1}>
+                      {details[detail].value}
+                    </Text>
+                    <SymbolView
+                      name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }}
+                      size={18}
+                      tintColor={Closet.muted}
+                    />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
 
             {appearanceGarment ? (
-              <View style={styles.lookBlock}>
-                <Text style={styles.lookLabel}>Look</Text>
-                {shownColor ? (
-                  <View style={styles.lookRow}>
-                    <View style={[styles.swatch, { backgroundColor: shownColor.hex }]} />
-                    <View style={styles.lookCopy}>
-                      <Text style={styles.lookTitle}>{colorLabel(shownColor)}</Text>
-                      {extraColors.length > 0 ? (
-                        <Text style={styles.lookMeta}>Also {extraColors.join(', ')}</Text>
-                      ) : null}
-                      <Text style={styles.lookMeta}>
-                        {lookPatternCopy(editedPattern ?? appearanceGarment.pattern.primary)}
-                        {' · '}
-                        {lookTextureCopy(editedTexture ?? appearanceGarment.texture.primary)}
-                      </Text>
-                    </View>
-                  </View>
-                ) : null}
-
-                <Text style={styles.editLabel}>Color family</Text>
-                <View style={styles.editRow}>
+              <View style={styles.group}>
+                <Text style={styles.label}>
+                  Color{shownColor ? `, ${shadeLabel(shownColor.name).toLowerCase()}` : ''}
+                  {extraColors.length > 0 ? `, also ${extraColors.join(', ')}` : ''}
+                </Text>
+                <View style={styles.colors}>
                   {FAMILY_ORDER.map((family) => {
                     const active = shownColor?.family === family;
                     return (
                       <Pressable
                         key={family}
                         accessibilityRole="button"
+                        accessibilityLabel={shadeLabel(family)}
                         accessibilityState={{ selected: active }}
+                        hitSlop={3}
                         onPress={() => setEditedFamily(family)}
-                        style={[
-                          styles.editChip,
-                          styles.familyChip,
-                          active && styles.editChipActive,
-                        ]}>
+                        style={[styles.colorRing, active && styles.colorRingOn]}>
                         <View
-                          style={[styles.familyDot, { backgroundColor: familySwatch(family) }]}
+                          style={[
+                            styles.color,
+                            { backgroundColor: active && shownColor ? shownColor.hex : familySwatch(family) },
+                          ]}
                         />
-                        <Text
-                          style={[
-                            styles.editChipText,
-                            active && styles.editChipTextActive,
-                          ]}>
-                          {shadeLabel(family)}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <Text style={styles.editLabel}>Pattern</Text>
-                <View style={styles.editRow}>
-                  {PATTERN_OPTIONS.map((patternId) => {
-                    const active = editedPattern === patternId;
-                    return (
-                      <Pressable
-                        key={patternId}
-                        onPress={() => setEditedPattern(patternId)}
-                        style={[styles.editChip, active && styles.editChipActive]}>
-                        <Text
-                          style={[
-                            styles.editChipText,
-                            active && styles.editChipTextActive,
-                          ]}>
-                          {displayName(patternId)}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <Text style={styles.editLabel}>Texture</Text>
-                <View style={styles.editRow}>
-                  {TEXTURE_OPTIONS.map((textureId) => {
-                    const active = editedTexture === textureId;
-                    return (
-                      <Pressable
-                        key={textureId}
-                        onPress={() => setEditedTexture(textureId)}
-                        style={[styles.editChip, active && styles.editChipActive]}>
-                        <Text
-                          style={[
-                            styles.editChipText,
-                            active && styles.editChipTextActive,
-                          ]}>
-                          {displayName(textureId)}
-                        </Text>
                       </Pressable>
                     );
                   })}
@@ -777,14 +676,51 @@ export default function GarmentClassificationScreen({
               </View>
             ) : null}
 
-            {appearanceError ? (
-              <Text style={styles.appearanceError}>{appearanceError}</Text>
-            ) : null}
+            {appearanceError ? <Text style={styles.small}>{appearanceError}</Text> : null}
+          </>
+        ) : null}
 
-            {showConfirm ? <View style={styles.ctaInline}>{primaryCta}</View> : null}
-          </View>
+        {showConfirm ? (
+          <ClosetButton
+            label={isSaving ? 'Saving to closet…' : 'Save to closet'}
+            busy={isSaving}
+            disabled={isSaving}
+            onPress={() => void confirmSelection()}
+          />
+        ) : imageUri && !isAnalyzing ? (
+          <ClosetButton
+            label={lightingBad ? 'Retake in better light' : 'Try reading it again'}
+            disabled={!canSort && !lightingBad}
+            onPress={() => void (lightingBad ? takePhoto() : analyzeGarment())}
+          />
+        ) : null}
+
+        {result?.models?.classifier ? (
+          <Text style={styles.model}>
+            {result.models.classifier}
+            {result.latency_ms != null ? `, ${Math.round(result.latency_ms)} ms` : ''}
+          </Text>
         ) : null}
       </ScrollView>
+
+      {open ? (
+        <OutfitSheet title={open.label} onClose={() => setEditing(null)}>
+          <View style={styles.chips}>
+            {open.options.map((option) => (
+              <Chip
+                key={option.id}
+                label={option.name}
+                onIvory
+                on={open.picked === option.id}
+                onPress={() => {
+                  open.pick(option.id);
+                  setEditing(null);
+                }}
+              />
+            ))}
+          </View>
+        </OutfitSheet>
+      ) : null}
     </View>
   );
 }
@@ -826,441 +762,82 @@ function BBoxOverlay({
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: PageGutter,
-  },
-  topBar: {
-    height: 36,
-    justifyContent: 'center',
-  },
-  back: {
-    width: 28,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backIcon: {
-    fontSize: 28,
-    lineHeight: 28,
-    color: Colors.light.primary,
-    fontFamily: Typeface.displayMedium,
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    // Clear the floating bottom nav so Sort / Confirm stays reachable.
-    paddingBottom: 140,
-  },
-  ctaInline: {
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  title: {
-    fontSize: 32,
-    lineHeight: 38,
-    fontFamily: Typeface.display,
-    color: Colors.light.text,
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    marginBottom: 20,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 16,
-  },
-  photoButton: {
-    flex: 1,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoButtonText: {
-    color: Colors.light.onPrimary,
-    fontSize: 15,
-    fontFamily: Typeface.display,
-  },
-  galleryButton: {
-    flex: 1,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  galleryButtonText: {
-    color: Colors.light.primary,
-    fontSize: 15,
-    fontFamily: Typeface.displayMedium,
-  },
-  frame: {
-    height: 320,
-    borderRadius: 28,
-    backgroundColor: Colors.light.bubble,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  frameBadLight: {
-    borderWidth: 4,
-    borderColor: LIGHTING_RED,
-  },
-  lightCard: {
-    marginTop: 16,
-    borderWidth: 1,
-    borderColor: LIGHTING_RED,
-    borderRadius: 22,
-    padding: 18,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  lightTitle: {
-    fontSize: 16,
-    fontFamily: Typeface.display,
-    color: LIGHTING_RED,
-    marginBottom: 4,
-  },
-  lightBody: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: Typeface.body,
-    color: Colors.light.text,
-  },
-  lightHint: {
-    marginTop: 8,
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  warnCard: {
-    marginTop: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderColor: Colors.light.warningBorder,
-    borderRadius: 16,
-    paddingLeft: 12,
-    paddingRight: 4,
-    paddingVertical: 4,
-    backgroundColor: Colors.light.warningBg,
-  },
-  warnIcon: {
-    width: 18,
-    height: 18,
-  },
-  warnText: {
-    flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: Typeface.body,
-    color: Colors.light.warningText,
-  },
-  warnRetake: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  warnRetakeText: {
-    fontSize: 14,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.warningText,
-  },
-  image: {
-    width: '100%',
-    height: '100%',
-  },
-  bbox: {
-    position: 'absolute',
-    borderWidth: 2,
-    borderColor: Colors.light.blueAccent,
-    borderRadius: 8,
-  },
+  room: { flex: 1, ...Surface.room },
+  // Clears the tab bar, which stays on top of this screen.
+  content: { paddingHorizontal: PageGutter, paddingTop: 6, paddingBottom: 132, gap: 18 },
+  badLight: { borderRadius: 22, borderWidth: 2, borderColor: Closet.rust },
+  frame: { height: 340 },
+  image: { width: '100%', height: '100%' },
   placeholder: {
+    flex: 1,
     alignItems: 'center',
-    paddingHorizontal: 28,
+    justifyContent: 'center',
+    gap: 8,
+    marginHorizontal: 34,
+    marginTop: 58,
+    marginBottom: 24,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: Closet.brass,
   },
-  placeholderMark: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: Colors.light.sand,
-    marginBottom: 14,
-  },
-  placeholderText: {
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  loadingOverlay: {
+  placeholderText: { ...Type.small, color: Closet.mutedInk },
+  reading: {
     position: 'absolute',
     top: 0,
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: Colors.light.cameraOverlay,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
+    backgroundColor: 'rgba(251, 247, 238, 0.86)',
   },
-  loadingText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 15,
-  },
-  errorCard: {
-    marginTop: 16,
-    backgroundColor: Colors.light.rustTile,
-    borderRadius: 22,
-    padding: 18,
-  },
-  errorTitle: {
-    fontSize: 16,
-    fontFamily: Typeface.display,
-    color: Colors.light.rust,
-    marginBottom: 4,
-  },
-  errorBody: {
-    fontSize: 14,
-    fontFamily: Typeface.body,
-    color: Colors.light.text,
-  },
-  resultCard: {
-    marginTop: 16,
-    backgroundColor: Colors.light.backgroundElement,
-    borderRadius: 22,
-    padding: 18,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  statusPill: {
-    fontSize: 11,
-    letterSpacing: 0.6,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-    backgroundColor: Colors.light.softBlue,
-    overflow: 'hidden',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  confidenceText: {
-    fontSize: 13,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-  },
-  resultTitle: {
-    fontSize: 22,
-    fontFamily: Typeface.display,
-    color: Colors.light.text,
-    marginBottom: 4,
-  },
-  resultBody: {
-    fontSize: 15,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  editBlock: {
-    marginTop: 14,
-  },
-  editLabel: {
-    fontSize: 13,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.textSecondary,
-    marginBottom: 8,
-    marginTop: 4,
-  },
-  editRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  editChip: {
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: Colors.light.canvas,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  familyChip: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  familyDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  editChipActive: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
-  },
-  editChipText: {
-    fontSize: 13,
-    fontFamily: Typeface.body,
-    color: Colors.light.primary,
-  },
-  editChipTextActive: {
-    color: Colors.light.onPrimary,
-  },
-  statusCopy: {
-    marginTop: 10,
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: Typeface.body,
-    color: Colors.light.text,
-  },
-  altBlock: {
-    marginTop: 16,
-  },
-  altLabel: {
-    fontSize: 13,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.textSecondary,
-    marginBottom: 8,
-  },
-  altRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  altChip: {
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: Colors.light.bubble,
-    minWidth: 96,
-  },
-  altChipActive: {
-    backgroundColor: Colors.light.primary,
-  },
-  altChipText: {
-    fontSize: 13,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-  },
-  altChipMeta: {
-    marginTop: 2,
-    fontSize: 11,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  altChipTextActive: {
-    color: Colors.light.onPrimary,
-  },
-  modelMeta: {
-    marginTop: 14,
-    fontSize: 12,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  lookBlock: {
-    marginTop: 18,
-    paddingTop: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.light.border,
-  },
-  lookLabel: {
-    fontSize: 13,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.textSecondary,
-    marginBottom: 10,
-  },
-  lookRow: {
+  readingInside: { flex: 1 },
+  bbox: { position: 'absolute', borderWidth: 2, borderRadius: 10, borderColor: Closet.brass },
+  tip: { ...Type.body, color: Closet.muted, textAlign: 'center' },
+  note: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-  },
-  swatch: {
-    width: 44,
-    height: 44,
+    padding: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: Colors.light.border,
+    borderColor: Closet.brass,
+    backgroundColor: Closet.brassTint,
   },
-  lookCopy: {
-    flex: 1,
+  noteText: { flex: 1, ...Type.small, color: Closet.brassLight },
+  link: { ...Type.smallBold, color: Closet.brass },
+  problem: {
+    gap: 4,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Closet.rust,
+    backgroundColor: Closet.rustTint,
   },
-  lookTitle: {
-    fontSize: 17,
-    fontFamily: Typeface.display,
-    color: Colors.light.text,
-  },
-  lookMeta: {
-    marginTop: 2,
-    fontSize: 13,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  secondaryRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 12,
-  },
-  secondaryChip: {
+  problemTitle: { ...Type.label, color: Closet.ivory },
+  problemText: { ...Type.small, color: Closet.ivory },
+  found: { flexDirection: 'row', gap: 10 },
+  foundText: { flex: 1, ...Type.body, color: Closet.muted },
+  foundName: { ...Type.label, color: Closet.ivory },
+  group: { gap: 9 },
+  label: { ...Type.smallBold, color: Closet.muted },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  boxes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
+  boxField: { width: '48.2%', gap: 7 },
+  box: {
+    height: 48,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  swatchSmall: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
     borderWidth: 1,
-    borderColor: Colors.light.border,
+    borderColor: Closet.edge,
+    backgroundColor: Closet.night,
   },
-  secondaryText: {
-    fontSize: 12,
-    fontFamily: Typeface.body,
-    color: Colors.light.primary,
-  },
-  appearanceError: {
-    marginTop: 12,
-    fontSize: 13,
-    fontFamily: Typeface.body,
-    color: Colors.light.rust,
-  },
-  sortButton: {
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sortButtonDisabled: {
-    backgroundColor: Colors.light.bubble,
-  },
-  sortButtonText: {
-    color: Colors.light.onPrimary,
-    fontSize: 16,
-    fontFamily: Typeface.display,
-  },
-  sortButtonTextDisabled: {
-    color: Colors.light.textSecondary,
-  },
+  boxText: { flex: 1, ...Type.body, color: Closet.ivory },
+  colors: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  colorRing: { padding: 3, borderRadius: 22, borderWidth: 2, borderColor: 'transparent' },
+  colorRingOn: { borderColor: Closet.brass },
+  color: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: Closet.edge },
+  small: { ...Type.small, color: Closet.muted },
+  model: { ...Type.tiny, color: Closet.muted, textAlign: 'center' },
 });

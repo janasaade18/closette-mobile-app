@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton, ClosetField, EmptyHangers, Hook, HookLoader, ShelfRow, TopBar } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { effectivePrice } from '@/features/catalog/sale';
@@ -37,7 +37,7 @@ const TITLES: Record<Step, string> = {
   checkout: 'Checkout',
   confirming: 'Confirming payment…',
   slow: 'Almost there',
-  done: 'Order confirmed',
+  done: '',
 };
 
 export default function CartScreen() {
@@ -63,6 +63,8 @@ export default function CartScreen() {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What was just bought. The cart is empty by the time we say thank you. */
+  const [bought, setBought] = useState<{ id: string; imageUrl: string }[]>([]);
   const checkoutId = useRef<string | null>(null);
   const alive = useRef(true);
 
@@ -161,6 +163,11 @@ export default function CartScreen() {
         await confirmPayment(started.checkoutId);
         return;
       }
+      setBought(
+        items.flatMap((entry) =>
+          entry.product.imageUrl ? [{ id: cartLineKey(entry), imageUrl: entry.product.imageUrl }] : [],
+        ),
+      );
       await startPayment(started.checkoutId);
       const result = await payInSheet({
         clientSecret: started.clientSecret,
@@ -204,98 +211,117 @@ export default function CartScreen() {
     else router.replace('/shop');
   };
 
+  const firstName = customerName.trim().split(' ')[0];
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {step !== 'confirming' ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={styles.back}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
-              tintColor={Colors.light.primary}
-              size={20}
+    <SafeAreaView style={styles.room} edges={['top', 'left', 'right']}>
+      <TopBar title={TITLES[step]} onBack={step === 'confirming' ? undefined : goBack} close={step === 'done'} />
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          {step === 'confirming' ? (
+            <HookLoader
+              title="Confirming payment…"
+              body="This usually takes a few seconds. Keep this page open."
+              style={styles.wait}
             />
-            <Text style={styles.backText}>
-              {step === 'checkout' ? 'Back to cart' : 'Back'}
-            </Text>
-          </Pressable>
-        ) : null}
-
-        <Text style={styles.title}>{TITLES[step]}</Text>
-
-        {step === 'confirming' ? (
-          <View style={styles.waitCard}>
-            <ActivityIndicator color={Colors.light.primary} />
-            <Text style={[styles.emptyBody, styles.centerText]}>
-              This usually takes a few seconds. Keep this page open.
-            </Text>
-          </View>
-        ) : step === 'slow' ? (
-          <View style={styles.waitCard}>
-            <Text style={styles.emptyTitle}>We’re still confirming your payment</Text>
-            <Text style={styles.emptyBody}>
-              You don’t need to pay again. Your order will show in Order history as soon as it’s confirmed.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                if (checkoutId.current) void confirmPayment(checkoutId.current);
-              }}
-              style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>Check again</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => router.replace('/orders')} style={styles.secondaryBtn}>
-              <Text style={styles.secondaryBtnText}>View order history</Text>
-            </Pressable>
-          </View>
-        ) : step === 'done' ? (
-          <View style={styles.doneCard}>
-            <Text style={styles.doneTitle}>Thank you for your order!</Text>
-            <Text style={styles.doneBody}>
-              Your payment is confirmed and the brand has your order. Follow it in Order history.
-            </Text>
-            <Pressable accessibilityRole="button" onPress={() => router.replace('/orders')} style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>View order history</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => router.replace('/shop')} style={styles.secondaryBtn}>
-              <Text style={styles.secondaryBtnText}>Continue shopping</Text>
-            </Pressable>
-          </View>
-        ) : items.length === 0 ? (
-          <View style={styles.emptyCard}>
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            <Text style={styles.emptyTitle}>Your cart is empty</Text>
-            <Text style={styles.emptyBody}>Tap Add to cart on any product in Shop to build your order.</Text>
-            <Pressable accessibilityRole="button" onPress={() => router.replace('/shop')} style={styles.primaryBtn}>
-              <Text style={styles.primaryBtnText}>Browse Shop</Text>
-            </Pressable>
-          </View>
-        ) : step === 'cart' ? (
-          <>
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            <View style={styles.list}>
+          ) : step === 'slow' ? (
+            <View style={styles.center}>
+              <Hook size={64} />
+              <Text style={styles.bigTitle}>We’re still confirming your payment</Text>
+              <Text style={styles.centerText}>
+                You don’t need to pay again. Your order will show in Order history as soon as it’s confirmed.
+              </Text>
+              <ClosetButton
+                label="Check again"
+                onPress={() => {
+                  if (checkoutId.current) void confirmPayment(checkoutId.current);
+                }}
+                style={[styles.wide, styles.firstButton]}
+              />
+              <ClosetButton
+                label="View order history"
+                kind="line"
+                onPress={() => router.replace('/orders')}
+                style={styles.wide}
+              />
+            </View>
+          ) : step === 'done' ? (
+            <View style={styles.center}>
+              {bought.length ? (
+                <ShelfRow style={styles.wide}>
+                  <View style={styles.bought}>
+                    {bought.slice(0, 3).map((item) => (
+                      <Image
+                        key={item.id}
+                        source={{ uri: item.imageUrl }}
+                        style={styles.boughtImage}
+                        contentFit="contain"
+                      />
+                    ))}
+                  </View>
+                </ShelfRow>
+              ) : null}
+              <Hook size={56} />
+              <Text style={styles.bigTitle}>{firstName ? `Thank you, ${firstName}` : 'Thank you'}</Text>
+              <Text style={styles.centerText}>
+                Your payment is confirmed and the brand has your order. Follow it in Order history.
+              </Text>
+              <ClosetButton
+                label="View order history"
+                onPress={() => router.replace('/orders')}
+                style={[styles.wide, styles.firstButton]}
+              />
+              <ClosetButton
+                label="Continue shopping"
+                kind="line"
+                onPress={() => router.replace('/shop')}
+                style={styles.wide}
+              />
+            </View>
+          ) : items.length === 0 ? (
+            <View style={styles.center}>
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <EmptyHangers count={3} lit={1} onNavy />
+              <Text style={styles.bigTitle}>Your cart is empty</Text>
+              <Text style={styles.centerText}>Tap Add to cart on anything in the shop.</Text>
+              <ClosetButton
+                label="Browse the shop"
+                onPress={() => router.replace('/shop')}
+                style={[styles.wide, styles.firstButton]}
+              />
+            </View>
+          ) : step === 'cart' ? (
+            <>
+              {error ? <Text style={styles.error}>{error}</Text> : null}
               {items.map((entry) => {
                 const unit = effectivePrice(entry.product) ?? 0;
                 const key = cartLineKey(entry);
                 const askSize = needsSize(entry);
                 return (
-                  <View key={key} style={styles.itemCard}>
-                    {entry.product.imageUrl ? (
-                      <Image source={{ uri: entry.product.imageUrl }} style={styles.thumb} contentFit="cover" />
-                    ) : (
-                      <View style={styles.thumb} />
-                    )}
-                    <View style={styles.itemCopy}>
-                      <Text style={styles.itemName} numberOfLines={1}>
-                        {entry.product.name}
-                      </Text>
-                      <Text style={styles.itemBrand} numberOfLines={1}>
+                  <View key={key} style={styles.card}>
+                    <View style={styles.thumb}>
+                      {entry.product.imageUrl ? (
+                        <Image source={{ uri: entry.product.imageUrl }} style={styles.thumbImage} contentFit="contain" />
+                      ) : null}
+                    </View>
+                    <View style={styles.words}>
+                      <View style={styles.nameRow}>
+                        <Text style={styles.name} numberOfLines={2}>
+                          {entry.product.name}
+                        </Text>
+                        <Text style={styles.price}>{formatCurrency(unit * entry.quantity)}</Text>
+                      </View>
+                      <Text style={styles.meta} numberOfLines={1}>
                         {[
                           entry.product.brandName,
                           entry.size && !askSize ? `Size ${sizeLabel(entry.size)}` : null,
-                          formatCurrency(unit),
+                          entry.quantity > 1 ? `${formatCurrency(unit)} each` : null,
                         ]
                           .filter(Boolean)
-                          .join(' · ')}
+                          .join(', ')}
                       </Text>
                       {askSize ? (
                         <>
@@ -312,290 +338,192 @@ export default function CartScreen() {
                                   setError(null);
                                   setSize(key, size);
                                 }}
-                                style={styles.sizeChip}>
-                                <Text style={styles.sizeChipText}>{sizeLabel(size)}</Text>
+                                style={styles.size}>
+                                <Text style={styles.sizeText}>{sizeLabel(size)}</Text>
                               </Pressable>
                             ))}
                           </View>
                         </>
                       ) : null}
-                      <View style={styles.qtyRow}>
+                      <View style={styles.quantityRow}>
+                        <View style={styles.quantity}>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Decrease quantity of ${entry.product.name}`}
+                            hitSlop={6}
+                            onPress={() => updateQuantity(key, entry.quantity - 1)}
+                            style={styles.quantityButton}>
+                            <Text style={styles.quantityText}>−</Text>
+                          </Pressable>
+                          <Text style={styles.quantityText}>{entry.quantity}</Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Increase quantity of ${entry.product.name}`}
+                            hitSlop={6}
+                            onPress={() => updateQuantity(key, entry.quantity + 1)}
+                            style={styles.quantityButton}>
+                            <Text style={styles.quantityText}>+</Text>
+                          </Pressable>
+                        </View>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={`Decrease quantity of ${entry.product.name}`}
-                          onPress={() => updateQuantity(key, entry.quantity - 1)}
-                          style={styles.qtyBtn}>
-                          <Text style={styles.qtyBtnText}>−</Text>
-                        </Pressable>
-                        <Text style={styles.qtyValue}>{entry.quantity}</Text>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Increase quantity of ${entry.product.name}`}
-                          onPress={() => updateQuantity(key, entry.quantity + 1)}
-                          style={styles.qtyBtn}>
-                          <Text style={styles.qtyBtnText}>+</Text>
-                        </Pressable>
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => removeFromCart(key)}
-                          style={styles.removeBtn}>
-                          <Text style={styles.removeBtnText}>Remove</Text>
+                          accessibilityLabel={`Remove ${entry.product.name}`}
+                          hitSlop={8}
+                          onPress={() => removeFromCart(key)}>
+                          <Text style={styles.remove}>Remove</Text>
                         </Pressable>
                       </View>
                     </View>
-                    <Text style={styles.lineTotal}>{formatCurrency(unit * entry.quantity)}</Text>
                   </View>
                 );
               })}
-            </View>
-
-            <View style={styles.summaryCard}>
-              <View style={styles.summaryLine}>
-                <Text style={styles.summaryLabel}>Items ({itemCount})</Text>
-                <Text style={styles.summaryValue}>{formatCurrency(subtotal)}</Text>
+              <View style={styles.total}>
+                <Text style={styles.totalLabel}>
+                  Total, {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                </Text>
+                <Text style={styles.totalValue}>{formatCurrency(subtotal)}</Text>
               </View>
-              <View style={styles.summaryLine}>
-                <Text style={styles.summaryTotalLabel}>Total</Text>
-                <Text style={styles.summaryTotalValue}>{formatCurrency(subtotal)}</Text>
+              <ClosetButton label="Proceed to checkout" onPress={openCheckout} />
+            </>
+          ) : (
+            <>
+              <Text accessibilityRole="header" style={styles.heading}>
+                Delivery details
+              </Text>
+              <ClosetField label="Full name" value={customerName} onChangeText={setCustomerName} autoComplete="name" />
+              <ClosetField
+                label="Phone number (WhatsApp)"
+                value={customerPhone}
+                onChangeText={setCustomerPhone}
+                keyboardType="phone-pad"
+                autoComplete="tel"
+              />
+              <ClosetField
+                label="Delivery address"
+                value={customerLocation}
+                onChangeText={setCustomerLocation}
+                placeholder="Street, building, floor, city"
+              />
+              <ClosetField
+                label="Delivery notes (optional)"
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Call before you arrive"
+              />
+
+              <View style={styles.summary}>
+                {items.map((entry) => {
+                  const unit = effectivePrice(entry.product) ?? 0;
+                  return (
+                    <View key={cartLineKey(entry)} style={styles.line}>
+                      <Text style={styles.lineName} numberOfLines={1}>
+                        {entry.quantity} × {entry.product.name}
+                        {entry.size ? `, ${sizeLabel(entry.size)}` : ''}
+                      </Text>
+                      <Text style={styles.lineName}>{formatCurrency(unit * entry.quantity)}</Text>
+                    </View>
+                  );
+                })}
+                <View style={[styles.line, styles.lineTotal]}>
+                  <Text style={styles.name}>Total</Text>
+                  <Text style={styles.totalValue}>{formatCurrency(subtotal)}</Text>
+                </View>
               </View>
-              <Pressable accessibilityRole="button" onPress={openCheckout} style={styles.primaryBtn}>
-                <Text style={styles.primaryBtnText}>Proceed to checkout</Text>
-              </Pressable>
-            </View>
-          </>
-        ) : (
-          <View style={styles.checkoutCard}>
-            <Text style={styles.sectionHeading}>Delivery details</Text>
-            <TextInput
-              value={customerName}
-              onChangeText={setCustomerName}
-              placeholder="Full name *"
-              placeholderTextColor={Colors.light.textSecondary}
-              style={styles.input}
-            />
-            <TextInput
-              value={customerPhone}
-              onChangeText={setCustomerPhone}
-              placeholder="Phone number (WhatsApp) *"
-              placeholderTextColor={Colors.light.textSecondary}
-              keyboardType="phone-pad"
-              style={styles.input}
-            />
-            <TextInput
-              value={customerLocation}
-              onChangeText={setCustomerLocation}
-              placeholder="Delivery location / address *"
-              placeholderTextColor={Colors.light.textSecondary}
-              style={styles.input}
-            />
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Delivery notes (optional)"
-              placeholderTextColor={Colors.light.textSecondary}
-              style={styles.input}
-            />
 
-            <View style={styles.reviewBox}>
-              <Text style={styles.sectionHeading}>Order summary ({itemCount})</Text>
-              {items.map((entry) => {
-                const unit = effectivePrice(entry.product) ?? 0;
-                return (
-                  <View key={cartLineKey(entry)} style={styles.reviewLine}>
-                    <Text style={styles.reviewItem} numberOfLines={1}>
-                      {entry.quantity} × {entry.product.name}
-                      {entry.size ? ` · ${sizeLabel(entry.size)}` : ''}
-                    </Text>
-                    <Text style={styles.reviewPrice}>{formatCurrency(unit * entry.quantity)}</Text>
-                  </View>
-                );
-              })}
-              <View style={styles.reviewTotalLine}>
-                <Text style={styles.summaryTotalLabel}>Total</Text>
-                <Text style={styles.summaryTotalValue}>{formatCurrency(subtotal)}</Text>
-              </View>
-            </View>
-
-            <Text style={styles.testNote}>Test payment, no real money</Text>
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-            <Pressable
-              accessibilityRole="button"
-              disabled={submitting}
-              onPress={() => void placeOrder()}
-              style={[styles.primaryBtn, submitting && styles.disabled]}>
-              {submitting ? (
-                <ActivityIndicator color={Colors.light.onPrimary} size="small" />
-              ) : (
-                <Text style={styles.primaryBtnText}>Place order · {formatCurrency(subtotal)}</Text>
-              )}
-            </Pressable>
-          </View>
-        )}
-      </ScrollView>
+              <Text style={styles.testNote}>Test payment, no real money</Text>
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <ClosetButton
+                label={`Place order, ${formatCurrency(subtotal)}`}
+                busy={submitting}
+                disabled={submitting}
+                onPress={() => void placeOrder()}
+              />
+            </>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 48, gap: 14 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  backText: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  list: { gap: 12 },
-  itemCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 20,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  thumb: { width: 64, height: 64, borderRadius: 14, backgroundColor: Colors.light.softBlue },
-  itemCopy: { flex: 1, gap: 4, minWidth: 0 },
-  itemName: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  itemBrand: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  qtyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  qtyBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qtyBtnText: { fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
-  qtyValue: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary, minWidth: 18, textAlign: 'center' },
-  sizeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
-  sizeChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.canvas,
-  },
-  sizeChipText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: Colors.light.primary },
-  sizeAsk: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: '#B54708' },
-  removeBtn: { marginLeft: 6 },
-  removeBtnText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: '#B42318' },
-  lineTotal: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  summaryCard: {
-    padding: 18,
-    borderRadius: 22,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 10,
-  },
-  summaryLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  summaryLabel: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
-  summaryValue: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  summaryTotalLabel: { fontFamily: Typeface.display, fontSize: 20, color: Colors.light.primary },
-  summaryTotalValue: { fontFamily: Typeface.display, fontSize: 22, color: Colors.light.primary },
-  checkoutCard: {
-    padding: 18,
-    borderRadius: 22,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 12,
-  },
-  sectionHeading: { fontFamily: Typeface.display, fontSize: 18, color: Colors.light.primary },
-  input: {
-    height: 46,
+  room: { flex: 1, ...Surface.room },
+  fill: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: PageGutter, paddingTop: 8, paddingBottom: 48, gap: 16 },
+  wait: { flex: 1, minHeight: 320 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingBottom: 24 },
+  wide: { alignSelf: 'stretch' },
+  firstButton: { marginTop: 16 },
+  bigTitle: { ...Type.title, color: Closet.ivory, textAlign: 'center', marginTop: 8 },
+  centerText: { ...Type.body, color: Closet.muted, textAlign: 'center' },
+  bought: { height: 170, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 12, padding: 14 },
+  boughtImage: { flex: 1, maxWidth: 120, height: '100%' },
+  error: {
+    ...Type.small,
+    color: Closet.ivory,
+    alignSelf: 'stretch',
+    overflow: 'hidden',
+    padding: 13,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: 14,
-    fontFamily: Typeface.body,
-    fontSize: 14,
-    color: Colors.light.primary,
+    borderColor: Closet.rust,
+    backgroundColor: Closet.rustTint,
   },
-  reviewBox: {
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: Colors.light.canvas,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 8,
-  },
-  reviewLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  reviewItem: { flex: 1, fontFamily: Typeface.body, fontSize: 13, color: Colors.light.primary },
-  reviewPrice: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
-  reviewTotalLine: {
+  card: {
     flexDirection: 'row',
+    gap: 14,
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Closet.edge,
+    ...Surface.drawer,
+  },
+  thumb: { width: 84, height: 96, borderRadius: 12, padding: 7, backgroundColor: Closet.lining },
+  thumbImage: { width: '100%', height: '100%' },
+  words: { flex: 1, gap: 4 },
+  nameRow: { flexDirection: 'row', gap: 10 },
+  name: { flex: 1, ...Type.label, color: Closet.ivory },
+  price: { ...Type.label, color: Closet.brassLight },
+  meta: { ...Type.small, color: Closet.muted },
+  sizeAsk: { ...Type.smallBold, color: Closet.brassLight },
+  sizeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  size: {
+    minWidth: 42,
+    height: 36,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Closet.ivory,
+  },
+  sizeText: { ...Type.smallBold, color: Closet.ink },
+  quantityRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: 6 },
+  quantity: {
+    height: 36,
+    borderRadius: 18,
+    paddingHorizontal: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Closet.night,
+  },
+  quantityButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  quantityText: { ...Type.label, color: Closet.ivory },
+  remove: { ...Type.smallBold, color: Closet.rust },
+  total: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 8,
+    paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: Colors.light.border,
+    borderTopColor: Closet.edge,
   },
-  errorText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: '#B42318' },
-  centerText: { textAlign: 'center' },
-  emptyCard: {
-    padding: 24,
-    borderRadius: 24,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 10,
-  },
-  emptyTitle: { fontFamily: Typeface.display, fontSize: 22, color: Colors.light.primary },
-  emptyBody: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary, lineHeight: 20 },
-  testNote: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-    color: '#B54708',
-    backgroundColor: '#FEF0C7',
-    borderRadius: 12,
-    overflow: 'hidden',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    textAlign: 'center',
-  },
-  waitCard: {
-    padding: 24,
-    borderRadius: 24,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 12,
-  },
-  doneCard: {
-    padding: 24,
-    borderRadius: 24,
-    backgroundColor: '#ECFDF3',
-    borderWidth: 1,
-    borderColor: '#ABEFC6',
-    gap: 12,
-  },
-  doneTitle: { fontFamily: Typeface.display, fontSize: 24, color: '#067647' },
-  doneBody: { fontFamily: Typeface.body, fontSize: 14, color: '#065F46', lineHeight: 20 },
-  primaryBtn: {
-    height: 50,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-    marginTop: 4,
-  },
-  primaryBtnText: { fontFamily: Typeface.display, fontSize: 16, color: Colors.light.onPrimary },
-  secondaryBtn: {
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.canvas,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  secondaryBtnText: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  disabled: { opacity: 0.6 },
+  totalLabel: { ...Type.body, color: Closet.muted },
+  totalValue: { ...Type.title, color: Closet.ivory },
+  heading: { ...Type.heading, color: Closet.ivory },
+  summary: { gap: 10, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: Closet.edge, ...Surface.drawer },
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  lineName: { flexShrink: 1, ...Type.body, color: Closet.ivory },
+  lineTotal: { paddingTop: 12, borderTopWidth: 1, borderTopColor: Closet.edge },
+  testNote: { ...Type.tiny, color: Closet.brass, textAlign: 'center' },
 });

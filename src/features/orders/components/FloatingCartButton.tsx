@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Closet, Shadow, Surface, Type } from '@/constants/theme';
 import { useCart } from '@/features/orders/CartContext';
 
 export function FloatingCartButton({ bottom = 108 }: { bottom?: number }) {
@@ -23,7 +23,7 @@ export function FloatingCartButton({ bottom = 108 }: { bottom?: number }) {
       ]}>
       <SymbolView
         name={{ ios: 'bag.fill', android: 'shopping_bag', web: 'shopping_bag' }}
-        tintColor={Colors.light.onPrimary}
+        tintColor={Closet.ink}
         size={22}
       />
       <View style={styles.badge}>
@@ -40,19 +40,13 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: Colors.light.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#12263F',
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
     zIndex: 40,
+    ...Surface.brass,
+    ...Shadow.large,
   },
-  fabPressed: {
-    transform: [{ scale: 0.94 }],
-  },
+  fabPressed: { transform: [{ scale: 0.94 }] },
   badge: {
     position: 'absolute',
     top: -4,
@@ -61,15 +55,9 @@ const styles = StyleSheet.create({
     height: 22,
     paddingHorizontal: 5,
     borderRadius: 11,
-    backgroundColor: '#E15241',
-    borderWidth: 2,
-    borderColor: Colors.light.canvas,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Closet.ivory,
   },
-  badgeText: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 11,
-    color: '#FFFFFF',
-  },
+  badgeText: { ...Type.tiny, color: Closet.ink },
 });

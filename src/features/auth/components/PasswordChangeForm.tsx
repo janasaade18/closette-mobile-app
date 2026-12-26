@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
-import { PasswordField, PrimaryButton } from '@/components/FormKit';
+import { ClosetButton, ClosetPasswordField } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { useAuth } from '@/features/auth/AuthContext';
+import { isPortal } from '@/features/auth/surface';
 
 import { changeOwnPassword, PASSWORD_TOO_SHORT, passwordMismatch, passwordTooShort } from '../password';
 
@@ -54,17 +55,22 @@ export function PasswordChangeForm({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <>
-      <PasswordField label="Current password" value={currentPassword} onChangeText={setCurrentPassword} />
-      <PasswordField label="New password" value={newPassword} onChangeText={setNewPassword} />
-      <PasswordField label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} />
+      <ClosetPasswordField onIvory={isPortal} label="Current password" value={currentPassword} onChangeText={setCurrentPassword} />
+      <ClosetPasswordField onIvory={isPortal} label="New password" value={newPassword} onChangeText={setNewPassword} />
+      <ClosetPasswordField onIvory={isPortal} label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {success ? <Text style={styles.success}>{success}</Text> : null}
-      <PrimaryButton label="Change password" onPress={() => void submit()} busy={busy} />
+      <ClosetButton
+        label="Save new password"
+        kind={isPortal ? 'navy' : 'brass'}
+        onPress={() => void submit()}
+        busy={busy}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  error: { color: Colors.light.rust, fontFamily: Typeface.body },
-  success: { color: Colors.light.primary, fontFamily: Typeface.body },
+  error: { ...Type.small, color: isPortal ? Closet.rustInk : Closet.rust },
+  success: { ...Type.small, color: isPortal ? Closet.oliveInk : Closet.olive },
 });

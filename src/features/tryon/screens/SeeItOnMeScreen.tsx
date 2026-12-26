@@ -15,14 +15,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton, HookLoader, SectionTitle, SheetHandle, TopBar } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { fetchActiveCatalog } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
 import { fetchClosetGarments } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import { logProductEvent } from '@/features/shop/productEvents';
-import PrimaryButton from '@/onboarding/components/PrimaryButton';
 
 import { PhotoCropPreview } from '../components/PhotoCropPreview';
 import { PiecePickerSheet } from '../components/PiecePickerSheet';
@@ -274,17 +274,12 @@ export default function SeeItOnMeScreen() {
 
   const checkActions = photoCheckActions(photoCheck);
 
+  const problem = photoCheck.kind === 'blocking' || photoCheck.kind === 'warning' ? photoCheck : null;
+  const title = job?.status === 'succeeded' ? 'Your look' : 'See it on me';
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={close} style={styles.back}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={18} tintColor={Colors.light.primary} />
-        </Pressable>
-        <View style={styles.headerCopy}>
-          <Text style={styles.title}>See it on me</Text>
-          <Text style={styles.subtitle}>Mix pieces from your closet and the shop</Text>
-        </View>
-      </View>
+    <SafeAreaView style={styles.room} edges={['top', 'left', 'right']}>
+      <TopBar title={title} onBack={close} />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {error ? (
@@ -308,116 +303,107 @@ export default function SeeItOnMeScreen() {
         ) : (
           <>
             {job?.status === 'failed' ? (
-              <View style={styles.error}>
-                <Text style={styles.errorText}>{job.error ?? 'That look could not be made.'}</Text>
+              <View style={styles.failed}>
+                <SheetHandle />
+                <Text style={styles.failedTitle}>That look couldn’t be made</Text>
+                <Text style={styles.failedText}>{job.error ?? 'Try again in a moment.'}</Text>
+                <ClosetButton label="Take a new photo" kind="navy" onPress={choosePhoto} />
               </View>
-            ) : null}
+            ) : (
+              <Text style={styles.intro}>Mix pieces from your closet and the shop</Text>
+            )}
 
-            {photoCheck.kind === 'blocking' || photoCheck.kind === 'warning' ? (
-              <View style={styles.photoStackCard}>
-                <PhotoCropPreview uri={photoCheck.uri} showCropOverlay={false} maxHeight={260} />
-                <Text style={styles.checkTipText}>{photoCheck.message}</Text>
+            {problem ? (
+              <View style={styles.photoStack}>
+                <PhotoCropPreview uri={problem.uri} showCropOverlay={false} maxHeight={340} />
+                <Text style={styles.checkText}>{problem.message}</Text>
                 {photoBusy ? (
-                  <ActivityIndicator color={Colors.light.primary} />
+                  <HookLoader size={32} />
                 ) : (
                   <View style={styles.checkButtons}>
                     {checkActions.includes('try_again') ? (
-                      <View style={styles.checkButtonCell}>
-                        <PrimaryButton title="Try again" onPress={choosePhoto} bottomSpacing={0} />
-                      </View>
+                      <ClosetButton label="Take another" onPress={choosePhoto} />
                     ) : null}
                     {checkActions.includes('use_anyway') ? (
-                      <View style={styles.checkButtonCell}>
-                        <PrimaryButton
-                          title="Use it anyway"
-                          tone="outlineNavy"
-                          onPress={() => void submitPhoto(photoCheck.uri, true)}
-                          bottomSpacing={0}
-                        />
-                      </View>
+                      <ClosetButton
+                        label="Use it anyway"
+                        kind="line"
+                        onPress={() => void submitPhoto(problem.uri, true)}
+                      />
                     ) : null}
                   </View>
                 )}
               </View>
             ) : photo === null ? (
-              <View style={[styles.photoCard, styles.center]}>
-                <ActivityIndicator color={Colors.light.primary} />
-              </View>
+              <HookLoader style={styles.photoLoading} />
             ) : hasPhoto ? (
-              <View style={styles.photoStackCard}>
-                <View style={styles.photoHeaderRow}>
-                  <Text style={styles.photoTitle}>Your photo</Text>
-                  <Pressable accessibilityRole="button" onPress={choosePhoto} disabled={photoBusy} style={styles.linkButton}>
-                    {photoBusy ? <ActivityIndicator color={Colors.light.primary} /> : <Text style={styles.linkText}>Change</Text>}
-                  </Pressable>
-                </View>
+              <View style={styles.photoStack}>
                 {photo.photoUrl ? (
-                  <PhotoCropPreview uri={photo.photoUrl} photo={photo} showCropOverlay maxHeight={240} />
+                  <PhotoCropPreview uri={photo.photoUrl} photo={photo} showCropOverlay maxHeight={330} />
                 ) : null}
-                {photoCheck.kind === 'info' ? (
-                  <Text style={styles.photoInfoLine}>{photoCheck.message}</Text>
-                ) : null}
-                <Text style={styles.photoText}>{PHOTO_NOTICE}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={choosePhoto}
+                  disabled={photoBusy}
+                  style={styles.change}>
+                  {photoBusy ? (
+                    <ActivityIndicator color={Closet.brass} />
+                  ) : (
+                    <Text style={styles.changeText}>Change photo</Text>
+                  )}
+                </Pressable>
+                {photoCheck.kind === 'info' ? <Text style={styles.photoInfo}>{photoCheck.message}</Text> : null}
               </View>
             ) : (
-              <View style={[styles.photoCard, styles.photoEmpty]}>
+              <View style={styles.photoEmpty}>
                 <SymbolView
                   name={{ ios: 'figure.stand', android: 'accessibility_new', web: 'accessibility_new' }}
-                  size={34}
-                  tintColor={Colors.light.primary}
+                  size={54}
+                  tintColor={Closet.brass}
                 />
                 <Text style={styles.photoTitle}>Add a full-body photo</Text>
-                <Text style={[styles.photoText, styles.centerText]}>{PHOTO_TIPS}</Text>
-                <Text style={[styles.photoText, styles.centerText]}>{PHOTO_NOTICE}</Text>
+                <Text style={styles.photoTips}>{PHOTO_TIPS}</Text>
                 {photoBusy ? (
-                  <ActivityIndicator color={Colors.light.primary} />
+                  <HookLoader size={32} />
                 ) : (
-                  <PrimaryButton title="Add my photo" onPress={choosePhoto} bottomSpacing={0} />
+                  <ClosetButton label="Add my photo" kind="navy" onPress={choosePhoto} style={styles.photoButton} />
                 )}
               </View>
             )}
 
-            <Text style={styles.sectionTitle}>Your outfit</Text>
-            <View style={styles.grid}>
-              {[SLOTS.slice(0, 2), SLOTS.slice(2)].map((row) => (
-                <View key={row.join('-')} style={styles.gridRow}>
-                  {row.map((slot) => (
-                    <SlotCard
-                      key={slot}
-                      slot={slot}
-                      piece={outfit[slot]}
-                      blockedReason={slotBlockedBy(outfit, slot)}
-                      onPress={() => setPickerSlot(slot)}
-                      onRemove={() => setOutfit((current) => removeFromOutfit(current, slot))}
-                    />
-                  ))}
-                </View>
+            <SectionTitle title="Your outfit" />
+            <View style={styles.slots}>
+              {SLOTS.map((slot) => (
+                <SlotCard
+                  key={slot}
+                  slot={slot}
+                  piece={outfit[slot]}
+                  blockedReason={slotBlockedBy(outfit, slot)}
+                  onPress={() => setPickerSlot(slot)}
+                  onRemove={() => setOutfit((current) => removeFromOutfit(current, slot))}
+                />
               ))}
             </View>
 
             <View style={styles.cta}>
-              {starting ? (
-                <View style={styles.center}>
-                  <ActivityIndicator color={Colors.light.primary} />
-                </View>
-              ) : (
-                <PrimaryButton
-                  title={job?.status === 'failed' ? 'Try again' : 'See it on me'}
-                  onPress={() => void start()}
-                  tone={pieces.length && hasPhoto ? 'navy' : 'outlineNavy'}
-                  bottomSpacing={0}
-                />
-              )}
+              <ClosetButton
+                label={job?.status === 'failed' ? 'Try again' : 'See it on me'}
+                busy={starting}
+                disabled={!pieces.length || !hasPhoto}
+                onPress={() => void start()}
+              />
               {!hasPhoto || !pieces.length ? (
                 <Text style={styles.hint}>
                   {!hasPhoto ? 'Add your photo to start.' : 'Pick at least one piece.'}
                 </Text>
               ) : null}
+              <Text style={styles.hint}>{PHOTO_NOTICE}</Text>
             </View>
 
             {gallery.length ? (
               <View style={styles.gallery}>
-                <Text style={styles.sectionTitle}>Your looks</Text>
+                <SectionTitle title="Your looks" />
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.galleryRow}>
                   {gallery.map((look) => (
                     <Pressable
@@ -455,92 +441,43 @@ export default function SeeItOnMeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.light.canvas },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: PageGutter,
-    paddingTop: 8,
-    paddingBottom: 12,
-  },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  headerCopy: { flex: 1 },
-  title: { fontFamily: Typeface.display, fontSize: 26, color: Colors.light.primary },
-  subtitle: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
-  content: { paddingHorizontal: PageGutter, paddingBottom: 48, gap: 16 },
+  room: { flex: 1, ...Surface.room },
+  content: { paddingHorizontal: PageGutter, paddingBottom: 48, gap: 18 },
+  intro: { ...Type.body, color: Closet.muted, textAlign: 'center' },
   error: {
     padding: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: Colors.light.warningBorder,
-    backgroundColor: Colors.light.warningBg,
+    borderColor: Closet.brass,
+    backgroundColor: Closet.brassTint,
   },
-  errorText: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.warningText },
-  photoCard: {
-    flexDirection: 'row',
+  errorText: { ...Type.small, color: Closet.brassLight },
+  failed: { gap: 12, paddingHorizontal: 18, paddingBottom: 18, borderRadius: 20, backgroundColor: Closet.lining },
+  failedTitle: { ...Type.title, color: Closet.ink },
+  failedText: { ...Type.body, color: Closet.mutedInk },
+  photoLoading: { height: 330 },
+  photoStack: { gap: 14 },
+  change: { alignSelf: 'center', minHeight: 24, justifyContent: 'center' },
+  changeText: { ...Type.smallBold, color: Closet.brass },
+  photoInfo: { ...Type.small, color: Closet.muted, textAlign: 'center' },
+  checkText: { ...Type.body, color: Closet.brassLight, textAlign: 'center' },
+  checkButtons: { gap: 10 },
+  photoEmpty: {
     alignItems: 'center',
-    gap: 14,
-    padding: 14,
+    gap: 8,
+    paddingVertical: 28,
+    paddingHorizontal: 20,
     borderRadius: 20,
-    backgroundColor: Colors.light.backgroundElement,
+    backgroundColor: Closet.lining,
   },
-  photoStackCard: {
-    gap: 12,
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  photoHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  photoEmpty: { flexDirection: 'column', paddingVertical: 24, gap: 10 },
+  photoTitle: { ...Type.heading, color: Closet.ink },
+  photoTips: { ...Type.small, color: Closet.mutedInk, textAlign: 'center' },
+  photoButton: { alignSelf: 'stretch', marginTop: 10 },
   fill: { width: '100%', height: '100%' },
-  photoTitle: { fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
-  photoText: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  photoInfoLine: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-    textAlign: 'center',
-  },
-  checkTipText: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-    color: Colors.light.warningText,
-    textAlign: 'center',
-  },
-  checkButtons: {
-    gap: 10,
-  },
-  checkButtonCell: {
-    width: '100%',
-  },
-  centerText: { textAlign: 'center' },
-  linkButton: { paddingHorizontal: 8, paddingVertical: 4 },
-  linkText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.blueLink },
-  sectionTitle: { fontFamily: Typeface.display, fontSize: 20, color: Colors.light.primary },
-  grid: { gap: 12 },
-  gridRow: { flexDirection: 'row', gap: 12 },
-  cta: { gap: 8, marginTop: 4 },
-  center: { alignItems: 'center', justifyContent: 'center', minHeight: 52 },
-  hint: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary, textAlign: 'center' },
-  gallery: { gap: 10, marginTop: 8 },
-  galleryRow: { gap: 10 },
-  galleryItem: {
-    width: 96,
-    height: 128,
-    borderRadius: 14,
-    overflow: 'hidden',
-    backgroundColor: Colors.light.softBlue,
-  },
+  slots: { flexDirection: 'row', gap: 10 },
+  cta: { gap: 10 },
+  hint: { ...Type.small, color: Closet.muted, textAlign: 'center' },
+  gallery: { gap: 14, marginTop: 4 },
+  galleryRow: { gap: 14 },
+  galleryItem: { width: 104, height: 150, borderRadius: 14, overflow: 'hidden', backgroundColor: Closet.lining },
 });

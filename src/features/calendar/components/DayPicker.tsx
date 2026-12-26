@@ -2,7 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Closet, Typeface } from '@/constants/theme';
 
 import {
   WEEKDAYS,
@@ -32,7 +32,7 @@ export function DayPicker({ day, onPick }: { day: DayKey; onPick: (day: DayKey) 
             : { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }
         }
         size={16}
-        tintColor={Colors.light.primary}
+        tintColor={Closet.ink}
       />
     </Pressable>
   );
@@ -87,14 +87,14 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   arrow: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  month: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
+  month: { fontFamily: Typeface.display, fontSize: 16, color: Closet.ink },
   week: { flexDirection: 'row' },
   weekday: {
     flex: 1,
     textAlign: 'center',
     fontFamily: Typeface.bodyStrong,
     fontSize: 11,
-    color: Colors.light.textSecondary,
+    color: Closet.mutedInk,
   },
   cell: { flex: 1, height: 42, alignItems: 'center', justifyContent: 'center' },
   number: {
@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  numberOn: { backgroundColor: Colors.light.primary },
-  numberText: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.primary },
-  numberTextOn: { fontFamily: Typeface.bodyStrong, color: Colors.light.onPrimary },
+  numberOn: { backgroundColor: Closet.ink },
+  numberText: { fontFamily: Typeface.body, fontSize: 14, color: Closet.ink },
+  numberTextOn: { fontFamily: Typeface.bodyStrong, color: Closet.ivory },
 });

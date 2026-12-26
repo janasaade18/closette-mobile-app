@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { Colors } from '@/constants/theme';
+import { LoadingRoom } from '@/components/closet';
 import { useAuth } from '@/features/auth/AuthContext';
 import { roleHome } from '@/features/auth/roleHome';
 import { authErrorMessage } from '@/features/auth/userProfile';
@@ -72,11 +72,7 @@ export default function OnboardingRoute() {
   };
 
   if (loading || !session || !hydrated) {
-    return (
-      <View style={styles.waiting}>
-        <ActivityIndicator color={Colors.light.primary} />
-      </View>
-    );
+    return <LoadingRoom />;
   }
 
   return (
@@ -125,12 +121,3 @@ export default function OnboardingRoute() {
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  waiting: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.canvas,
-  },
-});

@@ -12,7 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { Closet, PageGutter, Surface, Typeface } from '@/constants/theme';
 import { pieceAccessoryPlace, type DailyOutfitPiece, type DailyPieceSlot } from '../types';
 
 export type OutfitCollageSize = 'thumb' | 'full';
@@ -33,6 +33,8 @@ type Props = {
   onPressPiece?: (piece: DailyOutfitPiece) => void;
   /** Marks the pieces that are for sale. */
   tagShop?: boolean;
+  /** Off when the box around it already has the light. */
+  light?: boolean;
 };
 
 function computeLayout(pieces: DailyOutfitPiece[]): Map<string, BoxRect> {
@@ -248,7 +250,7 @@ function CollagePiece({
           <SymbolView
             name={slotPlaceholderIcon(piece.slot)}
             size={compact ? 18 : 26}
-            tintColor={Colors.light.textSecondary}
+            tintColor={Closet.mutedInk}
           />
         </View>
       ) : null}
@@ -282,18 +284,19 @@ function CollagePiece({
   );
 }
 
-export function OutfitCollage({ pieces, size, style, onPressPiece, tagShop }: Props) {
+export function OutfitCollage({ pieces, size, style, onPressPiece, tagShop, light = true }: Props) {
   const { width: screenWidth } = useWindowDimensions();
   const isThumb = size === 'thumb';
   const fullWidth = Math.max(260, screenWidth - PageGutter * 2);
   const containerDimensions = isThumb
-    ? { width: 130, height: 140, borderRadius: 20 }
-    : { width: fullWidth, height: Math.round(fullWidth * 1.02), borderRadius: 28 };
+    ? { width: 130, height: 140, borderRadius: 14 }
+    : { width: fullWidth, height: Math.round(fullWidth * 1.02), borderRadius: 20 };
 
   const rects = computeLayout(pieces);
 
   return (
     <View style={[styles.canvas, containerDimensions, style]}>
+      {light ? <View pointerEvents="none" style={styles.light} /> : null}
       {pieces.map((piece) => {
         const rect = rects.get(piece.id);
         if (!rect) return null;
@@ -314,21 +317,15 @@ export function OutfitCollage({ pieces, size, style, onPressPiece, tagShop }: Pr
 
 const styles = StyleSheet.create({
   canvas: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: Colors.light.border,
+    backgroundColor: Closet.lining,
     overflow: 'hidden',
     position: 'relative',
   },
+  light: { position: 'absolute', top: 0, right: 0, left: 0, height: '16%', ...Surface.light },
   pieceWrap: {
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#101C38',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 10,
-    elevation: 4,
   },
   image: {
     width: '100%',
@@ -340,22 +337,22 @@ const styles = StyleSheet.create({
   shopTag: {
     position: 'absolute',
     bottom: 0,
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 9,
-    backgroundColor: Colors.light.primary,
+    backgroundColor: Closet.ink,
   },
-  shopTagText: { fontFamily: Typeface.bodyStrong, fontSize: 10, color: Colors.light.onPrimary },
+  shopTagText: { fontFamily: Typeface.bodyStrong, fontSize: 10, color: Closet.ivory },
   placeholder: {
     position: 'absolute',
     width: '78%',
     height: '78%',
-    borderRadius: 18,
-    backgroundColor: Colors.light.canvas,
+    borderRadius: 14,
+    backgroundColor: 'rgba(232, 221, 202, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   placeholderCompact: {
-    borderRadius: 12,
+    borderRadius: 10,
   },
 });

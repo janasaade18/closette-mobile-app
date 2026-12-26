@@ -1,4 +1,4 @@
-import { StatusBar } from 'expo-status-bar';
+import { Image, type ImageSource } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useRef, useState } from 'react';
 import {
@@ -8,11 +8,12 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, Typeface } from '@/constants/theme';
-import PrimaryButton from '@/onboarding/components/PrimaryButton';
+import { ClosetButton, Hook, IconButton, Icons, LitBox, Wordmark } from '@/components/closet';
+import { Closet, PageGutter, Shadow, Surface, Type } from '@/constants/theme';
 
 interface IntroCarouselScreenProps {
   onDone: () => void;
@@ -21,22 +22,19 @@ interface IntroCarouselScreenProps {
 
 const SLIDES = [
   {
-    eyebrow: 'SMART CLOSET',
     title: 'Snap it. We sort it.',
-    body: 'Photograph any piece and Closette tags its type, colour, and vibe in seconds.',
+    body: 'Photograph any piece and Closette tags its type, color and vibe in seconds.',
     action: 'Next',
   },
   {
-    eyebrow: 'MUSE STYLIST',
     title: 'Outfits that read the sky',
-    body: "Muse mixes your own clothes with today's weather and your plans.",
+    body: 'Muse mixes your own clothes with today’s weather, then picks the look.',
     action: 'Next',
   },
   {
-    eyebrow: 'SEE IT ON ME',
     title: 'Try it on, for real',
-    body: "Preview pieces on your own photo with See it on me, then make the app's colours yours.",
-    action: "Let's go",
+    body: 'Preview pieces on your own photo with See it on me, then make the app yours.',
+    action: 'Start',
   },
 ] as const;
 
@@ -72,35 +70,19 @@ export default function IntroCarouselScreen({
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
-      <View pointerEvents="none" style={styles.topOrb} />
-      <View pointerEvents="none" style={styles.bottomOrb} />
-
       <View style={styles.topBar}>
-        {page > 0 || onExit ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={page > 0 ? 'Previous slide' : 'Back to welcome'}
-            onPress={goBack}
-            hitSlop={8}
-            style={styles.backBtn}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
-              size={18}
-              tintColor={Colors.light.primary}
+        <View style={styles.topLeft}>
+          {page > 0 || onExit ? (
+            <IconButton
+              icon={Icons.back}
+              label={page > 0 ? 'Previous slide' : 'Back to welcome'}
+              size={36}
+              onPress={goBack}
             />
-          </Pressable>
-        ) : (
-          <View style={styles.backSpacer} />
-        )}
-
-        <Text style={styles.brand}>CLOSETTE</Text>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={onDone}
-          hitSlop={8}
-          style={styles.skipBtn}>
+          ) : null}
+          <Wordmark size={24} />
+        </View>
+        <Pressable accessibilityRole="button" onPress={onDone} hitSlop={12}>
           <Text style={styles.skipText}>Skip</Text>
         </Pressable>
       </View>
@@ -128,559 +110,188 @@ export default function IntroCarouselScreen({
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
-        <Text style={styles.eyebrow}>{slide.eyebrow}</Text>
-        <Text style={styles.title}>{slide.title}</Text>
+      <View style={styles.words}>
+        <Text accessibilityRole="header" style={styles.title}>
+          {slide.title}
+        </Text>
         <Text style={styles.body}>{slide.body}</Text>
+      </View>
 
-        <View style={styles.dots}>
-          {SLIDES.map((item, index) => (
-            <View
-              key={item.title}
-              style={[styles.dot, index === page && styles.dotActive]}
-            />
-          ))}
+      <View style={styles.footer}>
+        <View
+          accessible
+          accessibilityLabel={`Slide ${page + 1} of ${SLIDES.length}`}
+          style={styles.dots}>
+          {SLIDES.map((item, index) =>
+            index === page ? <Hook key={item.title} size={22} /> : <View key={item.title} style={styles.dot} />,
+          )}
         </View>
-
-        <PrimaryButton title={slide.action} onPress={goNext} bottomSpacing={8} />
+        <ClosetButton label={slide.action} onPress={goNext} style={styles.next} />
       </View>
     </SafeAreaView>
   );
 }
 
+function Garment({ source, place }: { source: ImageSource | number; place: ViewStyle }) {
+  return <Image source={source} style={[styles.garment, place]} contentFit="contain" />;
+}
+
+function Tag({ label }: { label: string }) {
+  return (
+    <View style={styles.tag}>
+      <View style={styles.tagDot} />
+      <Text style={styles.tagText}>{label}</Text>
+    </View>
+  );
+}
+
 function SnapCard() {
   return (
-    <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <View style={styles.pillMuted}>
-          <SymbolView
-            name={{ ios: 'camera.viewfinder', android: 'photo_camera', web: 'photo_camera' }}
-            size={14}
-            tintColor={Colors.light.primary}
-          />
-          <Text style={styles.pillMutedText}>Auto-tagged</Text>
+    <LitBox rail style={styles.card}>
+      <View style={styles.cardBody}>
+        <Garment
+          source={require('@/assets/images/closet/navyknit.webp')}
+          place={{ left: '19%', top: '14%', width: '62%', height: '62%' }}
+        />
+        <View style={styles.tagged}>
+          <SymbolView name={Icons.check} size={14} tintColor={Closet.ink} />
+          <Text style={styles.taggedText}>Auto-tagged</Text>
         </View>
-        <Text style={styles.cardMeta}>98% match</Text>
-      </View>
-
-      <View style={styles.scanFrame}>
-        <View style={[styles.corner, styles.cornerTL]} />
-        <View style={[styles.corner, styles.cornerTR]} />
-        <View style={[styles.corner, styles.cornerBL]} />
-        <View style={[styles.corner, styles.cornerBR]} />
-        <View style={styles.iconBadge}>
-          <SymbolView
-            name={{ ios: 'tshirt.fill', android: 'checkroom', web: 'checkroom' }}
-            size={42}
-            tintColor={Colors.light.onPrimary}
-          />
+        <View style={styles.tags}>
+          <Tag label="Navy top" />
+          <Tag label="Cotton" />
+          <Tag label="Casual" />
         </View>
       </View>
-
-      <View style={styles.tagRow}>
-        <View style={styles.tagPrimary}>
-          <Text style={styles.tagPrimaryText}>Navy Top</Text>
-        </View>
-        <View style={styles.tagSoft}>
-          <Text style={styles.tagSoftText}>Cotton</Text>
-        </View>
-        <View style={styles.tagSand}>
-          <Text style={styles.tagSandText}>Casual</Text>
-        </View>
-      </View>
-    </View>
+    </LitBox>
   );
 }
 
 function WeatherCard() {
   return (
-    <View style={styles.card}>
-      <View style={styles.weatherHero}>
-        <View style={styles.weatherIconCircle}>
-          <SymbolView
-            name={{ ios: 'cloud.sun.rain.fill', android: 'partly_cloudy_day', web: 'partly_cloudy_day' }}
-            size={28}
-            tintColor={Colors.light.onPrimary}
-          />
-        </View>
-        <View style={styles.weatherCopy}>
-          <Text style={styles.weatherTemp}>18° · Light rain</Text>
-          <Text style={styles.weatherSub}>Muse picked a layered look</Text>
-        </View>
-      </View>
-
-      <View style={styles.lookGrid}>
-        <View style={[styles.lookTile, { backgroundColor: Colors.light.primary }]}>
-          <Text style={styles.lookTileLight}>Trench</Text>
-        </View>
-        <View style={[styles.lookTile, { backgroundColor: Colors.light.slate }]}>
-          <Text style={styles.lookTileLight}>Knit</Text>
-        </View>
-        <View style={[styles.lookTile, { backgroundColor: Colors.light.sand }]}>
-          <Text style={styles.lookTileDark}>Trousers</Text>
-        </View>
-      </View>
-
-      <View style={styles.cardFooterRow}>
-        <SymbolView
-          name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}
-          size={15}
-          tintColor={Colors.light.primary}
+    <LitBox
+      shelf
+      badge="18° in Beirut"
+      badgeIcon={{ ios: 'cloud.rain', android: 'rainy', web: 'rainy' }}
+      style={styles.card}>
+      <View style={styles.cardBody}>
+        <Garment
+          source={require('@/assets/images/closet/trench.webp')}
+          place={{ left: '6%', top: '13%', width: '37%', height: '60%' }}
         />
-        <Text style={styles.cardFooterText}>Styled from pieces already in your closet</Text>
+        <Garment
+          source={require('@/assets/images/closet/camelknit.webp')}
+          place={{ left: '47%', top: '10%', width: '32%', height: '36%' }}
+        />
+        <Garment
+          source={require('@/assets/images/closet/trousers.webp')}
+          place={{ left: '60%', top: '46%', width: '30%', height: '52%' }}
+        />
+        <Garment
+          source={require('@/assets/images/closet/loafers.webp')}
+          place={{ left: '18%', top: '77%', width: '20%', height: '22%' }}
+        />
       </View>
-    </View>
+    </LitBox>
   );
 }
 
 function TryOnCard() {
   return (
-    <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <View style={styles.pillPrimary}>
-          <SymbolView
-            name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}
-            size={13}
-            tintColor={Colors.light.onPrimary}
+    <LitBox style={styles.card}>
+      <View style={styles.photos}>
+        <View style={styles.photo}>
+          <Image
+            source={require('@/assets/images/closet/photo-before.jpg')}
+            style={styles.photoImage}
+            contentFit="cover"
           />
-          <Text style={styles.pillPrimaryText}>See it on me</Text>
+          <View style={styles.photoTag}>
+            <Tag label="Your photo" />
+          </View>
         </View>
-        <Text style={styles.cardMeta}>Photo try-on</Text>
-      </View>
-
-      <View style={styles.tryOnStage}>
-        <View style={styles.photoCard}>
-          <SymbolView
-            name={{ ios: 'person.crop.rectangle.fill', android: 'person', web: 'person' }}
-            size={46}
-            tintColor={Colors.light.primary}
+        <View style={styles.photoRail} />
+        <View style={styles.photo}>
+          <Image
+            source={require('@/assets/images/closet/photo-after.jpg')}
+            style={styles.photoImage}
+            contentFit="cover"
           />
-          <Text style={styles.photoCardCaption}>Your photo</Text>
-        </View>
-
-        <View style={styles.plusCircle}>
-          <Text style={styles.plusText}>+</Text>
-        </View>
-
-        <View style={[styles.photoCard, styles.photoCardAccent]}>
-          <SymbolView
-            name={{ ios: 'tshirt.fill', android: 'checkroom', web: 'checkroom' }}
-            size={42}
-            tintColor={Colors.light.onPrimary}
-          />
-          <Text style={styles.photoCardCaptionLight}>Any piece</Text>
+          <View style={styles.photoTag}>
+            <Tag label="See it on me" />
+          </View>
         </View>
       </View>
-
-      <View style={styles.paletteBar}>
-        <Text style={styles.paletteLabel}>App theme</Text>
-        <View style={styles.paletteDots}>
-          {[
-            Colors.light.primary,
-            Colors.light.slate,
-            Colors.light.sand,
-            Colors.light.bubble,
-          ].map((color, idx) => (
-            <View
-              key={color}
-              style={[
-                styles.paletteDot,
-                { backgroundColor: color },
-                idx === 0 && styles.paletteDotActive,
-              ]}
-            />
-          ))}
-        </View>
-      </View>
-    </View>
+    </LitBox>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.light.canvas,
-    overflow: 'hidden',
-  },
-  topOrb: {
-    position: 'absolute',
-    width: 240,
-    height: 240,
-    borderRadius: 120,
-    right: -90,
-    top: -60,
-    backgroundColor: Colors.light.warmOrb,
-    opacity: 0.7,
-  },
-  bottomOrb: {
-    position: 'absolute',
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    left: -120,
-    top: '38%',
-    backgroundColor: Colors.light.coolOrb,
-    opacity: 0.75,
-  },
+  safeArea: { flex: 1, ...Surface.room },
   topBar: {
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 4,
+    paddingHorizontal: PageGutter,
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.light.backgroundElement,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backSpacer: {
-    width: 40,
-    height: 40,
-  },
-  brand: {
-    fontSize: 13,
-    letterSpacing: 4,
-    fontFamily: Typeface.display,
-    color: Colors.light.primary,
-  },
-  skipBtn: {
-    minWidth: 40,
-    alignItems: 'flex-end',
-    paddingVertical: 8,
-  },
-  skipText: {
-    fontSize: 14,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.textSecondary,
-  },
-  pager: {
-    flex: 1,
-  },
-  slidePage: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 30,
-    padding: 20,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 18,
-    shadowColor: Colors.light.primary,
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.08,
-    shadowRadius: 24,
-    elevation: 4,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  pillMuted: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  pillMutedText: {
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-  },
-  pillPrimary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.light.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  pillPrimaryText: {
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.onPrimary,
-  },
-  cardMeta: {
-    fontSize: 12,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  scanFrame: {
-    height: 150,
-    borderRadius: 22,
-    backgroundColor: Colors.light.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  corner: {
+  topLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  skipText: { ...Type.label, color: Closet.brass },
+  pager: { flex: 1 },
+  slidePage: { paddingHorizontal: PageGutter, paddingVertical: 14 },
+  card: { flex: 1 },
+  cardBody: { flex: 1 },
+  garment: { position: 'absolute' },
+  tagged: {
     position: 'absolute',
-    width: 18,
-    height: 18,
-    borderColor: Colors.light.primary,
-    opacity: 0.45,
-  },
-  cornerTL: {
-    top: 14,
-    left: 14,
-    borderTopWidth: 2.5,
-    borderLeftWidth: 2.5,
-    borderTopLeftRadius: 6,
-  },
-  cornerTR: {
-    top: 14,
+    top: '12%',
     right: 14,
-    borderTopWidth: 2.5,
-    borderRightWidth: 2.5,
-    borderTopRightRadius: 6,
-  },
-  cornerBL: {
-    bottom: 14,
-    left: 14,
-    borderBottomWidth: 2.5,
-    borderLeftWidth: 2.5,
-    borderBottomLeftRadius: 6,
-  },
-  cornerBR: {
-    bottom: 14,
-    right: 14,
-    borderBottomWidth: 2.5,
-    borderRightWidth: 2.5,
-    borderBottomRightRadius: 6,
-  },
-  iconBadge: {
-    width: 82,
-    height: 82,
-    borderRadius: 26,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tagRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  tagPrimary: {
-    backgroundColor: Colors.light.primary,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  tagPrimaryText: {
-    color: Colors.light.onPrimary,
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-  },
-  tagSoft: {
-    backgroundColor: Colors.light.bubble,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  tagSoftText: {
-    color: Colors.light.primary,
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-  },
-  tagSand: {
-    backgroundColor: Colors.light.sand,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  tagSandText: {
-    color: Colors.light.primary,
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-  },
-  weatherHero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: Colors.light.canvas,
-    borderRadius: 20,
-    padding: 14,
-  },
-  weatherIconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  weatherCopy: {
-    flex: 1,
-  },
-  weatherTemp: {
-    fontSize: 17,
-    fontFamily: Typeface.display,
-    color: Colors.light.primary,
-  },
-  weatherSub: {
-    fontSize: 13,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    marginTop: 2,
-  },
-  lookGrid: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  lookTile: {
-    flex: 1,
-    height: 82,
-    borderRadius: 18,
-    padding: 12,
-    justifyContent: 'flex-end',
-  },
-  lookTileLight: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-  },
-  lookTileDark: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-  },
-  cardFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cardFooterText: {
-    fontSize: 13,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    flex: 1,
-  },
-  tryOnStage: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  photoCard: {
-    flex: 1,
-    height: 132,
-    borderRadius: 20,
-    backgroundColor: Colors.light.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  photoCardAccent: {
-    backgroundColor: Colors.light.primary,
-  },
-  photoCardCaption: {
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-  },
-  photoCardCaptionLight: {
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.onPrimary,
-  },
-  plusCircle: {
-    width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: Colors.light.sand,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
+    ...Surface.brass,
+    ...Shadow.small,
+  },
+  taggedText: { ...Type.tiny, color: Closet.ink },
+  tags: {
+    position: 'absolute',
+    right: 0,
+    bottom: 34,
+    left: 0,
+    flexDirection: 'row',
     justifyContent: 'center',
+    gap: 10,
   },
-  plusText: {
-    fontSize: 18,
-    lineHeight: 20,
-    fontFamily: Typeface.display,
-    color: Colors.light.primary,
+  tag: {
+    height: 32,
+    borderRadius: 16,
+    paddingHorizontal: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Closet.ink,
   },
-  paletteBar: {
+  tagDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Closet.brass },
+  tagText: { ...Type.smallBold, color: Closet.ivory },
+  photos: { flex: 1, flexDirection: 'row' },
+  photo: { flex: 1, overflow: 'hidden' },
+  photoImage: { width: '100%', height: '100%' },
+  photoRail: { width: 5, ...Surface.metal },
+  photoTag: { position: 'absolute', right: 0, bottom: 18, left: 0, alignItems: 'center' },
+  words: { minHeight: 172, paddingHorizontal: PageGutter, paddingTop: 14, gap: 10 },
+  title: { ...Type.display, color: Closet.ivory },
+  body: { ...Type.body, color: Closet.muted },
+  footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: Colors.light.canvas,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: PageGutter,
+    paddingBottom: 18,
   },
-  paletteLabel: {
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.textSecondary,
-  },
-  paletteDots: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  paletteDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-  },
-  paletteDotActive: {
-    borderWidth: 2,
-    borderColor: Colors.light.onPrimary,
-  },
-  footer: {
-    paddingHorizontal: 24,
-    paddingBottom: 12,
-  },
-  eyebrow: {
-    fontSize: 11,
-    letterSpacing: 2.2,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.textSecondary,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  title: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontFamily: Typeface.display,
-    color: Colors.light.primary,
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-  body: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    textAlign: 'center',
-    marginBottom: 20,
-    paddingHorizontal: 6,
-  },
-  dots: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 20,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.light.bubble,
-  },
-  dotActive: {
-    width: 24,
-    backgroundColor: Colors.light.primary,
-  },
+  dots: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Closet.edge },
+  next: { width: 150 },
 });

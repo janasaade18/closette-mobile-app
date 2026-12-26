@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { Stack, useRouter } from 'expo-router';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
-import { Colors } from '@/constants/theme';
+import { LoadingRoom } from '@/components/closet';
+import { Closet } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { roleHome } from '@/features/auth/roleHome';
 import { isPortal } from '@/features/auth/surface';
@@ -39,11 +40,7 @@ export default function MainLayout() {
   }, [loading, session, profile, profileStatus, isAdmin, brandId, router]);
 
   if (loading || !session || profile?.must_change_password || isAdmin || brandId || isPortal) {
-    return (
-      <View style={styles.waiting}>
-        <ActivityIndicator color={Colors.light.primary} />
-      </View>
-    );
+    return <LoadingRoom />;
   }
 
   return (
@@ -63,11 +60,5 @@ export default function MainLayout() {
 }
 
 const styles = StyleSheet.create({
-  scene: { backgroundColor: Colors.light.canvas },
-  waiting: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.canvas,
-  },
+  scene: { backgroundColor: Closet.navy },
 });

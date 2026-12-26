@@ -1,19 +1,21 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import {
+  Chip,
+  ClosetButton,
+  EmptyHangers,
+  HookLoader,
+  IconButton,
+  Icons,
+  LitBox,
+  PageHeading,
+  SectionTitle,
+} from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { tellMuse } from '@/features/calendar/placeOutfit';
@@ -23,6 +25,7 @@ import {
   garmentDisplayName,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
+import { OutfitBoard } from '@/features/daily/components/OutfitBoard';
 import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 import { buildDailyOutfitFromMuse } from '@/features/daily/dailyStore';
 import { MarketplaceProductTile } from '@/features/muse/components/MarketplaceProductTile';
@@ -49,6 +52,7 @@ import type { UserPlace } from '@/features/muse/services/userPlaces';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
 import { encodePiece } from '@/features/tryon/slots';
 import { useTodayWeather } from '@/features/weather/useTodayWeather';
+import { weatherIcon } from '@/features/weather/weatherIcon';
 
 const OCCASIONS: { label: string; value: MuseOccasion }[] = [
   { label: 'Casual', value: 'casual' },
@@ -93,18 +97,6 @@ function buildWeekDays(
   });
 }
 
-function weatherChipLabel(weather: MuseWeather, place?: string | null) {
-  const temp =
-    typeof weather.temperature_c === 'number' ? `${weather.temperature_c}°` : '';
-  const condition = weather.condition ? ` ${weather.condition}` : '';
-  const base = `${temp}${condition}`.trim();
-  if (place) {
-    const short = place.split(',')[0]?.trim() || place;
-    return base ? `${base} · ${short}` : short;
-  }
-  return base || 'Live weather';
-}
-
 function resolveMarketProduct(item: MuseMarketplaceItem) {
   const fromCatalog = catalogProductById(item.product_id);
   if (fromCatalog) {
@@ -138,6 +130,14 @@ function resolveMarketProduct(item: MuseMarketplaceItem) {
 
 type MuseMode = 'outfits' | 'travel';
 
+const WEEK = [0, 1, 2, 3, 4, 5, 6];
+
+function weekDate(index: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + index);
+  return date;
+}
+
 export default function MuseScreen() {
   const router = useRouter();
   const { user, profile } = useAuth();
@@ -151,11 +151,14 @@ export default function MuseScreen() {
     weather,
     placeName: weatherPlace,
     weatherOff,
+    forecastDays,
     refresh: refreshWeather,
   } = useTodayWeather({ includeForecast: true, autoFetch: false });
   const [shopProduct, setShopProduct] = useState<CatalogProduct | null>(null);
   const [placesManagerOpen, setPlacesManagerOpen] = useState(false);
   const [mode, setMode] = useState<MuseMode>('outfits');
+  /** The open day of the week strip. Today is 0. */
+  const [dayIndex, setDayIndex] = useState(0);
   const [marketplaceOn, setMarketplaceOn] = useState(true);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -307,12 +310,13 @@ export default function MuseScreen() {
   );
 
   const featured = useMemo(() => {
+    if (mode === 'travel') return travel?.day_plans?.[dayIndex]?.outfit ?? null;
     if (!result?.recommendations?.length) return null;
     return (
       result.recommendations.find((outfit) => outfit.outfit_id === selectedOutfitId) ??
       result.recommendations[0]
     );
-  }, [result, selectedOutfitId]);
+  }, [mode, travel, dayIndex, result, selectedOutfitId]);
 
   const moreOutfits = useMemo(() => {
     if (!result?.recommendations?.length || !featured) return [];
@@ -396,20 +400,6 @@ export default function MuseScreen() {
 
   const modelLine = rankingSummary(result?.ranking, result?.model_version);
 
-  const pickOccasion = () => {
-    Alert.alert(
-      'Occasion',
-      'Choose an occasion for your outfit.',
-      [
-        ...OCCASIONS.map((entry) => ({
-          text: entry.label,
-          onPress: () => setOccasion(entry.value),
-        })),
-        { text: 'Cancel', style: 'cancel' as const },
-      ],
-    );
-  };
-
   const pickWeather = () => {
     if (!user?.id) {
       Alert.alert('Sign in', 'Sign in to manage your places.');
@@ -437,7 +427,7 @@ export default function MuseScreen() {
     if (piece?.marketplaceLabel) {
       Alert.alert(
         piece.marketplaceLabel,
-        `${piece.role.replace('_', ' ')} · from the shop (fills a gap in this look)`,
+        `${piece.role.replace('_', ' ')}, from the shop (fills a gap in this look)`,
       );
       return;
     }
@@ -447,7 +437,7 @@ export default function MuseScreen() {
     }
     Alert.alert(
       garmentDisplayName(piece.garment),
-      `${piece.role.replace('_', ' ')} · from your closet`,
+      `${piece.role.replace('_', ' ')}, from your closet`,
       [
         { text: 'Close', style: 'cancel' },
         {
@@ -566,13 +556,14 @@ export default function MuseScreen() {
       if (travel?.status === 'insufficient_candidates') {
         return 'Need more closet coverage for a multi-day plan.';
       }
-      if (!travel?.day_plans?.length) return 'No travel plan yet.';
+      if (!travel?.day_plans?.length) return 'No plan for this week yet.';
+      if (!featured) return 'No look for this day yet. Add a few more pieces to your closet.';
       return null;
     }
     if (result?.status === 'weather_unsuitable') {
       return (
         result.message ??
-        'No full look from your closet for this weather. Turn Market on to fill gaps from partner brands.'
+        'No full look from your closet for this weather. Turn the shop on to fill gaps from partner brands.'
       );
     }
     if (result?.status === 'insufficient_candidates') {
@@ -583,7 +574,7 @@ export default function MuseScreen() {
     return null;
   })();
 
-  // Prefer showing marketplace fills over nagging copy — only tip when Market is off.
+  // Prefer showing marketplace fills over nagging copy — only tip when the shop is off.
   const weatherWarning =
     !marketplaceOn &&
     result?.status === 'weather_compromise' &&
@@ -591,337 +582,271 @@ export default function MuseScreen() {
       ? result.message
       : null;
 
+  const openDay = (index: number) => {
+    setDayIndex(index);
+    setMode(index === 0 ? 'outfits' : 'travel');
+  };
+
+  const dayWeather =
+    mode === 'travel'
+      ? (travel?.day_plans?.[dayIndex]?.weather ?? forecastDays[dayIndex]?.weather)
+      : weather;
+  const badge = (() => {
+    const name = weekDate(dayIndex).toLocaleDateString('en-US', { weekday: 'long' });
+    if (weatherOff || typeof dayWeather?.temperature_c !== 'number') return name;
+    return `${name}, ${Math.round(dayWeather.temperature_c)}°${dayWeather.condition ? ` and ${dayWeather.condition}` : ''}`;
+  })();
+  const shopItems = featured?.marketplace_items?.length
+    ? featured.marketplace_items
+    : mode === 'travel'
+      ? (travel?.marketplace_suggestions ?? []).slice(0, 6)
+      : (result?.marketplace_suggestions ?? []);
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <View style={styles.screen}>
-        <View pointerEvents="none" style={styles.topOrb} />
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                void loadRecommendations();
-              }}
-              tintColor={Colors.light.primary}
+    <SafeAreaView style={styles.room} edges={['top', 'left', 'right']}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void loadRecommendations();
+            }}
+            tintColor={Closet.brass}
+          />
+        }>
+        <PageHeading
+          title="Muse"
+          subtitle="Your week of outfits"
+          right={
+            <>
+              <IconButton
+                icon={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' }}
+                label={weatherPlace ? `Weather for ${weatherPlace}. Change` : 'My places'}
+                onPress={pickWeather}
+              />
+              <IconButton
+                icon={{ ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' }}
+                label="Chat with Muse"
+                onPress={() => router.push('/muse-chat' as const)}
+              />
+            </>
+          }
+        />
+
+        <View style={styles.week} accessibilityRole="tablist">
+          {WEEK.map((index) => {
+            const date = weekDate(index);
+            const on = index === dayIndex;
+            const condition = index === 0 ? weather.condition : forecastDays[index]?.weather.condition;
+            return (
+              <Pressable
+                key={index}
+                accessibilityRole="tab"
+                accessibilityLabel={date.toLocaleDateString('en-US', {
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                })}
+                accessibilityState={{ selected: on }}
+                onPress={() => openDay(index)}
+                style={[styles.day, on ? styles.dayOn : styles.dayOff]}>
+                <Text style={[Type.tiny, { color: on ? Closet.ink : Closet.muted }]}>
+                  {date.toLocaleDateString('en-US', { weekday: 'short' })}
+                </Text>
+                <Text style={[Type.headingSmall, { color: on ? Closet.ink : Closet.ivory }]}>
+                  {date.getDate()}
+                </Text>
+                {weatherOff ? null : (
+                  <SymbolView
+                    name={weatherIcon(condition)}
+                    size={16}
+                    tintColor={on ? Closet.ink : Closet.brassLight}
+                  />
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.chips}>
+          {OCCASIONS.map((entry) => (
+            <Chip
+              key={entry.value}
+              label={entry.label}
+              on={occasion === entry.value}
+              onPress={() => setOccasion(entry.value)}
             />
-          }>
-          <View style={styles.titleRow}>
-            <View style={styles.titleCopy}>
-              <Text style={styles.title}>Muse</Text>
-              <Text style={styles.subtitle}>
-                {mode === 'travel' ? 'Your week of outfits' : 'Looks from your closet'}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Chat with Muse"
-              hitSlop={8}
-              style={styles.chatButton}
-              onPress={() => router.push('/muse-chat' as const)}>
-              <SymbolView
-                name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}
-                tintColor={Colors.light.onPrimary}
-                size={21}
-              />
-              <Text style={styles.chatButtonText}>Ask Muse</Text>
-            </Pressable>
-          </View>
+          ))}
+          <Chip
+            label="Shop"
+            icon={marketplaceOn ? Icons.check : Icons.bag}
+            on={marketplaceOn}
+            onPress={() => setMarketplaceOn((value) => !value)}
+          />
+        </View>
 
-          <View style={styles.modeRow}>
-            <Pressable
-              style={[styles.modeChip, mode === 'outfits' && styles.modeChipActive]}
-              onPress={() => setMode('outfits')}>
-              <Text
-                style={[
-                  styles.modeChipText,
-                  mode === 'outfits' && styles.modeChipTextActive,
-                ]}>
-                Today
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.modeChip, mode === 'travel' && styles.modeChipActive]}
-              onPress={() => setMode('travel')}>
-              <Text
-                style={[
-                  styles.modeChipText,
-                  mode === 'travel' && styles.modeChipTextActive,
-                ]}>
-                This week
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.modeChip, marketplaceOn && styles.modeChipActive]}
-              onPress={() => setMarketplaceOn((value) => !value)}>
-              <Text
-                style={[
-                  styles.modeChipText,
-                  marketplaceOn && styles.modeChipTextActive,
-                ]}>
-                Market {marketplaceOn ? 'on' : 'off'}
-              </Text>
-            </Pressable>
+        {loading ? (
+          <LitBox shelf>
+            <HookLoader
+              onIvory
+              body={mode === 'travel' ? 'Muse is planning your week' : 'Muse is picking your looks'}
+              style={styles.boardWait}
+            />
+          </LitBox>
+        ) : statusMessage ? (
+          <View style={styles.state}>
+            <EmptyHangers count={3} lit={1} onNavy />
+            <Text style={styles.stateText}>{statusMessage}</Text>
+            {error ? <Text style={styles.hostHint}>Expected Muse at {museBaseUrl()}</Text> : null}
+            {user && (result?.status === 'empty_wardrobe' || result?.status === 'weather_unsuitable') ? (
+              <ClosetButton label="Open closet" onPress={() => router.push('/closet')} style={styles.stateButton} />
+            ) : null}
           </View>
+        ) : null}
 
-          <View style={styles.filters}>
-            <Pressable style={styles.darkChip} onPress={pickWeather}>
-              <SymbolView
-                name={{ ios: 'umbrella.fill', android: 'umbrella', web: 'umbrella' }}
-                tintColor={Colors.light.onPrimary}
-                size={14}
-              />
-              <Text style={styles.darkChipText}>
-                {weatherOff ? 'Weather off' : weatherChipLabel(weather, weatherPlace)}
-              </Text>
-            </Pressable>
-            <Pressable style={styles.darkChip} onPress={pickOccasion}>
-              <Text style={styles.darkChipText}>{occasionLabel}</Text>
-            </Pressable>
+        {weatherWarning && !loading && !statusMessage ? (
+          <View style={styles.warning}>
+            <Text style={styles.warningText}>{weatherWarning}</Text>
           </View>
+        ) : null}
 
-          {loading ? (
-            <View style={styles.stateBlock}>
-              <ActivityIndicator color={Colors.light.primary} />
-              <Text style={styles.stateText}>
-                {mode === 'travel' ? 'Building your week…' : 'Asking Muse…'}
-              </Text>
-            </View>
-          ) : statusMessage ? (
-            <View style={styles.stateBlock}>
-              <Text style={styles.stateText}>{statusMessage}</Text>
-              {error ? (
-                <Text style={styles.hostHint}>Expected Muse at {museBaseUrl()}</Text>
+        {!loading && !statusMessage && featured ? (
+          <>
+            <OutfitBoard
+              pieces={boardPieces}
+              height={326}
+              badge={badge}
+              badgeIcon={Icons.sparkles}
+              tagShop
+              onPressPiece={(piece) => {
+                if (piece.source === 'shop') openShopProduct(piece.id);
+                else describePiece(featuredPieces.find((item) => item.id === piece.id));
+              }}
+            />
+
+            <View style={styles.actions}>
+              {mode === 'outfits' ? (
+                <>
+                  <IconButton
+                    icon={Icons.close}
+                    label="Dismiss outfit"
+                    size={54}
+                    disabled={feedbackBusy}
+                    onPress={() => void sendFeedback('dismiss')}
+                  />
+                  <IconButton
+                    icon={{
+                      ios: isSaved ? 'bookmark.fill' : 'bookmark',
+                      android: isSaved ? 'bookmark' : 'bookmark_border',
+                      web: isSaved ? 'bookmark' : 'bookmark_border',
+                    }}
+                    label={isSaved ? 'Remove from saved outfits' : 'Save outfit'}
+                    size={54}
+                    selected={isSaved}
+                    disabled={feedbackBusy}
+                    onPress={() => void sendFeedback('save')}
+                  />
+                  <IconButton
+                    icon={{
+                      ios: isLiked ? 'heart.fill' : 'heart',
+                      android: isLiked ? 'favorite' : 'favorite_border',
+                      web: isLiked ? 'favorite' : 'favorite_border',
+                    }}
+                    label="Like outfit"
+                    size={54}
+                    selected={isLiked}
+                    disabled={feedbackBusy}
+                    onPress={() => void sendFeedback('like')}
+                  />
+                </>
               ) : null}
-              {!user ? null : result?.status === 'empty_wardrobe' ||
-                result?.status === 'weather_unsuitable' ? (
-                <Pressable style={styles.tryButton} onPress={() => router.push('/closet')}>
-                  <Text style={styles.tryText}>Open closet</Text>
+              <ClosetButton label="Try it on" onPress={tryOn} style={styles.tryOn} />
+            </View>
+
+            <View style={styles.words}>
+              <Text accessibilityRole="header" style={styles.outfitTitle}>
+                {outfitTitle(featured, occasionLabel)}
+              </Text>
+              <Text style={styles.outfitText}>
+                {[
+                  ...(featured.reasons?.length ? featured.reasons.slice(1, 3) : ['Built from your closet']),
+                  `${scoreLabel(featured.score)} match`,
+                ]
+                  .map((reason) => reason.replace(/\.$/, ''))
+                  .join('. ')}
+                .
+              </Text>
+              {mode === 'outfits' && featured.mixed ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={feedbackBusy}
+                  hitSlop={8}
+                  onPress={() => void sendFeedback('purchase')}>
+                  <Text style={styles.link}>I bought the shop piece</Text>
                 </Pressable>
               ) : null}
             </View>
-          ) : null}
 
-          {weatherWarning && !loading && !statusMessage ? (
-            <View style={styles.warningBanner}>
-              <Text style={styles.warningText}>{weatherWarning}</Text>
-            </View>
-          ) : null}
+            {shopItems.length ? (
+              <View style={styles.group}>
+                <SectionTitle title="Add from the shop" action="Shop" onAction={() => router.navigate('/shop')} />
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.bleed}
+                  contentContainerStyle={styles.shopRow}>
+                  {shopItems.map((item) => {
+                    const product = resolveMarketProduct(item);
+                    if (!product?.image_url) return null;
+                    return (
+                      <MarketplaceProductTile
+                        key={item.product_id}
+                        product={product}
+                        badge={featured.marketplace_items?.length ? 'In this look' : undefined}
+                        compact
+                        onPress={() => openShopProduct(item.product_id)}
+                      />
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
 
-          {loading || statusMessage ? null : mode === 'travel' && travel ? (
-            <View style={styles.featureCard}>
-              <Text style={styles.outfitTitle}>This week</Text>
-              <Text style={styles.metaLine}>
-                {travel.day_plans?.length ?? 0} days · {travel.luggage?.unique_items ?? 0} pieces
-              </Text>
-              {(travel.day_plans ?? []).map((day) => (
-                <View key={day.date} style={styles.dayBlock}>
-                  <Text style={styles.dayTitle}>
-                    {day.label ?? day.date}
-                    {day.occasion ? ` · ${day.occasion}` : ''}
-                  </Text>
-                  <Text style={styles.dayMeta}>
-                    {typeof day.weather?.temperature_c === 'number'
-                      ? `${day.weather.temperature_c}°`
-                      : '—'}
-                    {day.outfit ? ` · ${scoreLabel(day.outfit.score)}` : ' · no look'}
-                    {day.outfit?.mixed ? ' · + shop' : ''}
-                  </Text>
-                </View>
-              ))}
-              {travel.marketplace_suggestions?.length ? (
-                <>
-                  <Text style={styles.moreTitle}>From the shop</Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.marketRow}>
-                    {travel.marketplace_suggestions.slice(0, 6).map((item) => {
-                      const product = resolveMarketProduct(item);
-                      if (!product?.image_url) return null;
-                      return (
-                        <MarketplaceProductTile
-                          key={item.product_id}
-                          product={product}
-                          badge="Muse"
-                          compact
-                          onPress={() => openShopProduct(item.product_id)}
-                        />
-                      );
-                    })}
-                  </ScrollView>
-                </>
-              ) : null}
-            </View>
-          ) : featured ? (
-            <>
-              <Text style={styles.metaLine}>{modelLine}</Text>
-              <View style={styles.featureCard}>
-                <View style={styles.cardHeader}>
-                  <Text style={styles.outfitTitle} numberOfLines={2}>
-                    {outfitTitle(featured, occasionLabel)}
-                    {featured.mixed ? ' · + shop' : ''}
-                  </Text>
-                  <View style={styles.score}>
-                    <Text style={styles.scoreText}>{scoreLabel(featured.score)}</Text>
-                  </View>
-                </View>
-
-                <OutfitCollage
-                  pieces={boardPieces}
-                  size="full"
-                  style={styles.board}
-                  tagShop
-                  onPressPiece={(piece) => {
-                    if (piece.source === 'shop') openShopProduct(piece.id);
-                    else describePiece(featuredPieces.find((item) => item.id === piece.id));
-                  }}
-                />
-
-                <View style={styles.tags}>
-                  {(featured.reasons?.length
-                    ? featured.reasons.slice(0, 2)
-                    : ['Built from your closet']
-                  ).map((reason) => (
-                    <View key={reason} style={styles.tag}>
-                      <Text style={styles.tagText}>{reason}</Text>
-                    </View>
+            {moreOutfits.length ? (
+              <View style={styles.group}>
+                <SectionTitle title="More from Muse" />
+                <View style={styles.more}>
+                  {moreOutfits.slice(0, 3).map((outfit) => (
+                    <Pressable
+                      key={outfit.outfit_id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Another look, ${scoreLabel(outfit.score)} match`}
+                      style={styles.moreItem}
+                      onPress={() => {
+                        setSelectedOutfitId(outfit.outfit_id);
+                        setIsSaved(false);
+                        setIsLiked(false);
+                      }}>
+                      <OutfitCollage
+                        pieces={outfitBoardPieces(outfit, garmentById)}
+                        size="thumb"
+                        style={styles.moreBoard}
+                      />
+                      <Text style={styles.moreText}>{scoreLabel(outfit.score)} match</Text>
+                    </Pressable>
                   ))}
                 </View>
-
-                {(featured.marketplace_items?.length ||
-                result?.marketplace_suggestions?.length) ? (
-                  <View style={styles.marketPickBlock}>
-                    <Text style={styles.sectionLabel}>From the shop</Text>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.marketRow}>
-                      {(
-                        featured.marketplace_items?.length
-                          ? featured.marketplace_items
-                          : (result?.marketplace_suggestions ?? [])
-                      ).map((item) => {
-                        const product = resolveMarketProduct(item);
-                        if (!product?.image_url) return null;
-                        return (
-                          <MarketplaceProductTile
-                            key={item.product_id}
-                            product={product}
-                            badge={
-                              featured.marketplace_items?.length
-                                ? 'Muse pick'
-                                : 'Buy suggestion'
-                            }
-                            compact
-                            onPress={() => openShopProduct(item.product_id)}
-                          />
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
-                ) : null}
-
-                <View style={styles.actions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={isSaved ? 'Remove from saved outfits' : 'Save outfit'}
-                    disabled={feedbackBusy}
-                    onPress={() => void sendFeedback('save')}
-                    style={styles.roundAction}>
-                    <SymbolView
-                      name={{
-                        ios: isSaved ? 'bookmark.fill' : 'bookmark',
-                        android: isSaved ? 'bookmark' : 'bookmark_border',
-                        web: isSaved ? 'bookmark' : 'bookmark_border',
-                      }}
-                      tintColor={Colors.light.primary}
-                      size={21}
-                    />
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Like outfit"
-                    disabled={feedbackBusy}
-                    onPress={() => void sendFeedback('like')}
-                    style={styles.roundAction}>
-                    <SymbolView
-                      name={{
-                        ios: isLiked ? 'heart.fill' : 'heart',
-                        android: isLiked ? 'favorite' : 'favorite_border',
-                        web: isLiked ? 'favorite' : 'favorite_border',
-                      }}
-                      tintColor={Colors.light.primary}
-                      size={22}
-                    />
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Dismiss outfit"
-                    disabled={feedbackBusy}
-                    onPress={() => void sendFeedback('dismiss')}
-                    style={styles.roundAction}>
-                    <SymbolView
-                      name={{ ios: 'xmark', android: 'close', web: 'close' }}
-                      tintColor={Colors.light.primary}
-                      size={20}
-                    />
-                  </Pressable>
-                  {featured.mixed ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Log marketplace purchase"
-                      disabled={feedbackBusy}
-                      onPress={() => void sendFeedback('purchase')}
-                      style={styles.roundAction}>
-                      <SymbolView
-                        name={{ ios: 'bag', android: 'shopping_bag', web: 'shopping_bag' }}
-                        tintColor={Colors.light.primary}
-                        size={20}
-                      />
-                    </Pressable>
-                  ) : null}
-                  <Pressable style={styles.tryButton} onPress={tryOn}>
-                    <Text style={styles.tryText}>Try it on</Text>
-                  </Pressable>
-                </View>
               </View>
+            ) : null}
 
-              {moreOutfits.length ? (
-                <>
-                  <Text style={styles.moreTitle}>More from Muse</Text>
-                  <View style={styles.suggestions}>
-                    {moreOutfits.slice(0, 3).map((outfit) => {
-                      return (
-                        <Pressable
-                          key={outfit.outfit_id}
-                          style={styles.suggestion}
-                          onPress={() => {
-                            setSelectedOutfitId(outfit.outfit_id);
-                            setIsSaved(false);
-                            setIsLiked(false);
-                          }}>
-                          <OutfitCollage
-                            pieces={outfitBoardPieces(outfit, garmentById)}
-                            size="thumb"
-                            style={styles.suggestionTile}
-                          />
-                          <Text style={styles.suggestionLabel}>
-                            {scoreLabel(outfit.score)}
-                            {outfit.mixed ? ' ·+' : ''}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </ScrollView>
-      </View>
+            <ClosetButton label="Chat with Muse" kind="line" onPress={() => router.push('/muse-chat' as const)} />
+            {mode === 'outfits' && modelLine ? <Text style={styles.model}>{modelLine}</Text> : null}
+          </>
+        ) : null}
+      </ScrollView>
       <FeaturedProductSheet
         product={shopProduct}
         source="muse"
@@ -940,282 +865,46 @@ export default function MuseScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.light.canvas },
-  screen: { flex: 1, overflow: 'hidden', backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 25, paddingBottom: 130 },
-  topOrb: {
-    position: 'absolute',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    right: -38,
-    top: -58,
-    backgroundColor: Colors.light.warmOrb,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  titleCopy: {
+  room: { flex: 1, ...Surface.room },
+  content: { paddingHorizontal: PageGutter, paddingTop: 8, paddingBottom: 124, gap: 20 },
+  week: { flexDirection: 'row', gap: 4 },
+  day: {
     flex: 1,
-    paddingRight: 4,
-  },
-  chatButton: {
-    height: 48,
-    borderRadius: 25,
-    paddingHorizontal: 13,
-    flexDirection: 'row',
+    height: 78,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
-    backgroundColor: Colors.light.primary,
+    gap: 3,
+    borderWidth: 1,
   },
-  chatButtonText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
+  dayOn: { borderColor: Closet.brass, ...Surface.brass },
+  dayOff: { borderColor: Closet.edge, backgroundColor: Closet.panel },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  boardWait: { height: 366 },
+  state: { alignItems: 'center', gap: 12, paddingTop: 16 },
+  stateText: { ...Type.body, color: Closet.ivory, textAlign: 'center', marginTop: 12 },
+  stateButton: { alignSelf: 'stretch', marginTop: 8 },
+  hostHint: { ...Type.tiny, color: Closet.muted, textAlign: 'center' },
+  warning: {
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Closet.brass,
+    backgroundColor: Closet.brassTint,
   },
-  title: {
-    fontSize: 34,
-    lineHeight: 42,
-    fontFamily: Typeface.display,
-    color: Colors.light.primary,
-  },
-  subtitle: {
-    fontSize: 16,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    marginTop: 1,
-  },
-  modeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 16,
-  },
-  modeChip: {
-    minHeight: 36,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    borderWidth: 1.5,
-    borderColor: Colors.light.outlineBlue,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  modeChipActive: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
-  },
-  modeChipText: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.primary,
-  },
-  modeChipTextActive: {
-    color: Colors.light.onPrimary,
-  },
-  marketPickBlock: {
-    marginTop: 14,
-  },
-  marketRow: {
-    gap: 12,
-    paddingRight: 8,
-    paddingBottom: 4,
-  },
-  metaLine: {
-    marginBottom: 10,
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-  },
-  warningBanner: {
-    marginBottom: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 18,
-    backgroundColor: Colors.light.rustTile,
-  },
-  warningText: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    lineHeight: 19,
-    color: Colors.light.primary,
-  },
-  dayBlock: {
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.light.border,
-    gap: 4,
-  },
-  dayTitle: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 15,
-    color: Colors.light.primary,
-  },
-  dayMeta: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-  },
-  dayReason: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.primary,
-    marginTop: 2,
-  },
-  sectionLabel: {
-    marginBottom: 10,
-    fontSize: 15,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-  },
-  filters: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
-    marginBottom: 17,
-    flexWrap: 'wrap',
-  },
-  darkChip: {
-    minHeight: 43,
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: Colors.light.primary,
-  },
-  darkChipText: {
-    fontFamily: Typeface.body,
-    fontSize: 14,
-    color: Colors.light.onPrimary,
-  },
-  editChip: {
-    minHeight: 43,
-    minWidth: 70,
-    borderWidth: 2,
-    borderColor: Colors.light.outlineBlue,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  editText: {
-    fontFamily: Typeface.body,
-    color: Colors.light.primary,
-    fontSize: 14,
-  },
-  stateBlock: {
-    padding: 24,
-    borderRadius: 30,
-    backgroundColor: Colors.light.backgroundElement,
-    gap: 12,
-    alignItems: 'flex-start',
-  },
-  stateText: {
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    color: Colors.light.textSecondary,
-    lineHeight: 22,
-  },
-  hostHint: {
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-  },
-  featureCard: {
-    padding: 21,
-    borderRadius: 30,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 15,
-    gap: 12,
-  },
-  outfitTitle: {
-    flex: 1,
-    fontSize: 20,
-    fontFamily: Typeface.display,
-    color: Colors.light.primary,
-  },
-  score: {
-    minWidth: 60,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-  },
-  scoreText: {
-    color: Colors.light.onPrimary,
-    fontSize: 14,
-    fontFamily: Typeface.body,
-  },
-  board: { width: '100%', height: 320, borderWidth: 0 },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 13, marginBottom: 16 },
-  tag: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: Colors.light.canvas,
-  },
-  tagText: { fontSize: 12, fontFamily: Typeface.body, color: Colors.light.primary },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  roundAction: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 2,
-    borderColor: Colors.light.outlineBlue,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  tryButton: {
-    flex: 1,
-    height: 56,
-    borderRadius: 29,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-    alignSelf: 'stretch',
-  },
-  tryText: {
-    color: Colors.light.onPrimary,
-    fontSize: 16,
-    fontFamily: Typeface.bodyStrong,
-  },
-  moreTitle: {
-    marginTop: 19,
-    marginBottom: 10,
-    fontSize: 19,
-    fontFamily: Typeface.display,
-    color: Colors.light.primary,
-  },
-  suggestions: { flexDirection: 'row', gap: 12 },
-  suggestion: {
-    flex: 1,
-    height: 128,
-    borderRadius: 27,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-    paddingTop: 10,
-    gap: 4,
-  },
-  suggestionTile: { width: 72, height: 72 },
-  suggestionLabel: {
-    color: Colors.light.textSecondary,
-    fontFamily: Typeface.body,
-    fontSize: 13,
-  },
+  warningText: { ...Type.small, color: Closet.brassLight },
+  actions: { flexDirection: 'row', gap: 11 },
+  tryOn: { flex: 1 },
+  words: { gap: 4 },
+  outfitTitle: { ...Type.heading, color: Closet.ivory },
+  outfitText: { ...Type.body, color: Closet.muted },
+  link: { ...Type.smallBold, color: Closet.brass, marginTop: 4 },
+  group: { gap: 14 },
+  bleed: { marginHorizontal: -PageGutter },
+  shopRow: { gap: 14, paddingHorizontal: PageGutter },
+  more: { flexDirection: 'row', gap: 12 },
+  moreItem: { flex: 1, maxWidth: '48%', gap: 6 },
+  moreBoard: { width: '100%', height: 128 },
+  moreText: { ...Type.tiny, color: Closet.muted, textAlign: 'center' },
+  model: { ...Type.tiny, color: Closet.muted, textAlign: 'center' },
 });

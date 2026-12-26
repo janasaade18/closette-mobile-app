@@ -1,6 +1,7 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Chip } from '@/components/closet';
+import { Closet, PageGutter, Type } from '@/constants/theme';
 
 import {
   OCCASION_CHIPS,
@@ -25,28 +26,18 @@ export function OccasionChips({
     <View style={styles.wrap}>
       <ScrollView
         horizontal
+        style={styles.scroll}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}>
-        {OCCASION_CHIPS.map((chip) => {
-          const active = chip.id === selectedChipId;
-          return (
-            <Pressable
-              key={chip.id}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active, disabled }}
-              disabled={disabled}
-              onPress={() => onSelect(chip)}
-              style={[
-                styles.chip,
-                active && styles.chipActive,
-                disabled && styles.chipDisabled,
-              ]}>
-              <Text style={[styles.label, active && styles.labelActive]}>
-                {chip.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {OCCASION_CHIPS.map((chip) => (
+          <Chip
+            key={chip.id}
+            label={chip.label}
+            on={chip.id === selectedChipId}
+            disabled={disabled}
+            onPress={() => onSelect(chip)}
+          />
+        ))}
       </ScrollView>
       {fallbackMessage ? (
         <Text style={styles.fallbackNote}>{fallbackMessage}</Text>
@@ -56,40 +47,8 @@ export function OccasionChips({
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    gap: 8,
-  },
-  row: {
-    gap: 8,
-    paddingVertical: 1,
-  },
-  chip: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: Colors.light.canvas,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  chipActive: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
-  },
-  chipDisabled: {
-    opacity: 0.6,
-  },
-  label: {
-    fontSize: 12,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-  },
-  labelActive: {
-    color: Colors.light.onPrimary,
-  },
-  fallbackNote: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
+  wrap: { gap: 8 },
+  scroll: { marginHorizontal: -PageGutter },
+  row: { gap: 8, paddingHorizontal: PageGutter },
+  fallbackNote: { ...Type.small, color: Closet.muted },
 });

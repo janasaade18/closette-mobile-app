@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, TextInput } from 'react-native';
+import { Alert } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { ClosetField, IconButton } from '@/components/closet';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import type { ClosetGarment } from '@/features/closet/types';
-import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
+import { OutfitBoard } from '@/features/daily/components/OutfitBoard';
 
 import { MAX_NAME_LENGTH, missingPiecesMessage, tryOnParams, withClosetPhotos } from '../outfits';
 import { renameSavedOutfit, unsaveOutfit } from '../services/outfitsApi';
 import type { SavedOutfit } from '../types';
-import { ButtonRow, OutfitSheet, PieceNames, SheetButton, SheetNote } from './SheetKit';
+import { OutfitSheet, PieceNames, SheetButton, SheetNote } from './SheetKit';
 
 /** Mount with key={outfit.id}. */
 export function SavedOutfitSheet({
@@ -75,20 +75,29 @@ export function SavedOutfitSheet({
   };
 
   return (
-    <OutfitSheet title="Saved outfit" onClose={onClose}>
-      <OutfitCollage pieces={pieces} size="full" />
-      <TextInput
+    <OutfitSheet
+      title="Saved outfit"
+      tone="navy"
+      onClose={onClose}
+      right={
+        <IconButton
+          icon={{ ios: 'trash', android: 'delete', web: 'delete' }}
+          label="Remove saved outfit"
+          busy={busy === 'remove'}
+          onPress={remove}
+        />
+      }>
+      <OutfitBoard pieces={pieces} height={340} />
+      <ClosetField
+        label="Outfit name"
         value={name}
         onChangeText={setName}
         maxLength={MAX_NAME_LENGTH}
         returnKeyType="done"
-        accessibilityLabel="Outfit name"
         placeholder="Name this outfit"
-        placeholderTextColor={Colors.light.textSecondary}
         onSubmitEditing={() => {
           if (name.trim() && name.trim() !== savedName) void rename();
         }}
-        style={styles.name}
       />
       {name.trim() !== savedName ? (
         <SheetButton
@@ -100,28 +109,12 @@ export function SavedOutfitSheet({
       ) : null}
       {missing ? <SheetNote body={missing} /> : null}
       <SheetButton kind="primary" label="Plan for a day" onPress={onPlan} />
-      <ButtonRow>
-        <SheetButton
-          half
-          label="See it on me"
-          disabled={!Object.keys(params).length}
-          onPress={() => onTryOn(params)}
-        />
-        <SheetButton half kind="danger" label="Remove" busy={busy === 'remove'} onPress={remove} />
-      </ButtonRow>
+      <SheetButton
+        label="See it on me"
+        disabled={!Object.keys(params).length}
+        onPress={() => onTryOn(params)}
+      />
       <PieceNames pieces={pieces} />
     </OutfitSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  name: {
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    fontFamily: Typeface.display,
-    fontSize: 18,
-    color: Colors.light.primary,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-});

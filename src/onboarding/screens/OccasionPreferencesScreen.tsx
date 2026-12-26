@@ -1,13 +1,21 @@
-import { StatusBar } from 'expo-status-bar';
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
-import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
-import PreferenceChip from '@/onboarding/components/PreferenceChip';
-import PrimaryButton from '@/onboarding/components/PrimaryButton';
+import { BrassSwitch, type ClosetIcon, Drawer, Icons } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
+import OnboardingStep from '@/onboarding/components/OnboardingStep';
 import { OCCASIONS } from '@/onboarding/options';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
+
+const OCCASION_ICONS: Record<string, ClosetIcon> = {
+  Work: { ios: 'briefcase', android: 'work', web: 'work' },
+  Uni: { ios: 'graduationcap', android: 'school', web: 'school' },
+  'Going out': { ios: 'wineglass', android: 'nightlife', web: 'nightlife' },
+  Gym: { ios: 'dumbbell', android: 'fitness_center', web: 'fitness_center' },
+  Events: { ios: 'party.popper', android: 'celebration', web: 'celebration' },
+  Travel: { ios: 'airplane', android: 'flight', web: 'flight' },
+};
 
 interface OccasionPreferencesScreenProps {
   onContinue: () => void;
@@ -45,113 +53,61 @@ export default function OccasionPreferencesScreen({
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="dark" />
-      <OnboardingHeader
-        step={4}
-        title="Where do you dress for?"
-        subtitle="Choose your usual occasions so suggestions match your week."
-        onBack={onBack}
-        onSignOut={onSignOut}
-      />
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}>
-        <View style={styles.options}>
-          {OCCASIONS.map((occasion) => (
-            <PreferenceChip
+    <OnboardingStep
+      step={4}
+      title="Where do you dress for?"
+      subtitle="Choose your usual occasions so suggestions match your week."
+      onAction={handleContinue}
+      onBack={onBack}
+      onSignOut={onSignOut}>
+      <View style={styles.grid}>
+        {OCCASIONS.map((occasion) => {
+          const on = selectedOccasions.includes(occasion);
+          return (
+            <Pressable
               key={occasion}
-              label={occasion}
-              selected={selectedOccasions.includes(occasion)}
+              accessibilityRole="button"
+              accessibilityLabel={occasion}
+              accessibilityState={{ selected: on }}
               onPress={() => toggleOccasion(occasion)}
-            />
-          ))}
-        </View>
+              style={[styles.tile, on && styles.tileOn]}>
+              <View style={styles.tileTop}>
+                <SymbolView
+                  name={OCCASION_ICONS[occasion] ?? Icons.hanger}
+                  size={24}
+                  tintColor={on ? Closet.brassLight : Closet.muted}
+                />
+                {on ? <SymbolView name={Icons.check} size={18} tintColor={Closet.brassLight} /> : null}
+              </View>
+              <Text style={styles.tileText}>{occasion}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
-        <View style={styles.card}>
-          <View style={styles.cardCopy}>
-            <Text style={styles.cardTitle}>Weather-aware</Text>
-            <Text style={styles.cardBody}>Use my location for outfits</Text>
-          </View>
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: weatherAware }}
-            onPress={() => setWeatherAware((current) => !current)}
-            style={[styles.switchTrack, weatherAware && styles.switchTrackOn]}>
-            <View style={[styles.switchThumb, weatherAware && styles.switchThumbOn]} />
-          </Pressable>
-        </View>
-      </ScrollView>
-
-      <PrimaryButton title="Continue" onPress={handleContinue} />
-    </View>
+      <Drawer
+        title="Weather-aware"
+        subtitle="Use my location for outfits"
+        icon={{ ios: 'cloud.sun', android: 'partly_cloudy_day', web: 'partly_cloudy_day' }}
+        right={<BrassSwitch label="Weather-aware" value={weatherAware} onValueChange={setWeatherAware} />}
+      />
+    </OnboardingStep>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: 24,
-    paddingTop: 54,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  content: {
-    paddingTop: 8,
-    paddingBottom: 24,
-  },
-  options: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  card: {
-    marginTop: 28,
-    backgroundColor: Colors.light.backgroundElement,
-    borderRadius: 18,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  cardCopy: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  cardTitle: {
-    fontSize: 16,
-    fontFamily: Typeface.display,
-    color: Colors.light.text,
-    marginBottom: 2,
-  },
-  cardBody: {
-    fontSize: 13,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  switchTrack: {
-    width: 52,
-    height: 32,
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, marginBottom: 24 },
+  tile: {
+    width: '48%',
+    height: 92,
     borderRadius: 16,
-    backgroundColor: Colors.light.border,
-    padding: 3,
-    justifyContent: 'center',
+    padding: 14,
+    justifyContent: 'space-between',
+    backgroundColor: Closet.night,
+    borderWidth: 1.5,
+    borderColor: Closet.edge,
   },
-  switchTrackOn: {
-    backgroundColor: Colors.light.primary,
-  },
-  switchThumb: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: Colors.light.onPrimary,
-  },
-  switchThumbOn: {
-    alignSelf: 'flex-end',
-  },
+  tileOn: { backgroundColor: Closet.panel, borderColor: Closet.brass },
+  tileTop: { flexDirection: 'row', justifyContent: 'space-between' },
+  tileText: { ...Type.label, color: Closet.ivory },
 });

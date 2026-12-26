@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { BrassRail, ClosetField, Hook } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
 import type { ClosetteUserProfile } from '@/features/auth/types';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import type { ClosetGarment } from '@/features/closet/types';
@@ -224,12 +225,12 @@ export function DaySheet({
 
   const choices = (
     <>
+      {!isPast ? <SheetButton kind="primary" label="Ask Muse" onPress={() => setMode('muse')} /> : null}
       <SheetButton
-        kind="primary"
+        kind={isPast ? 'primary' : 'secondary'}
         label={isPast ? 'Log what I wore' : 'Pick a saved outfit'}
         onPress={() => setMode('saved')}
       />
-      {!isPast ? <SheetButton label="Ask Muse" onPress={() => setMode('muse')} /> : null}
     </>
   );
 
@@ -268,11 +269,12 @@ export function DaySheet({
     const titles = {
       change: 'Change outfit',
       saved: isPast ? 'What did you wear?' : 'Saved outfits',
-      muse: 'Ask Muse',
+      muse: dayTitle(day),
     };
     return (
       <OutfitSheet
         title={titles[mode]}
+        tone={mode === 'muse' ? 'navy' : 'ivory'}
         onClose={onClose}
         onBack={() => setMode(mode !== 'change' && entry ? 'change' : 'day')}>
         {mode === 'saved' ? (
@@ -294,33 +296,57 @@ export function DaySheet({
   }
 
   return (
-    <OutfitSheet title={dayTitle(day)} onClose={close}>
+    <OutfitSheet
+      title={dayTitle(day)}
+      subtitle={
+        entry
+          ? entry.status === 'worn'
+            ? 'Worn'
+            : 'Planned'
+          : isPast
+            ? 'Nothing logged'
+            : 'Nothing planned'
+      }
+      onClose={close}>
+      {entry ? (
+        <OutfitCollage pieces={pieces} size="full" style={styles.board} />
+      ) : (
+        <View style={styles.empty}>
+          <BrassRail style={styles.emptyRail} />
+          <View style={styles.emptyHook}>
+            <Hook size={34} />
+          </View>
+          <Text style={styles.emptyText}>
+            {isPast
+              ? 'Log what you wore to keep track of how often you wear each piece.'
+              : 'Pick an outfit you saved, or let Muse suggest one.'}
+          </Text>
+        </View>
+      )}
+
       <DayEvents
         events={events}
         message={eventMessage}
+        remindersOff={profile?.event_reminders_enabled === false}
         onAdd={() => openEditor(null)}
         onOpen={openEditor}
       />
+
       {!entry ? (
-        <>
-          <SheetNote
-            title={isPast ? 'Nothing logged' : 'Nothing planned'}
-            body={
-              isPast
-                ? 'Log what you wore to keep track of how often you wear each piece.'
-                : 'Pick an outfit you saved, or let Muse suggest one for this day.'
-            }
-          />
-          {choices}
-        </>
+        choices
       ) : (
         <>
-          <View style={[styles.tag, entry.status === 'worn' ? styles.tagWorn : styles.tagPlanned]}>
-            <Text style={[styles.tagText, entry.status === 'worn' && styles.tagTextWorn]}>
-              {entry.status === 'worn' ? 'Worn' : 'Planned'}
-            </Text>
-          </View>
-          <OutfitCollage pieces={pieces} size="full" />
+          <ClosetField
+            label="Note"
+            onIvory
+            value={note}
+            onChangeText={setNote}
+            maxLength={MAX_NOTE_LENGTH}
+            placeholder="Where you’re going, what to bring"
+          />
+          {noteChanged ? (
+            <SheetButton label="Save note" busy={busy === 'note'} onPress={() => void saveNote()} />
+          ) : null}
 
           {entry.status === 'planned' && day <= today ? (
             <SheetButton
@@ -332,47 +358,17 @@ export function DaySheet({
           ) : null}
           <ButtonRow>
             <SheetButton half label="See it on me" onPress={tryOn} />
-            <SheetButton
-              half
-              label={isSaved ? 'Saved ✓' : 'Save'}
-              busy={busy === 'save'}
-              disabled={!saved}
-              onPress={() => void toggleSaved()}
-            />
+            <SheetButton half label="Change" onPress={() => setMode('change')} />
           </ButtonRow>
+          <SheetButton
+            label={isSaved ? 'Saved to your outfits' : 'Save to my outfits'}
+            busy={busy === 'save'}
+            disabled={!saved}
+            onPress={() => void toggleSaved()}
+          />
 
           <PieceNames pieces={pieces} />
 
-          <View style={styles.noteBox}>
-            <TextInput
-              value={note}
-              onChangeText={setNote}
-              maxLength={MAX_NOTE_LENGTH}
-              multiline
-              accessibilityLabel="Note"
-              placeholder="Add a note, like where you’re going"
-              placeholderTextColor={Colors.light.textSecondary}
-              style={styles.noteInput}
-            />
-          </View>
-          {noteChanged ? (
-            <SheetButton
-              label="Save note"
-              busy={busy === 'note'}
-              onPress={() => void saveNote()}
-            />
-          ) : null}
-
-          <ButtonRow>
-            <SheetButton half label="Change" onPress={() => setMode('change')} />
-            <SheetButton
-              half
-              kind="danger"
-              label="Remove"
-              busy={busy === 'remove'}
-              onPress={remove}
-            />
-          </ButtonRow>
           {entry.status === 'worn' && entry.wasPlanned ? (
             <SheetButton
               label="I didn’t wear this"
@@ -380,6 +376,12 @@ export function DaySheet({
               onPress={() => void backToPlan()}
             />
           ) : null}
+          <SheetButton
+            kind="danger"
+            label="Remove from this day"
+            busy={busy === 'remove'}
+            onPress={remove}
+          />
         </>
       )}
     </OutfitSheet>
@@ -387,23 +389,26 @@ export function DaySheet({
 }
 
 const styles = StyleSheet.create({
-  tag: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
-  tagWorn: { backgroundColor: Colors.light.primary },
-  tagPlanned: { backgroundColor: Colors.light.sand },
-  tagText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: Colors.light.primary },
-  tagTextWorn: { color: Colors.light.onPrimary },
-  noteBox: {
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: Colors.light.backgroundElement,
+  board: {
+    width: '100%',
+    height: 210,
+    borderRadius: 16,
+    backgroundColor: Closet.paper,
+    borderWidth: 1,
+    borderColor: Closet.linen,
   },
-  noteInput: {
-    minHeight: 44,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.light.text,
-    textAlignVertical: 'top',
+  empty: {
+    minHeight: 104,
+    borderRadius: 16,
+    paddingTop: 58,
+    paddingBottom: 18,
+    paddingHorizontal: 20,
+    overflow: 'hidden',
+    backgroundColor: Closet.paper,
+    borderWidth: 1,
+    borderColor: Closet.linen,
   },
+  emptyRail: { position: 'absolute', top: 24, right: 0, left: 0 },
+  emptyHook: { position: 'absolute', top: 10, right: 0, left: 0, alignItems: 'center' },
+  emptyText: { ...Type.small, color: Closet.mutedInk, textAlign: 'center' },
 });

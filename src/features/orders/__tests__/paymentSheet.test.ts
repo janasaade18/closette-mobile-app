@@ -8,7 +8,7 @@ jest.mock('@stripe/stripe-react-native', () => ({
   initPaymentSheet: jest.fn(async () => ({})),
   presentPaymentSheet: jest.fn(async () => ({})),
 }));
-jest.mock('@/constants/theme', () => ({ Colors: { light: {} } }));
+jest.mock('@/constants/theme', () => ({ Closet: {} }));
 jest.mock('expo-linking', () => ({ createURL: (path: string) => `closettemobileapp://${path}` }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { appOwnership: null } }));
 
