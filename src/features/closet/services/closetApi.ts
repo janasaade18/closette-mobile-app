@@ -121,9 +121,16 @@ export type ConfirmedGarment = {
 };
 
 /** The server answered with an error, so sending the save again won't help. */
-class SaveRejectedError extends Error {}
+class SaveRejectedError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
 
-type SaveFields = { profileId: string; saveId: string; analysis?: string };
+type SaveFields = { profileId: string; saveId: string; analysis?: string; photoId?: string };
 type AuthHeader = Awaited<ReturnType<typeof authHeader>>;
 
 /** One per photo. Every try to save that photo sends the same id. */
@@ -142,7 +149,7 @@ function parseSaveReply(status: number, body: string): SaveResponse {
     throw new SaveRejectedError(`The server returned an unexpected response (${status}).`);
   }
   if (status < 200 || status >= 300) {
-    throw new SaveRejectedError(json.message ?? json.error ?? `Save failed: ${status}`);
+    throw new SaveRejectedError(json.message ?? json.error ?? `Save failed: ${status}`, status);
   }
   return json;
 }
@@ -183,6 +190,20 @@ async function saveWithFetch(uri: string, fields: SaveFields, headers: AuthHeade
   return parseSaveReply(response.status, await response.text());
 }
 
+/** The server read this photo a moment ago, so only its id is sent. */
+async function saveWithPhotoId(fields: SaveFields, headers: AuthHeader) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    form.append(key, value);
+  }
+  const response = await fetch(`${nestBaseUrl()}/garments/save`, {
+    method: 'POST',
+    body: form,
+    headers,
+  });
+  return parseSaveReply(response.status, await response.text());
+}
+
 /**
  * Saves a piece. If the connection drops, the save is sent once more with the
  * same `saveId`; the server then returns the piece it already saved instead of
@@ -193,12 +214,24 @@ export async function saveGarmentToCloset(
   profileId: string,
   saveId: string,
   confirmed?: ConfirmedGarment,
+  photoId?: string,
 ) {
   const fields: SaveFields = { profileId, saveId };
   if (confirmed) {
     fields.analysis = JSON.stringify(confirmed);
   }
   const headers = await authHeader('Sign in to save pieces to your closet.');
+  if (photoId && confirmed) {
+    try {
+      return await saveWithPhotoId({ ...fields, photoId }, headers);
+    } catch (error) {
+      // 410: the server forgot the photo. 400: the server is older than the app.
+      // Any other answer is final; no answer at all means try with the photo.
+      if (error instanceof SaveRejectedError && error.status !== 410 && error.status !== 400) {
+        throw error;
+      }
+    }
+  }
   if (Platform.OS === 'web') {
     return saveWithFetch(uri, fields, headers);
   }

@@ -289,7 +289,9 @@ export async function classifyGarment(
 export type GarmentAnalyzeResult = GarmentClassifyResult & {
   lighting: GarmentLightingResult;
   appearance: GarmentAppearanceResult;
-  timing_ms?: { type: number; total: number };
+  timing_ms?: { type: number; look?: number; total: number };
+  /** Saving sends this instead of the photo. Missing when the server is older. */
+  photo_id?: string;
   /** [width, height] of the photo as the server read it; `bbox` is in these pixels. */
   image_size?: [number, number];
 };

@@ -29,7 +29,7 @@ import {
   submitGarmentCorrection,
   type GarmentAlternative,
   type GarmentAppearanceResult,
-  type GarmentClassifyResult,
+  type GarmentAnalyzeResult,
   type GarmentLightingResult,
   type GarmentTaxonomyGroup,
 } from '@/features/garmentClassification/services/garmentClassificationApi';
@@ -51,11 +51,11 @@ import {
 const LIGHTING_RED = '#D93025';
 
 /**
- * JPEG quality for garment photos. The photo is uploaded twice (to read it,
- * then to save it), and the models work at 1024-2048 px, so 0.8 looks the same
- * to them as 0.92 at roughly half the upload on a slow connection.
+ * JPEG quality for garment photos. The server shrinks them to 2048 px and saves
+ * the cutout at 1280 px, so 0.6 looks the same as 0.8 there, and the file the
+ * phone has to send is about 40% smaller.
  */
-const GARMENT_PHOTO_QUALITY = 0.8;
+const GARMENT_PHOTO_QUALITY = 0.6;
 
 type DetectedColor = NonNullable<GarmentAppearanceResult['garments'][number]['color']>;
 
@@ -149,7 +149,7 @@ export default function GarmentClassificationScreen({
   const [error, setError] = useState<string | null>(null);
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
   const [lighting, setLighting] = useState<GarmentLightingResult | null>(null);
-  const [result, setResult] = useState<GarmentClassifyResult | null>(null);
+  const [result, setResult] = useState<GarmentAnalyzeResult | null>(null);
   const [appearance, setAppearance] = useState<GarmentAppearanceResult | null>(
     null,
   );
@@ -374,7 +374,8 @@ export default function GarmentClassificationScreen({
     setIsSaving(true);
     try {
       if (typeChanged || lookChanged) {
-        await submitGarmentCorrection({
+        // Only helps later training, so the user doesn't wait for it.
+        void submitGarmentCorrection({
           image_id: `mobile-${Date.now()}`,
           predicted_category: result.category,
           predicted_subcategory: result.subcategory,
@@ -388,19 +389,25 @@ export default function GarmentClassificationScreen({
           corrected_texture: editedTexture,
           predicted_color: predictedColor,
           corrected_color: confirmedName,
-        });
+        }).catch(() => undefined);
       }
 
-      const saved = await saveGarmentToCloset(imageUri, user.id, saveId.current, {
-        category: selected.category,
-        subcategory: selected.subcategory,
-        // A type the user picked by hand is certain.
-        confidence: typeChanged ? 1 : result.confidence,
-        box: result.bbox,
-        color,
-        pattern: confirmedLabel(appearanceGarment?.pattern ?? null, editedPattern),
-        texture: confirmedLabel(appearanceGarment?.texture ?? null, editedTexture),
-      });
+      const saved = await saveGarmentToCloset(
+        imageUri,
+        user.id,
+        saveId.current,
+        {
+          category: selected.category,
+          subcategory: selected.subcategory,
+          // A type the user picked by hand is certain.
+          confidence: typeChanged ? 1 : result.confidence,
+          box: result.bbox,
+          color,
+          pattern: confirmedLabel(appearanceGarment?.pattern ?? null, editedPattern),
+          texture: confirmedLabel(appearanceGarment?.texture ?? null, editedTexture),
+        },
+        result.photo_id,
+      );
       const tips = cutoutTips(saved);
       Alert.alert(
         'Saved to closet',
