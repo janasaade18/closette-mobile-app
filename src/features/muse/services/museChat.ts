@@ -75,6 +75,8 @@ export type ChatContext = {
     reason?: string;
   };
   enableMarketplace?: boolean;
+  /** What today's look was when this chat opened. */
+  startOutfitItemIds?: string[];
 };
 
 export type ChatOutfitPayload = {
@@ -142,6 +144,13 @@ function asChatContext(value: unknown, fallback: ChatContext): ChatContext {
     lastOutfitItemIds: Array.isArray(row.lastOutfitItemIds)
       ? row.lastOutfitItemIds.filter((id): id is string => typeof id === 'string')
       : fallback.lastOutfitItemIds,
+    // Without these, a second message in "Today's look" would forget the look.
+    dailyOutfit:
+      row.dailyOutfit && typeof row.dailyOutfit === 'object'
+        ? (row.dailyOutfit as ChatContext['dailyOutfit'])
+        : fallback.dailyOutfit,
+    enableMarketplace: fallback.enableMarketplace,
+    startOutfitItemIds: fallback.startOutfitItemIds,
   };
 }
 

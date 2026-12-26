@@ -29,6 +29,34 @@ export const DAILY_SLOT_LABELS: Record<DailyPieceSlot, string> = {
   accessory: 'Accessory',
 };
 
+/** The three accessory spots Muse fills. All of them use the "accessory" slot. */
+export type AccessoryPlace = 'bag' | 'jewelry' | 'accessory';
+
+const PLACE_LABELS: Record<AccessoryPlace, string> = {
+  bag: 'Bag',
+  jewelry: 'Jewelry',
+  accessory: 'Accessory',
+};
+
+export function accessoryPlace(value?: string | null): AccessoryPlace {
+  const name = (value ?? '').trim().toLowerCase();
+  if (name === 'bag' || name === 'bags') return 'bag';
+  if (name === 'jewelry' || name === 'necklace' || name === 'earrings') return 'jewelry';
+  return 'accessory';
+}
+
+/** Null for clothes and shoes. */
+export function pieceAccessoryPlace(
+  piece: Pick<DailyOutfitPiece, 'slot' | 'museRole'>,
+): AccessoryPlace | null {
+  return piece.slot === 'accessory' ? accessoryPlace(piece.museRole) : null;
+}
+
+export function pieceSlotLabel(piece: Pick<DailyOutfitPiece, 'slot' | 'museRole'>): string {
+  const place = pieceAccessoryPlace(piece);
+  return place ? PLACE_LABELS[place] : DAILY_SLOT_LABELS[piece.slot];
+}
+
 export type DailyOutfitPiece = {
   id: string;
   slot: DailyPieceSlot;
@@ -108,8 +136,10 @@ export function slotFromMuseRole(
     r === 'accessory' ||
     r === 'accessories' ||
     r === 'bag' ||
+    r === 'jewelry' ||
     c === 'accessories' ||
-    c === 'bags'
+    c === 'bags' ||
+    c === 'jewelry'
   ) {
     return 'accessory';
   }
@@ -127,12 +157,13 @@ export function makePieceFromGarment(
   displayName: string,
   role?: string | null,
 ): DailyOutfitPiece {
+  const slot = slotFromMuseRole(role, garment.category, garment.subcategory);
   return {
     id: garment.id,
-    slot: slotFromMuseRole(role, garment.category, garment.subcategory),
+    slot,
     name: displayName,
     imageUrl: garment.cutout_url ?? null,
     source: 'closet',
-    museRole: role ?? undefined,
+    museRole: role ?? (slot === 'accessory' ? accessoryPlace(garment.subcategory) : undefined),
   };
 }

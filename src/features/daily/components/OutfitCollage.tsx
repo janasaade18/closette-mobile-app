@@ -2,7 +2,9 @@ import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import {
+  Pressable,
   StyleSheet,
+  Text,
   useWindowDimensions,
   View,
   type DimensionValue,
@@ -10,8 +12,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { Colors, PageGutter } from '@/constants/theme';
-import type { DailyOutfitPiece, DailyPieceSlot } from '../types';
+import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { pieceAccessoryPlace, type DailyOutfitPiece, type DailyPieceSlot } from '../types';
 
 export type OutfitCollageSize = 'thumb' | 'full';
 
@@ -27,6 +29,10 @@ type Props = {
   pieces: DailyOutfitPiece[];
   size: OutfitCollageSize;
   style?: StyleProp<ViewStyle>;
+  /** Makes every piece tappable. */
+  onPressPiece?: (piece: DailyOutfitPiece) => void;
+  /** Marks the pieces that are for sale. */
+  tagShop?: boolean;
 };
 
 function computeLayout(pieces: DailyOutfitPiece[]): Map<string, BoxRect> {
@@ -34,8 +40,19 @@ function computeLayout(pieces: DailyOutfitPiece[]): Map<string, BoxRect> {
   const bySlot = new Map<DailyPieceSlot, DailyOutfitPiece>();
   const extras: DailyOutfitPiece[] = [];
 
+  // The bag gets the big accessory spot, or whatever there is without one.
+  const accessories = pieces.filter((piece) => piece.slot === 'accessory');
+  const inPlace = (place: string) =>
+    accessories.find((piece) => pieceAccessoryPlace(piece) === place);
+  const accessory = inPlace('bag') ?? inPlace('accessory') ?? inPlace('jewelry');
+  const rest = accessories.filter((piece) => piece !== accessory);
+  const jewelry =
+    rest.find((piece) => pieceAccessoryPlace(piece) === 'jewelry') ?? rest[1];
+  const other = rest.find((piece) => piece !== jewelry);
+
   for (const piece of pieces) {
-    if (!bySlot.has(piece.slot)) {
+    if (piece === accessory || piece === jewelry || piece === other) continue;
+    if (piece.slot !== 'accessory' && !bySlot.has(piece.slot)) {
       bySlot.set(piece.slot, piece);
     } else {
       extras.push(piece);
@@ -47,7 +64,6 @@ function computeLayout(pieces: DailyOutfitPiece[]): Map<string, BoxRect> {
   const top = bySlot.get('top');
   const bottom = bySlot.get('bottom');
   const shoes = bySlot.get('shoes');
-  const accessory = bySlot.get('accessory');
 
   if (dress) {
     if (outer) {
@@ -153,6 +169,27 @@ function computeLayout(pieces: DailyOutfitPiece[]): Map<string, BoxRect> {
     }
   }
 
+  // Small spots around the main pieces.
+  const dressAlone = Boolean(dress && !outer);
+  if (jewelry) {
+    layout.set(jewelry.id, {
+      left: dressAlone ? '2%' : '81%',
+      top: dressAlone ? '5%' : outer ? '4%' : '49%',
+      width: '17%',
+      height: '18%',
+      zIndex: 6,
+    });
+  }
+  if (other) {
+    layout.set(other.id, {
+      left: dressAlone ? '2%' : '75%',
+      top: dressAlone ? '76%' : outer ? '82%' : '74%',
+      width: dressAlone ? '20%' : '23%',
+      height: outer ? '15%' : '20%',
+      zIndex: 6,
+    });
+  }
+
   // Place any extra pieces cleanly in the bottom-right corner.
   extras.forEach((extra, idx) => {
     layout.set(extra.id, {
@@ -181,27 +218,31 @@ function CollagePiece({
   piece,
   rect,
   compact,
+  onPress,
+  tagShop,
 }: {
   piece: DailyOutfitPiece;
   rect: BoxRect;
   compact: boolean;
+  onPress?: (piece: DailyOutfitPiece) => void;
+  tagShop?: boolean;
 }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(piece.imageUrl && !failed);
 
-  return (
-    <View
-      style={[
-        styles.pieceWrap,
-        {
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-          zIndex: rect.zIndex,
-        },
-      ]}>
+  const place = [
+    styles.pieceWrap,
+    {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      zIndex: rect.zIndex,
+    },
+  ];
+  const content = (
+    <>
       {(!showImage || !loaded) ? (
         <View style={[styles.placeholder, compact && styles.placeholderCompact]}>
           <SymbolView
@@ -221,11 +262,27 @@ function CollagePiece({
           onError={() => setFailed(true)}
         />
       ) : null}
-    </View>
+      {tagShop && !compact && piece.source === 'shop' ? (
+        <View style={styles.shopTag}>
+          <Text style={styles.shopTagText}>Shop</Text>
+        </View>
+      ) : null}
+    </>
+  );
+
+  if (!onPress) return <View style={place}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={piece.name}
+      onPress={() => onPress(piece)}
+      style={place}>
+      {content}
+    </Pressable>
   );
 }
 
-export function OutfitCollage({ pieces, size, style }: Props) {
+export function OutfitCollage({ pieces, size, style, onPressPiece, tagShop }: Props) {
   const { width: screenWidth } = useWindowDimensions();
   const isThumb = size === 'thumb';
   const fullWidth = Math.max(260, screenWidth - PageGutter * 2);
@@ -246,6 +303,8 @@ export function OutfitCollage({ pieces, size, style }: Props) {
             piece={piece}
             rect={rect}
             compact={isThumb}
+            onPress={onPressPiece}
+            tagShop={tagShop}
           />
         );
       })}
@@ -278,6 +337,15 @@ const styles = StyleSheet.create({
   imageHidden: {
     opacity: 0,
   },
+  shopTag: {
+    position: 'absolute',
+    bottom: 0,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 9,
+    backgroundColor: Colors.light.primary,
+  },
+  shopTagText: { fontFamily: Typeface.bodyStrong, fontSize: 10, color: Colors.light.onPrimary },
   placeholder: {
     position: 'absolute',
     width: '78%',

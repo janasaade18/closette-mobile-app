@@ -8,17 +8,25 @@ export const PRODUCT_CATEGORIES = [
   'Dresses',
   'Bags',
   'Accessories',
-  'Jewelry',
 ] as const;
 
-export type MeasureStatus =
-  | 'pending'
-  | 'detected'
-  | 'confirmed'
-  | 'manual'
-  | 'failed';
+/** What a brand can pick under Accessories. The values are the names Muse and the photo check use. */
+export const ACCESSORY_TYPES = [
+  { label: 'Necklace', value: 'necklace' },
+  { label: 'Earrings', value: 'earrings' },
+  { label: 'Hat', value: 'hat' },
+  { label: 'Scarf', value: 'scarf' },
+  { label: 'Belt', value: 'belt' },
+  { label: 'Gloves', value: 'gloves' },
+  { label: 'Other', value: 'other-accessories' },
+] as const;
 
-export type JewelryKind = 'necklace';
+/** Older products may still say "Jewelry". Jewelry is part of Accessories. */
+export function productCategory(category: string | null | undefined): string | null {
+  const value = category?.trim();
+  if (!value) return null;
+  return value.toLowerCase() === 'jewelry' ? 'Accessories' : value;
+}
 
 export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
 
@@ -64,16 +72,6 @@ export type CatalogProduct = {
   pattern: string | null;
   temperatureMinC: number | null;
   temperatureMaxC: number | null;
-  jewelryKind: JewelryKind | null;
-  necklaceLengthMm: number | null;
-  necklaceWidthMm: number | null;
-  pendantDiameterMm: number | null;
-  measureImagePath: string | null;
-  tryOnAssetUrl: string | null;
-  tryOnEnabled: boolean;
-  measureConfidence: number | null;
-  measureStatus: MeasureStatus | null;
-  measureModelVersion: string | null;
   isActive: boolean;
   isFeatured: boolean;
   featuredAt: string | null;
@@ -94,26 +92,6 @@ export type CatalogProduct = {
   photoCheckRequested: boolean;
   updatedAt: string;
 };
-
-export function isJewelryCategory(category: string | null | undefined) {
-  return (category ?? '').trim().toLowerCase() === 'jewelry';
-}
-
-export function computeTryOnEnabled(input: {
-  jewelryKind: JewelryKind | null;
-  necklaceLengthMm: number | null;
-  necklaceWidthMm: number | null;
-  measureStatus: MeasureStatus | null;
-}) {
-  return (
-    input.jewelryKind === 'necklace' &&
-    typeof input.necklaceLengthMm === 'number' &&
-    input.necklaceLengthMm > 0 &&
-    typeof input.necklaceWidthMm === 'number' &&
-    input.necklaceWidthMm > 0 &&
-    (input.measureStatus === 'confirmed' || input.measureStatus === 'manual')
-  );
-}
 
 export function formatPrice(price: number | null | undefined) {
   if (price == null || Number.isNaN(price)) return '';

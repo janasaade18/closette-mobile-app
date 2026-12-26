@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
-import { DAILY_SLOT_LABELS } from '@/features/daily/types';
+import { pieceSlotLabel } from '@/features/daily/types';
 
 import type { ShownPiece } from '../outfits';
 
@@ -149,7 +149,7 @@ export function PieceNames({ pieces }: { pieces: readonly ShownPiece[] }) {
               ? 'No longer in your closet'
               : piece.source === 'shop'
                 ? piece.brandName || 'Closette Shop'
-                : DAILY_SLOT_LABELS[piece.slot]}
+                : pieceSlotLabel(piece)}
           </Text>
         </View>
       ))}

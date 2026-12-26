@@ -76,7 +76,9 @@ export function resolveClosetBucket(garment: ClosetGarment): Exclude<ClosetBucke
     raw.includes('scarf') ||
     raw.includes('belt') ||
     raw.includes('bag') ||
-    raw.includes('glove')
+    raw.includes('glove') ||
+    raw.includes('necklace') ||
+    raw.includes('earring')
   ) {
     return 'accessories';
   }

@@ -71,16 +71,6 @@ export type BrandProductRow = {
   pattern: string | null;
   temperature_min_c: number | null;
   temperature_max_c: number | null;
-  jewelry_kind: string | null;
-  necklace_length_mm: number | null;
-  necklace_width_mm: number | null;
-  pendant_diameter_mm: number | null;
-  measure_image_path: string | null;
-  try_on_asset_url: string | null;
-  try_on_enabled: boolean | null;
-  measure_confidence: number | null;
-  measure_status: string | null;
-  measure_model_version: string | null;
   is_active: boolean;
   is_featured: boolean;
   featured_at: string | null;

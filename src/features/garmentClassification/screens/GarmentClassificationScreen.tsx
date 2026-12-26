@@ -131,7 +131,7 @@ const FALLBACK_GROUPS: GarmentTaxonomyGroup[] = [
   {
     id: 'accessories',
     name: 'Accessories',
-    types: ['hat', 'scarf', 'belt', 'bag', 'gloves', 'other-accessories'],
+    types: ['hat', 'scarf', 'belt', 'bag', 'gloves', 'necklace', 'earrings', 'other-accessories'],
   },
 ];
 

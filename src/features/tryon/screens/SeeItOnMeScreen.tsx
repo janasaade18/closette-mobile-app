@@ -330,7 +330,7 @@ export default function SeeItOnMeScreen() {
                       <View style={styles.checkButtonCell}>
                         <PrimaryButton
                           title="Use it anyway"
-                          tone="outline"
+                          tone="outlineNavy"
                           onPress={() => void submitPhoto(photoCheck.uri, true)}
                           bottomSpacing={0}
                         />
@@ -404,7 +404,7 @@ export default function SeeItOnMeScreen() {
                 <PrimaryButton
                   title={job?.status === 'failed' ? 'Try again' : 'See it on me'}
                   onPress={() => void start()}
-                  tone={pieces.length && hasPhoto ? 'navy' : 'outline'}
+                  tone={pieces.length && hasPhoto ? 'navy' : 'outlineNavy'}
                   bottomSpacing={0}
                 />
               )}

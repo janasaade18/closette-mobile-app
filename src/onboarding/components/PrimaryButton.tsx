@@ -5,7 +5,8 @@ import { Colors, Typeface } from '../../constants/theme';
 interface PrimaryButtonProps {
   title: string;
   onPress: () => void;
-  tone?: 'navy' | 'light' | 'outline';
+  /** `outline` is for navy screens, `outlineNavy` for light ones. */
+  tone?: 'navy' | 'light' | 'outline' | 'outlineNavy';
   bottomSpacing?: number;
   disabled?: boolean;
 }
@@ -19,6 +20,7 @@ export default function PrimaryButton({
 }: PrimaryButtonProps) {
   const light = tone === 'light';
   const outline = tone === 'outline';
+  const outlineNavy = tone === 'outlineNavy';
 
   return (
     <TouchableOpacity
@@ -27,6 +29,7 @@ export default function PrimaryButton({
         { marginBottom: bottomSpacing },
         light && styles.lightButton,
         outline && styles.outlineButton,
+        outlineNavy && styles.outlineNavyButton,
         disabled && styles.disabledButton,
       ]}
       onPress={onPress}
@@ -37,6 +40,7 @@ export default function PrimaryButton({
           styles.text,
           light && styles.lightText,
           outline && styles.outlineText,
+          outlineNavy && styles.outlineNavyText,
         ]}>
         {title}
       </Text>
@@ -60,6 +64,11 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.light.outlineOnNavy,
   },
+  outlineNavyButton: {
+    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderColor: Colors.light.outlineBlue,
+  },
   disabledButton: {
     opacity: 0.5,
   },
@@ -69,6 +78,9 @@ const styles = StyleSheet.create({
     fontFamily: Typeface.display,
   },
   lightText: {
+    color: Colors.light.primary,
+  },
+  outlineNavyText: {
     color: Colors.light.primary,
   },
   outlineText: {

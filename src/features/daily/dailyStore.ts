@@ -16,7 +16,8 @@ import type {
 import type { OccasionChipId } from './occasion';
 import { recordShownOutfit } from './recentOutfits';
 import {
-  slotFromMuseRole,
+  makePieceFromGarment,
+  pieceAccessoryPlace,
   sortDailyPieces,
   type DailyOutfitData,
   type DailyOutfitPiece,
@@ -176,14 +177,7 @@ export function buildDailyOutfitFromMuse(input: {
     const role = roleById.get(id);
     const garment = input.wardrobeById.get(id);
     if (garment) {
-      pieces.push({
-        id: garment.id,
-        slot: slotFromMuseRole(role, garment.category, garment.subcategory),
-        name: cleanGarmentTitle(garment),
-        imageUrl: garment.cutout_url ?? null,
-        source: 'closet',
-        museRole: role,
-      });
+      pieces.push(makePieceFromGarment(garment, cleanGarmentTitle(garment), role));
     }
   }
 
@@ -223,9 +217,17 @@ export async function replacePieceInDailyCache(
   const current = await loadCachedDailyOutfit(userId);
   if (!current) return null;
 
+  const place = pieceAccessoryPlace({ ...nextPiece, slot });
+  const inSlot = current.pieces.filter((piece) => piece.slot === slot);
+  // An outfit can carry a bag, a necklace and a scarf. Change the right one.
+  const target = place
+    ? (inSlot.find((piece) => pieceAccessoryPlace(piece) === place) ??
+      (inSlot.length === 1 ? inSlot[0] : undefined))
+    : inSlot[0];
+
   let replaced = false;
   const updatedPieces = current.pieces.map((piece) => {
-    if (!replaced && piece.slot === slot) {
+    if (piece === target) {
       replaced = true;
       return { ...nextPiece, slot };
     }

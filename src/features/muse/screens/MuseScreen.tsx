@@ -23,8 +23,8 @@ import {
   garmentDisplayName,
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
+import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 import { buildDailyOutfitFromMuse } from '@/features/daily/dailyStore';
-import { GarmentCutoutTile } from '@/features/muse/components/GarmentCutoutTile';
 import { MarketplaceProductTile } from '@/features/muse/components/MarketplaceProductTile';
 import { catalogProductById, fetchMuseMarketplaceProducts } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
@@ -43,6 +43,7 @@ import {
   type MuseTravelPackResponse,
   type MuseWeather,
 } from '@/features/muse/services/museApi';
+import { outfitBoardPieces } from '@/features/muse/utils/outfitBoard';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
 import type { UserPlace } from '@/features/muse/services/userPlaces';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
@@ -327,7 +328,16 @@ export default function MuseScreen() {
       (featured.marketplace_items ?? []).map((item) => [item.product_id, item]),
     );
     // Core look first so shoes aren't pushed off the 3-tile grid by a jacket.
-    const displayOrder = ['top', 'one_piece', 'bottom', 'footwear', 'outerwear', 'accessory'];
+    const displayOrder = [
+      'top',
+      'one_piece',
+      'bottom',
+      'footwear',
+      'outerwear',
+      'bag',
+      'jewelry',
+      'accessory',
+    ];
     const roleById = new Map<string, string>();
     for (const [role, id] of Object.entries(roles)) {
       if (id) roleById.set(id, role);
@@ -348,7 +358,7 @@ export default function MuseScreen() {
 
     const pushPiece = (role: string, id: string) => {
       if (!id || seen.has(id)) return;
-      // Closet collage only — shop picks are shown as product cards below.
+      // Closet only. The collage adds the shop pieces itself.
       const garment = garmentById.get(id);
       if (!garment) return;
       seen.add(id);
@@ -378,6 +388,11 @@ export default function MuseScreen() {
     );
     return [...preferred, ...extras];
   }, [featured, garmentById]);
+
+  const boardPieces = useMemo(
+    () => (featured ? outfitBoardPieces(featured, garmentById) : []),
+    [featured, garmentById],
+  );
 
   const modelLine = rankingSummary(result?.ranking, result?.model_version);
 
@@ -754,39 +769,16 @@ export default function MuseScreen() {
                   </View>
                 </View>
 
-                <View style={styles.outfitGrid}>
-                  <Pressable
-                    style={styles.mainTilePress}
-                    onPress={() => describePiece(featuredPieces[0])}>
-                    <GarmentCutoutTile
-                      garment={featuredPieces[0]?.garment}
-                      imageUrl={featuredPieces[0]?.imageUrl}
-                      role={featuredPieces[0]?.role ?? 'top'}
-                      background={Colors.light.softBlue}
-                      style={styles.mainTile}
-                    />
-                  </Pressable>
-                  <View style={styles.sideTiles}>
-                    <Pressable onPress={() => describePiece(featuredPieces[1])}>
-                      <GarmentCutoutTile
-                        garment={featuredPieces[1]?.garment}
-                        imageUrl={featuredPieces[1]?.imageUrl}
-                        role={featuredPieces[1]?.role ?? 'bottom'}
-                        background={Colors.light.sand}
-                        style={styles.sideTile}
-                      />
-                    </Pressable>
-                    <Pressable onPress={() => describePiece(featuredPieces[2])}>
-                      <GarmentCutoutTile
-                        garment={featuredPieces[2]?.garment}
-                        imageUrl={featuredPieces[2]?.imageUrl}
-                        role={featuredPieces[2]?.role ?? 'footwear'}
-                        background={Colors.light.softBlue}
-                        style={styles.sideTile}
-                      />
-                    </Pressable>
-                  </View>
-                </View>
+                <OutfitCollage
+                  pieces={boardPieces}
+                  size="full"
+                  style={styles.board}
+                  tagShop
+                  onPressPiece={(piece) => {
+                    if (piece.source === 'shop') openShopProduct(piece.id);
+                    else describePiece(featuredPieces.find((item) => item.id === piece.id));
+                  }}
+                />
 
                 <View style={styles.tags}>
                   {(featured.reasons?.length
@@ -902,9 +894,6 @@ export default function MuseScreen() {
                   <Text style={styles.moreTitle}>More from Muse</Text>
                   <View style={styles.suggestions}>
                     {moreOutfits.slice(0, 3).map((outfit) => {
-                      const first = (outfit.items ?? [])
-                        .map((id) => garmentById.get(id))
-                        .find((item): item is ClosetGarment => Boolean(item));
                       return (
                         <Pressable
                           key={outfit.outfit_id}
@@ -914,11 +903,9 @@ export default function MuseScreen() {
                             setIsSaved(false);
                             setIsLiked(false);
                           }}>
-                          <GarmentCutoutTile
-                            garment={first}
-                            role="top"
-                            background={Colors.light.canvas}
-                            compact
+                          <OutfitCollage
+                            pieces={outfitBoardPieces(outfit, garmentById)}
+                            size="thumb"
                             style={styles.suggestionTile}
                           />
                           <Text style={styles.suggestionLabel}>
@@ -1173,11 +1160,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: Typeface.body,
   },
-  outfitGrid: { flexDirection: 'row', gap: 10, height: 148 },
-  mainTilePress: { flex: 1.05 },
-  mainTile: { flex: 1, height: 148 },
-  sideTiles: { flex: 1, gap: 10 },
-  sideTile: { height: 69, borderRadius: 25 },
+  board: { width: '100%', height: 320, borderWidth: 0 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 13, marginBottom: 16 },
   tag: {
     paddingHorizontal: 12,
