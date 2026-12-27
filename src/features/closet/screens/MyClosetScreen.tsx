@@ -10,7 +10,7 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { IconButton, Icons, PageHeading, SectionTitle } from '@/components/closet';
+import { ClosetButton, IconButton, Icons, PageHeading, SectionTitle } from '@/components/closet';
 import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
@@ -183,6 +183,12 @@ export default function MyClosetScreen() {
     }
   };
 
+  const newOutfit = () => {
+    // So the new outfit is on screen when they come back.
+    setView('outfits');
+    router.push('/new-outfit');
+  };
+
   const filterButton = (
     <IconButton
       icon={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }}
@@ -229,9 +235,9 @@ export default function MyClosetScreen() {
               <IconButton icon={Icons.trash} label="Trash" onPress={() => router.push('/trash')} />
               <IconButton
                 icon={Icons.add}
-                label="Add clothing item"
+                label="New outfit"
                 tone="brass"
-                onPress={() => router.push('/add-piece')}
+                onPress={newOutfit}
               />
             </>
           }
@@ -259,6 +265,7 @@ export default function MyClosetScreen() {
             error={outfitsError}
             closet={garmentById}
             onReload={() => void reloadOutfits()}
+            onNew={newOutfit}
           />
         ) : (
           <>
@@ -266,6 +273,13 @@ export default function MyClosetScreen() {
               <>
                 <ClosetSearchField value={query} onChangeText={setQuery} right={filterButton} />
                 <ClosetCategoryRail selected={bucket} counts={counts} onSelect={setBucket} />
+                <ClosetButton
+                  label="Add a piece"
+                  kind="line"
+                  compact
+                  icon={{ ios: 'camera', android: 'photo_camera', web: 'photo_camera' }}
+                  onPress={() => router.push('/add-piece')}
+                />
               </>
             ) : null}
 

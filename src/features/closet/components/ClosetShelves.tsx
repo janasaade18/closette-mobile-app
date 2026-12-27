@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icons, ShelfRow } from '@/components/closet';
+import { Closet, Surface } from '@/constants/theme';
 import {
   garmentColorHex,
   garmentColorName,
@@ -17,9 +18,12 @@ const PER_SHELF = 3;
 /** Clothes standing on oak shelves, three to a shelf. */
 export function ClosetShelves({
   garments,
+  picked,
   onPress,
 }: {
   garments: readonly ClosetGarment[];
+  /** Ids to mark with a check, when choosing clothes. */
+  picked?: ReadonlySet<string>;
   onPress: (garment: ClosetGarment) => void;
 }) {
   const shelves = Array.from({ length: Math.ceil(garments.length / PER_SHELF) }, (_, index) =>
@@ -35,6 +39,7 @@ export function ClosetShelves({
                 key={garment.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${garmentDisplayName(garment)}, ${shadeLabel(garmentColorName(garment))}`}
+                accessibilityState={picked ? { selected: picked.has(garment.id) } : undefined}
                 onPress={() => onPress(garment)}
                 style={({ pressed }) => [styles.piece, pressed && styles.pressed]}>
                 {garment.cutout_url ? (
@@ -49,6 +54,11 @@ export function ClosetShelves({
                 ) : (
                   <SymbolView name={Icons.hanger} size={44} tintColor={garmentColorHex(garment)} />
                 )}
+                {picked?.has(garment.id) ? (
+                  <View style={styles.check}>
+                    <SymbolView name={Icons.check} size={14} tintColor={Closet.ink} />
+                  </View>
+                ) : null}
               </Pressable>
             ))}
             {Array.from({ length: PER_SHELF - shelf.length }, (_, index) => (
@@ -67,4 +77,15 @@ const styles = StyleSheet.create({
   piece: { flex: 1, height: 104, alignItems: 'center', justifyContent: 'flex-end' },
   pressed: { opacity: 0.7 },
   image: { width: '100%', height: '100%' },
+  check: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Surface.brass,
+  },
 });

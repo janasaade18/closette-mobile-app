@@ -231,12 +231,13 @@ export async function saveOutfit(
   userId: string,
   source: SavedOutfitSource,
   outfit: OutfitInput,
+  name?: string,
 ): Promise<void> {
   const pieces = storedPieces(outfit.pieces);
   const { error } = await supabase.from('saved_outfits').upsert(
     {
       user_id: userId,
-      name: defaultOutfitName(pieces),
+      name: name?.trim().slice(0, MAX_NAME_LENGTH) || defaultOutfitName(pieces),
       pieces,
       pieces_key: piecesKey(pieces),
       occasion: outfit.occasion ?? null,

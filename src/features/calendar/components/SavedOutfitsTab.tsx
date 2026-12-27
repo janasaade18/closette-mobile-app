@@ -17,12 +17,14 @@ export function SavedOutfitsTab({
   error,
   closet,
   onReload,
+  onNew,
 }: {
   userId: string;
   outfits: SavedOutfit[] | null;
   error: string | null;
   closet: ReadonlyMap<string, ClosetGarment> | null;
   onReload: () => void;
+  onNew: () => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<SavedOutfit | null>(null);
@@ -38,13 +40,10 @@ export function SavedOutfitsTab({
         <>
           <SheetNote
             title="No saved outfits yet"
-            body="Tap the bookmark on today’s outfit or on a Muse look, and it will show up here."
+            body="Put one together yourself, or tap the bookmark on today’s outfit or on a Muse look."
           />
-          <SheetButton
-            kind="primary"
-            label="See today’s outfit"
-            onPress={() => router.push('/today')}
-          />
+          <SheetButton kind="primary" label="Make an outfit" onPress={onNew} />
+          <SheetButton label="See today’s outfit" onPress={() => router.push('/today')} />
         </>
       )}
       {open ? (

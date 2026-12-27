@@ -58,6 +58,7 @@ export default function MainLayout() {
       <Stack.Screen name="add-piece" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
       {/* No swipe back: a finger painting near the edge would close it. */}
       <Stack.Screen name="fix-cutout" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
+      <Stack.Screen name="new-outfit" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
       <Stack.Screen name="see-it-on-me" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
   );

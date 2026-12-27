@@ -36,7 +36,7 @@ import {
   resolveDailyOutfit,
   restoreTodayPlan,
 } from '../dailyLoader';
-import { dismissedKeyFor, saveCachedDailyOutfit } from '../dailyStore';
+import { dismissedKeyFor, loadCachedDailyOutfit, saveCachedDailyOutfit } from '../dailyStore';
 import { fetchDailyOutfitForOccasion, OCCASION_CHIPS } from '../occasion';
 import {
   buildRecentOutfits,
@@ -251,6 +251,33 @@ describe('DAILY-2 load order & planned outfit', () => {
     if (result.status === 'ready') {
       expect(result.outfit.outfitId).toBe('muse-1');
     }
+  });
+
+  it('keeps the new picture of a piece whose cutout was fixed', async () => {
+    const fixed = { ...makeGarment('g-1'), cutout_url: 'https://example.com/g-1.png?v=2' };
+    await saveCachedDailyOutfit('u-fixed', {
+      dateKey: TODAY_KEY,
+      recommendationId: 'rec',
+      outfitId: 'outfit',
+      pieces: [
+        { id: 'g-1', slot: 'top', name: 'Top', imageUrl: 'https://example.com/g-1.png', source: 'closet' },
+      ],
+      reason: '',
+      reasons: [],
+      occasion: 'casual',
+    });
+    const loaded = await resolveDailyOutfit({
+      userId: 'u-fixed',
+      wardrobe: [fixed],
+      weather: {},
+      profile: null,
+      date: TODAY,
+      deps: { fetchDay: async () => null, isOutfitSaved: async () => false, recommend: jest.fn() },
+    });
+    expect(loaded.status === 'ready' && loaded.outfit.pieces[0]?.imageUrl).toBe(fixed.cutout_url);
+    // The phone's own copy as well: it is what comes back after the bookmark check.
+    const stored = await loadCachedDailyOutfit('u-fixed', TODAY_KEY);
+    expect(stored?.pieces[0]?.imageUrl).toBe(fixed.cutout_url);
   });
 
   it('keeps a dismissed plan away after reload until Back to my plan restores it, with NO dislike sent', async () => {
