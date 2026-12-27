@@ -641,7 +641,7 @@ export function statusCopy(result: GarmentClassifyResult) {
       return 'Two close labels. Confirm the right one.';
     }
     if (result.reason === 'localization_disagrees') {
-      return 'The crop and the label disagree. Please confirm.';
+      return 'Check that this is right.';
     }
     if (result.reason === 'low_confidence') {
       return 'Low confidence. Please confirm or correct.';
@@ -649,10 +649,44 @@ export function statusCopy(result: GarmentClassifyResult) {
     return 'Please confirm this guess.';
   }
   if (result.status === 'unclear') {
-    if (result.reason === 'not_supported') {
-      return "Closette doesn't add rings. Necklaces and earrings work.";
-    }
-    return 'No clear garment was found in this photo.';
+    return refusalCopy(result).title;
   }
   return result.message ?? 'Something went wrong.';
+}
+
+export type Refusal = {
+  title: string;
+  body: string;
+  /** False when Closette really doesn't keep such a thing. */
+  canNameIt: boolean;
+};
+
+/** Why nothing was read from a photo, and what to do about it. */
+export function refusalCopy(result: Pick<GarmentClassifyResult, 'reason'>): Refusal {
+  switch (result.reason) {
+    case 'not_supported':
+      return {
+        title: 'Closette doesn’t add rings',
+        body: 'Necklaces and earrings work.',
+        canNameIt: false,
+      };
+    case 'not_clothing':
+      return {
+        title: 'This doesn’t look like clothing',
+        body: 'Photograph one piece of clothing, a pair of shoes, a bag or jewelry, laid flat or on a hanger.',
+        canNameIt: true,
+      };
+    case 'low_confidence':
+      return {
+        title: 'Closette can’t tell what this is',
+        body: 'Lay the piece flat on a plain surface, get all of it in the photo and try again.',
+        canNameIt: true,
+      };
+    default:
+      return {
+        title: 'No clothing found in this photo',
+        body: 'Lay one piece flat on a plain surface, get all of it in the photo and try again.',
+        canNameIt: true,
+      };
+  }
 }

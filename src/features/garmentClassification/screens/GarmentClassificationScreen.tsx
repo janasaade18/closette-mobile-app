@@ -26,7 +26,7 @@ import {
 import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { OutfitSheet } from '@/features/calendar/components/SheetKit';
-import { cutoutTips, newSaveId, saveGarmentToCloset } from '@/features/closet/services/closetApi';
+import { cutoutTips, needsNewPhoto, newSaveId, saveGarmentToCloset } from '@/features/closet/services/closetApi';
 import {
   PATTERN_OPTIONS,
   TEXTURE_OPTIONS,
@@ -35,6 +35,7 @@ import {
   displayName,
   fetchGarmentTaxonomy,
   lightingSeverity,
+  refusalCopy,
   statusCopy,
   submitGarmentCorrection,
   type GarmentAlternative,
@@ -447,10 +448,16 @@ export default function GarmentClassificationScreen({
       );
       onBack?.();
     } catch (err) {
-      Alert.alert(
-        'Could not save to closet',
-        err instanceof Error ? err.message : 'Try again in a moment.',
-      );
+      const message = err instanceof Error ? err.message : 'Try again in a moment.';
+      if (needsNewPhoto(err)) {
+        Alert.alert('This photo needs a retake', message, [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Choose another', onPress: () => void pickImage() },
+          { text: 'Take photo', onPress: () => void takePhoto() },
+        ]);
+      } else {
+        Alert.alert('Could not save to closet', message);
+      }
     } finally {
       savingNow.current = false;
       setIsSaving(false);
@@ -458,6 +465,8 @@ export default function GarmentClassificationScreen({
   };
 
   const canSort = Boolean(imageUri) && !isAnalyzing && !lightingBad;
+  // Nothing was read. The user can still name the piece, in case that's wrong.
+  const refusal = result && result.status === 'unclear' ? refusalCopy(result) : null;
   const showConfirm = Boolean(result) && Boolean(selected) && lightingOk;
   const typeName = displayName(selected?.subcategory ?? result?.subcategory);
   const patternId = editedPattern ?? appearanceGarment?.pattern?.primary;
@@ -587,7 +596,7 @@ export default function GarmentClassificationScreen({
           </>
         ) : null}
 
-        {lightingWarn && lighting ? (
+        {lightingWarn && lighting && !refusal ? (
           <View style={styles.note}>
             <Text style={styles.noteText}>{lighting.guidance}</Text>
             <Pressable
@@ -617,19 +626,28 @@ export default function GarmentClassificationScreen({
           </View>
         ) : null}
 
-        {result ? (
+        {refusal && !selected ? (
+          <View style={styles.problem}>
+            <Text style={styles.problemTitle}>{refusal.title}</Text>
+            <Text style={styles.problemText}>{refusal.body}</Text>
+          </View>
+        ) : null}
+
+        {result && (!refusal || selected) ? (
           <>
-            <View style={styles.found}>
-              <SymbolView name={Icons.sparkles} size={20} tintColor={Closet.brassLight} />
-              <Text style={styles.foundText}>
-                <Text style={styles.foundName}>
-                  {shownColor ? `${shadeLabel(shownColor.name)} ${typeName.toLowerCase()}` : typeName}
+            {refusal ? null : (
+              <View style={styles.found}>
+                <SymbolView name={Icons.sparkles} size={20} tintColor={Closet.brassLight} />
+                <Text style={styles.foundText}>
+                  <Text style={styles.foundName}>
+                    {shownColor ? `${shadeLabel(shownColor.name)} ${typeName.toLowerCase()}` : typeName}
+                  </Text>
+                  {result.confidence != null ? `, ${Math.round(result.confidence * 100)}% sure` : ''}
+                  {'. '}
+                  {result.status === 'success' ? 'Change anything that looks off.' : statusCopy(result)}
                 </Text>
-                {result.confidence != null ? `, ${Math.round(result.confidence * 100)}% sure` : ''}
-                {'. '}
-                {result.status === 'success' ? 'Change anything that looks off.' : statusCopy(result)}
-              </Text>
-            </View>
+              </View>
+            )}
 
             {result.alternatives && result.alternatives.length > 0 ? (
               <View style={styles.group}>
@@ -711,6 +729,24 @@ export default function GarmentClassificationScreen({
             disabled={isSaving}
             onPress={() => void confirmSelection()}
           />
+        ) : refusal ? (
+          <>
+            <ClosetButton
+              label="Take another photo"
+              icon={{ ios: 'camera', android: 'photo_camera', web: 'photo_camera' }}
+              onPress={() => void takePhoto()}
+            />
+            <ClosetButton label="Choose from gallery" kind="line" onPress={() => void pickImage()} />
+            {refusal.canNameIt ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={8}
+                style={styles.nameIt}
+                onPress={() => setEditing('category')}>
+                <Text style={styles.link}>It is clothing, I’ll name it myself</Text>
+              </Pressable>
+            ) : null}
+          </>
         ) : imageUri && !isAnalyzing ? (
           <ClosetButton
             label={lightingBad ? 'Retake in better light' : 'Try reading it again'}
@@ -827,6 +863,7 @@ const styles = StyleSheet.create({
     backgroundColor: Closet.brassTint,
   },
   noteText: { flex: 1, ...Type.small, color: Closet.brassLight },
+  nameIt: { alignSelf: 'center' },
   link: { ...Type.smallBold, color: Closet.brass },
   problem: {
     gap: 4,
