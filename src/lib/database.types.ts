@@ -524,6 +524,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      garment_outfit_usage: {
+        Args: { p_garment: string };
+        Returns: { saved_count: number; planned_count: number; worn_count: number };
+      };
       is_admin: {
         Args: Record<string, never>;
         Returns: boolean;

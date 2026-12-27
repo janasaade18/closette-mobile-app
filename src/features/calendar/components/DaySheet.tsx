@@ -10,7 +10,6 @@ import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 import { dayTitle, localDateKey, type DayKey } from '../dates';
 import {
   MAX_NOTE_LENGTH,
-  missingPiecesMessage,
   piecesKey,
   tryOnParams,
   withClosetPhotos,
@@ -85,7 +84,6 @@ export function DaySheet({
   const key = entry ? piecesKey(entry.pieces) : null;
   const isSaved = Boolean(key && saved?.some((outfit) => outfit.piecesKey === key));
   const noteChanged = Boolean(entry) && note.trim() !== (entry?.note ?? '');
-  const missing = missingPiecesMessage(pieces);
 
   /** True when it worked. */
   const run = async (name: string, title: string, action: () => Promise<void>) => {
@@ -163,17 +161,10 @@ export function DaySheet({
   const tryOn = () => {
     const params = tryOnParams(pieces);
     if (!Object.keys(params).length) {
-      Alert.alert('See it on me', missing ?? 'This outfit has no clothes to try on.');
+      Alert.alert('See it on me', 'This outfit has no clothes to try on.');
       return;
     }
-    if (!missing) {
-      onTryOn(params);
-      return;
-    }
-    Alert.alert('See it on me', `${missing} The rest will be tried on.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Continue', onPress: () => onTryOn(params) },
-    ]);
+    onTryOn(params);
   };
 
   const close = () => {

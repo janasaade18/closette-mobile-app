@@ -6,10 +6,10 @@ import { authErrorMessage } from '@/features/auth/userProfile';
 import type { ClosetGarment } from '@/features/closet/types';
 import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
 
-import { MAX_NAME_LENGTH, missingPiecesMessage, tryOnParams, withClosetPhotos } from '../outfits';
+import { MAX_NAME_LENGTH, tryOnParams, withClosetPhotos } from '../outfits';
 import { renameSavedOutfit, unsaveOutfit } from '../services/outfitsApi';
 import type { SavedOutfit } from '../types';
-import { ButtonRow, OutfitSheet, PieceNames, SheetButton, SheetNote } from './SheetKit';
+import { ButtonRow, OutfitSheet, PieceNames, SheetButton } from './SheetKit';
 
 /** Mount with key={outfit.id}. */
 export function SavedOutfitSheet({
@@ -34,7 +34,6 @@ export function SavedOutfitSheet({
   const [savedName, setSavedName] = useState(outfit.name);
   const [busy, setBusy] = useState<'name' | 'remove' | null>(null);
   const pieces = withClosetPhotos(outfit.pieces, closet);
-  const missing = missingPiecesMessage(pieces);
   const params = tryOnParams(pieces);
 
   const run = async (kind: 'name' | 'remove', title: string, action: () => Promise<void>) => {
@@ -98,7 +97,6 @@ export function SavedOutfitSheet({
           onPress={() => void rename()}
         />
       ) : null}
-      {missing ? <SheetNote body={missing} /> : null}
       <SheetButton kind="primary" label="Plan for a day" onPress={onPlan} />
       <ButtonRow>
         <SheetButton

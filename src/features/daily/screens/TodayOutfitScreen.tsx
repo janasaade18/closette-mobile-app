@@ -18,10 +18,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
-import { authErrorMessage } from '@/features/auth/userProfile';
 import { tryOnParams } from '@/features/calendar/outfits';
 import { ClosetGarmentSheet } from '@/features/closet/components/ClosetGarmentSheet';
-import { deleteClosetGarment } from '@/features/closet/services/closetApi';
+import { confirmAndDeleteItem } from '@/features/closet/deleteItem';
 import type { ClosetGarment } from '@/features/closet/types';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
 import { formatWeatherCondition } from '@/features/weather/useTodayWeather';
@@ -98,7 +97,7 @@ function OutfitPageSkeleton() {
 
 export default function TodayOutfitScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const daily = useDailyOutfit();
   const [message, setMessage] = useState('');
   const [selectedGarment, setSelectedGarment] = useState<ClosetGarment | null>(null);
@@ -178,13 +177,21 @@ export default function TodayOutfitScreen() {
 
   const handleDeleteGarment = async () => {
     if (!selectedGarment || !user?.id || deleting) return;
-    setDeleting(true);
+    const garment = selectedGarment;
+    const shown = activeOutfit;
+    const affected = Boolean(
+      shown?.pieces.some((piece) => piece.id === garment.id && piece.source !== 'shop') ||
+        shown?.dismissedPlanKey?.split(',').includes(garment.id),
+    );
     try {
-      await deleteClosetGarment(selectedGarment.id, user.id);
-      setSelectedGarment(null);
-      await daily.refresh({ forceNew: true });
-    } catch (err) {
-      Alert.alert('Could not delete piece', authErrorMessage(err));
+      const deleted = await confirmAndDeleteItem(garment, user, {
+        profile,
+        onConfirmed: () => setDeleting(true),
+        onDeleted: () => setSelectedGarment(null),
+      });
+      if (deleted && affected) {
+        await daily.refresh({ forceNew: false });
+      }
     } finally {
       setDeleting(false);
     }

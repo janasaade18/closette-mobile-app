@@ -1,7 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   LayoutAnimation,
   Platform,
   Pressable,
@@ -34,11 +33,8 @@ import {
   ClosetErrorState,
   ClosetLoadingState,
 } from '@/features/closet/components/ClosetStates';
-import {
-  deleteClosetGarment,
-  fetchClosetGarments,
-  garmentDisplayName,
-} from '@/features/closet/services/closetApi';
+import { confirmAndDeleteItem } from '@/features/closet/deleteItem';
+import { fetchClosetGarments } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import type { ColorFamily } from '@/features/closet/utils/colorFamilies';
 import {
@@ -60,7 +56,7 @@ if (
 
 export default function MyClosetScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [garments, setGarments] = useState<ClosetGarment[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -167,35 +163,20 @@ export default function MyClosetScreen() {
     setBucket('all');
   };
 
-  const confirmDelete = (garment: ClosetGarment) => {
-    if (!user?.id) return;
-    Alert.alert(
-      'Remove from closet?',
-      `${garmentDisplayName(garment)} will be deleted from your wardrobe.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setDeletingId(garment.id);
-              try {
-                await deleteClosetGarment(garment.id, user.id);
-                setGarments((current) =>
-                  current.filter((item) => item.id !== garment.id),
-                );
-                setSelectedGarment(null);
-              } catch (err) {
-                Alert.alert('Could not delete', authErrorMessage(err));
-              } finally {
-                setDeletingId(null);
-              }
-            })();
-          },
+  const confirmDelete = async (garment: ClosetGarment) => {
+    if (!user?.id || deletingId) return;
+    try {
+      await confirmAndDeleteItem(garment, user, {
+        profile,
+        onConfirmed: () => setDeletingId(garment.id),
+        onDeleted: () => {
+          setGarments((current) => current.filter((item) => item.id !== garment.id));
+          setSelectedGarment(null);
         },
-      ],
-    );
+      });
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -396,7 +377,7 @@ export default function MyClosetScreen() {
           )}
           onClose={() => setSelectedGarment(null)}
           onDelete={() => {
-            if (selectedGarment) confirmDelete(selectedGarment);
+            if (selectedGarment) void confirmDelete(selectedGarment);
           }}
           onTryOn={
             selectedGarment && slotForGarment(selectedGarment)

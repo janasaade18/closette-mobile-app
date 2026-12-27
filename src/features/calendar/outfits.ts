@@ -46,33 +46,39 @@ export function readPieces(value: unknown): DailyOutfitPiece[] {
   return sortDailyPieces(pieces);
 }
 
-export type ShownPiece = DailyOutfitPiece & { missing: boolean };
+export type ShownPiece = DailyOutfitPiece;
 
 /**
- * Stored pieces with today's photos. A garment deleted from the closet loses
- * its photo too, so it is marked missing and shown as an icon with its name.
- * `closet` is null while the closet hasn't loaded: nothing is marked missing.
+ * Stored pieces with today's photos. Closet pieces without a photo are left out.
+ * `closet` is null while the closet hasn't loaded: the saved photos are used.
  */
 export function withClosetPhotos(
   pieces: readonly DailyOutfitPiece[],
   closet: ReadonlyMap<string, ClosetGarment> | null,
 ): ShownPiece[] {
-  return pieces.map((piece) => {
-    if (piece.source !== 'closet' || !closet) return { ...piece, missing: false };
+  const shown: ShownPiece[] = [];
+  for (const piece of pieces) {
+    if (piece.source !== 'closet') {
+      shown.push({ ...piece });
+      continue;
+    }
+    if (!closet) {
+      if (piece.imageUrl) shown.push({ ...piece });
+      continue;
+    }
     const garment = closet.get(piece.id);
-    return garment
-      ? { ...piece, imageUrl: garment.cutout_url ?? piece.imageUrl, missing: false }
-      : { ...piece, imageUrl: null, missing: true };
-  });
+    if (!garment) continue;
+    const imageUrl = garment.cutout_url ?? piece.imageUrl;
+    if (imageUrl) shown.push({ ...piece, imageUrl });
+  }
+  return shown;
 }
 
-/** Route params for See it on me, without shoes, accessories and missing pieces. */
-export function tryOnParams(
-  pieces: readonly (DailyOutfitPiece & { missing?: boolean })[],
-): Record<string, string> {
+/** Route params for See it on me, without shoes and accessories. */
+export function tryOnParams(pieces: readonly DailyOutfitPiece[]): Record<string, string> {
   const params: Record<string, string> = {};
   const put = (slot: DailyPieceSlot) => {
-    const piece = pieces.find((item) => item.slot === slot && !item.missing);
+    const piece = pieces.find((item) => item.slot === slot);
     if (piece) params[slot] = `${piece.source}:${piece.id}`;
   };
   put('dress');
@@ -82,14 +88,6 @@ export function tryOnParams(
   }
   put('outer');
   return params;
-}
-
-export function missingPiecesMessage(pieces: readonly ShownPiece[]): string | null {
-  const names = pieces.filter((piece) => piece.missing).map((piece) => piece.name);
-  if (!names.length) return null;
-  return names.length === 1
-    ? `${names[0]} is no longer in your closet.`
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are no longer in your closet.`;
 }
 
 /** "Red sweater & navy jeans" */

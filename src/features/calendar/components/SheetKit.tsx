@@ -135,21 +135,19 @@ export function SheetNote({ title, body }: { title?: string; body: string }) {
 }
 
 export function PieceNames({ pieces }: { pieces: readonly ShownPiece[] }) {
+  const visible = pieces.filter((piece) => piece.source !== 'closet' || Boolean(piece.imageUrl));
+  if (!visible.length) return null;
   return (
     <View style={styles.pieces}>
-      {pieces.map((piece, index) => (
+      {visible.map((piece, index) => (
         <View
           key={piece.id}
-          style={[styles.pieceRow, index < pieces.length - 1 && styles.pieceBorder]}>
-          <Text style={[styles.pieceName, piece.missing && styles.pieceMissing]} numberOfLines={1}>
+          style={[styles.pieceRow, index < visible.length - 1 && styles.pieceBorder]}>
+          <Text style={styles.pieceName} numberOfLines={1}>
             {piece.name}
           </Text>
           <Text style={styles.pieceMeta} numberOfLines={1}>
-            {piece.missing
-              ? 'No longer in your closet'
-              : piece.source === 'shop'
-                ? piece.brandName || 'Closette Shop'
-                : pieceSlotLabel(piece)}
+            {piece.source === 'shop' ? piece.brandName || 'Closette Shop' : pieceSlotLabel(piece)}
           </Text>
         </View>
       ))}
@@ -234,6 +232,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Colors.light.primary,
   },
-  pieceMissing: { color: Colors.light.textSecondary },
   pieceMeta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
 });

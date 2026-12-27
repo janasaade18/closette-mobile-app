@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -36,6 +36,7 @@ import {
   type Month,
 } from '../dates';
 import { eventsByDay } from '../events';
+import { registerCalendarRefresh } from '../outfitRefresh';
 import { placeOutfit } from '../placeOutfit';
 import { fetchEvents } from '../services/eventsApi';
 import { fetchMonth } from '../services/outfitsApi';
@@ -143,6 +144,36 @@ function Calendar({ startDay }: { startDay: DayKey | null }) {
       void loadMonth();
     }, [loadMonth]),
   );
+
+  useEffect(() => {
+    if (!userId) return;
+    return registerCalendarRefresh(userId, async () => {
+      // Nothing requested yet: the calendar fetches fresh data when it first opens.
+      if (latestLoad.current === 0) return;
+      const monthKeyNow = monthKey(month);
+      const previous = loaded;
+      const closetRefresh = fetchClosetGarments(userId)
+        .then(setGarments)
+        .catch(() => undefined);
+      if (!previous || previous.key !== monthKeyNow) {
+        await Promise.all([loadMonth(), closetRefresh]);
+        return;
+      }
+      latestLoad.current += 1;
+      const load = latestLoad.current;
+      const [rows] = await Promise.all([fetchMonth(userId, month), closetRefresh]);
+      if (load !== latestLoad.current) return;
+      setLoaded((currentLoaded) =>
+        currentLoaded && currentLoaded.key === monthKeyNow
+          ? {
+              ...currentLoaded,
+              days: new Map(rows.map((row) => [row.day, row])),
+              error: null,
+            }
+          : currentLoaded,
+      );
+    });
+  }, [userId, month, loadMonth, loaded]);
 
   useFocusEffect(
     useCallback(() => {

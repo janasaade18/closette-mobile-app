@@ -14,7 +14,7 @@ import type {
 } from '@/features/muse/services/museApi';
 
 import type { OccasionChipId } from './occasion';
-import { recordShownOutfit } from './recentOutfits';
+import { clearShownOutfitsWithItem, recordShownOutfit } from './recentOutfits';
 import {
   makePieceFromGarment,
   pieceAccessoryPlace,
@@ -131,6 +131,11 @@ export async function saveCachedDailyOutfit(
   userId: string,
   outfit: DailyOutfitData,
 ): Promise<void> {
+  const deleted = deletedGarments.get(userId);
+  // A request that started before a deletion must not bring the item back.
+  if (deleted && outfit.pieces.some((piece) => piece.source !== 'shop' && deleted.has(piece.id))) {
+    return;
+  }
   const key = dailyStorageKey(userId, outfit.dateKey);
   await AsyncStorage.setItem(key, JSON.stringify(outfit));
   if (!outfit.isYesterdayFallback && outfit.pieces.length > 0) {
@@ -141,6 +146,63 @@ export async function saveCachedDailyOutfit(
     );
   }
   emitDailyOutfit(userId, outfit);
+}
+
+const deletedGarments = new Map<string, Set<string>>();
+const garmentDeletionListeners = new Map<string, Set<(garmentId: string) => void>>();
+
+export function subscribeDeletedGarments(
+  userId: string,
+  listener: (garmentId: string) => void,
+): () => void {
+  let set = garmentDeletionListeners.get(userId);
+  if (!set) {
+    set = new Set();
+    garmentDeletionListeners.set(userId, set);
+  }
+  set.add(listener);
+  return () => {
+    set?.delete(listener);
+    if (set && set.size === 0) garmentDeletionListeners.delete(userId);
+  };
+}
+
+export function containsClosetGarment(
+  outfit: Pick<DailyOutfitData, 'pieces'> | null | undefined,
+  garmentId: string,
+): boolean {
+  return Boolean(
+    outfit?.pieces?.some((piece) => piece.id === garmentId && piece.source !== 'shop'),
+  );
+}
+
+/** Clears today's and yesterday's outfits that use a deleted closet item. */
+export async function clearDailyOutfitsWithItem(userId: string, garmentId: string): Promise<void> {
+  const now = new Date();
+  const days = [localDateKey(now), yesterdayDateKey(now)];
+  let deleted = deletedGarments.get(userId);
+  if (!deleted) {
+    deleted = new Set();
+    deletedGarments.set(userId, deleted);
+  }
+  deleted.add(garmentId);
+
+  const results = await Promise.allSettled([
+    ...days.map(async (day) => {
+      const outfit = await loadCachedDailyOutfit(userId, day);
+      if (containsClosetGarment(outfit, garmentId)) {
+        await AsyncStorage.removeItem(dailyStorageKey(userId, day));
+      }
+    }),
+    clearShownOutfitsWithItem(userId, garmentId, days),
+  ]);
+
+  for (const listener of garmentDeletionListeners.get(userId) ?? []) {
+    listener(garmentId);
+  }
+
+  const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (failed) throw failed.reason;
 }
 
 function cleanGarmentTitle(garment: ClosetGarment): string {

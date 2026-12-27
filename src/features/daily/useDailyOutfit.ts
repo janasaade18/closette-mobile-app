@@ -26,6 +26,7 @@ import { useTodayWeather } from '@/features/weather/useTodayWeather';
 import { resolveDailyOutfit, restoreTodayPlan } from './dailyLoader';
 import {
   buildDailyOutfitFromMuse,
+  containsClosetGarment,
   loadCachedDailyOutfit,
   loadYesterdayDailyOutfit,
   localDateKey,
@@ -33,6 +34,7 @@ import {
   replacePieceInDailyCache,
   saveCachedDailyOutfit,
   subscribeDailyOutfit,
+  subscribeDeletedGarments,
 } from './dailyStore';
 import { syncDailyFlags } from './dailySync';
 import {
@@ -241,6 +243,21 @@ export function useDailyOutfit(): UseDailyOutfitResult {
     }, 0);
     return () => clearTimeout(timer);
   }, [load]);
+
+  useEffect(() => {
+    if (!userId) return;
+    return subscribeDeletedGarments(userId, (garmentId) => {
+      setGarments((current) => current.filter((garment) => garment.id !== garmentId));
+      const pool = candidatesRef.current;
+      const remaining = pool.outfits.filter((candidate) => !candidate.items.includes(garmentId));
+      if (remaining.length !== pool.outfits.length) {
+        candidatesRef.current = { recommendationId: '', outfits: [], index: 0 };
+      }
+      // TodayOutfitScreen reloads itself; Home reloads when it is focused again.
+      setOutfit((current) => (containsClosetGarment(current, garmentId) ? null : current));
+      setYesterdayOutfit((current) => (containsClosetGarment(current, garmentId) ? null : current));
+    });
+  }, [userId]);
 
   // Reload automatically when the app returns to foreground on a new local date.
   useEffect(() => {

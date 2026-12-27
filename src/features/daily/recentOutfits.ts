@@ -47,6 +47,14 @@ export async function loadShownOutfits(
   }
 }
 
+let historyWrites: Promise<void> = Promise.resolve();
+
+function queueHistoryWrite(write: () => Promise<void>): Promise<void> {
+  const next = historyWrites.then(write, write);
+  historyWrites = next.catch(() => undefined);
+  return next;
+}
+
 export async function recordShownOutfit(
   userId: string,
   dateKey: DayKey,
@@ -55,21 +63,44 @@ export async function recordShownOutfit(
 ): Promise<void> {
   const unique = Array.from(new Set(items.filter(Boolean)));
   if (unique.length === 0) return;
-  try {
+  await queueHistoryWrite(async () => {
+    try {
+      const existing = await loadShownOutfits(userId);
+      const todayKey = localDateKey(now);
+      const pruned: Record<DayKey, string[]> = {};
+      for (const [day, ids] of Object.entries(existing)) {
+        const age = daysBetween(day, todayKey);
+        if (age >= 0 && age <= HISTORY_WINDOW_DAYS) {
+          pruned[day] = ids;
+        }
+      }
+      pruned[dateKey] = unique;
+      await AsyncStorage.setItem(shownHistoryStorageKey(userId), JSON.stringify(pruned));
+    } catch {
+      // History storage must never block or throw.
+    }
+  });
+}
+
+/** Removes the shown outfits of the given days when they contain a deleted item. */
+export async function clearShownOutfitsWithItem(
+  userId: string,
+  garmentId: string,
+  days: readonly DayKey[],
+): Promise<void> {
+  await queueHistoryWrite(async () => {
     const existing = await loadShownOutfits(userId);
-    const todayKey = localDateKey(now);
-    const pruned: Record<DayKey, string[]> = {};
-    for (const [day, ids] of Object.entries(existing)) {
-      const age = daysBetween(day, todayKey);
-      if (age >= 0 && age <= HISTORY_WINDOW_DAYS) {
-        pruned[day] = ids;
+    let changed = false;
+    for (const day of days) {
+      if (existing[day]?.includes(garmentId)) {
+        delete existing[day];
+        changed = true;
       }
     }
-    pruned[dateKey] = unique;
-    await AsyncStorage.setItem(shownHistoryStorageKey(userId), JSON.stringify(pruned));
-  } catch {
-    // History storage must never block or throw.
-  }
+    if (changed) {
+      await AsyncStorage.setItem(shownHistoryStorageKey(userId), JSON.stringify(existing));
+    }
+  });
 }
 
 /**
