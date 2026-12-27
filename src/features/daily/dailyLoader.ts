@@ -239,6 +239,11 @@ export async function resolveDailyOutfit(input: {
         const g = byId.get(piece.id);
         return g ? { ...piece, imageUrl: g.cutout_url ?? piece.imageUrl } : piece;
       });
+      // Remember the new pictures too. The bookmark check and offline starts read
+      // the phone's copy, and would put a cutout from before "Fix cutout" back.
+      if (hydratedPieces.some((piece, index) => piece.imageUrl !== cached.pieces[index]?.imageUrl)) {
+        await saveCachedDailyOutfit(input.userId, { ...cached, pieces: hydratedPieces }).catch(() => undefined);
+      }
       const chip = chipById(cached.occasionChipId) ?? activeChip;
       const hydrated: DailyOutfitData = {
         ...cached,

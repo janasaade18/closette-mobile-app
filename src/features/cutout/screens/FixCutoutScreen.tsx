@@ -413,7 +413,8 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
         <ClosetButton
           label="Save cutout"
           busy={saving}
-          disabled={!opened || !changed || saving}
+          // Also with nothing new: saving again redraws a cutout saved by an older version.
+          disabled={!opened || (!changed && strokes.length === 0) || saving}
           onPress={() => void save()}
         />
         <Pressable

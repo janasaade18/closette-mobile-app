@@ -259,7 +259,8 @@ export function allowRestoredGarments(userId: string, garmentIds: readonly strin
   for (const listener of garmentRestoreListeners.get(userId) ?? []) listener();
 }
 
-function cleanGarmentTitle(garment: ClosetGarment): string {
+/** "Black trousers" */
+export function cleanGarmentTitle(garment: ClosetGarment): string {
   const color = garmentColorName(garment);
   const name = garmentDisplayName(garment);
   if (!color || name.toLowerCase().includes(color.toLowerCase())) {
