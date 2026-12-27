@@ -339,6 +339,12 @@ export default function MyClosetScreen() {
         onDelete={() => {
           if (selectedGarment) void confirmDelete(selectedGarment);
         }}
+        onFixCutout={() => {
+          if (!selectedGarment) return;
+          const garmentId = selectedGarment.id;
+          setSelectedGarment(null);
+          router.push({ pathname: '/fix-cutout', params: { garment: garmentId } });
+        }}
         onTryOn={
           selectedGarment && slotForGarment(selectedGarment)
             ? () => {

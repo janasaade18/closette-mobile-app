@@ -20,6 +20,8 @@ import {
   garmentTextureLabel,
 } from '@/features/closet/utils/closetOrganize';
 
+const FIX_ICON = { ios: 'paintbrush.pointed', android: 'brush', web: 'brush' } as const;
+
 type Props = {
   garment: ClosetGarment | null;
   deleting: boolean;
@@ -27,6 +29,7 @@ type Props = {
   onDelete: () => void;
   /** Shown for tops, bottoms, dresses and outer layers. */
   onTryOn?: () => void;
+  onFixCutout?: () => void;
 };
 
 function MetaRow({ label, value }: { label: string; value: string }) {
@@ -44,6 +47,7 @@ export function ClosetGarmentSheet({
   onClose,
   onDelete,
   onTryOn,
+  onFixCutout,
 }: Props) {
   const insets = useSafeAreaInsets();
   const worn = useWearLabel(garment);
@@ -100,6 +104,10 @@ export function ClosetGarmentSheet({
               )}
             </View>
           </LitBox>
+
+          {onFixCutout && garment.cutout_url ? (
+            <ClosetButton label="Fix cutout" kind="line" compact icon={FIX_ICON} onPress={onFixCutout} />
+          ) : null}
 
           <View style={styles.panel}>
             <MetaRow label="Category" value={garmentCategoryLabel(garment)} />
