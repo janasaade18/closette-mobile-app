@@ -182,6 +182,11 @@ class SaveRejectedError extends Error {
   }
 }
 
+/** The photo itself was refused (too dark, or it couldn't be cut out), so a new one is needed. */
+export function needsNewPhoto(error: unknown): boolean {
+  return error instanceof SaveRejectedError && error.status === 422;
+}
+
 type SaveFields = { profileId: string; saveId: string; analysis?: string; photoId?: string };
 type AuthHeader = Awaited<ReturnType<typeof authHeader>>;
 
