@@ -143,7 +143,7 @@ import {
   restoreItems,
   trashItems,
 } from '../services/closetApi';
-import { confirmPermanentDelete, daysLeftText, restoreTrashedItem } from '../trash';
+import { confirmPermanentDelete, daysLeftText, deletedText, restoreTrashedItem } from '../trash';
 
 type Button = { text: string; style?: string; onPress?: () => void };
 
@@ -192,11 +192,23 @@ describe('daysLeftText', () => {
     ['after 3 days', at(3), '7 days left'],
     ['after 8 days', at(8), '2 days left'],
     ['after 9 days', at(9), '1 day left'],
-    ['on the last day', new Date(2026, 11, 11, 8, 0, 0), 'Deleted today'],
-    ['after 10 days', at(10), 'Deleted today'],
-    ['past 10 days', at(12), 'Deleted today'],
+    ['on the last day', new Date(2026, 11, 11, 8, 0, 0), 'Last day'],
+    ['after 10 days', at(10), 'Last day'],
+    ['past 10 days', at(12), 'Last day'],
   ])('%s', (_label, now, expected) => {
     expect(daysLeftText(start.toISOString(), now)).toBe(expected);
+  });
+});
+
+describe('deletedText', () => {
+  const start = new Date(2026, 11, 1, 22, 0, 0);
+
+  it.each([
+    ['the same day', new Date(2026, 11, 1, 23, 0, 0), 'Deleted today'],
+    ['the next morning', new Date(2026, 11, 2, 7, 0, 0), 'Deleted yesterday'],
+    ['four days later', new Date(2026, 11, 5, 7, 0, 0), 'Deleted 4 days ago'],
+  ])('%s', (_label, now, expected) => {
+    expect(deletedText(start.toISOString(), now)).toBe(expected);
   });
 });
 

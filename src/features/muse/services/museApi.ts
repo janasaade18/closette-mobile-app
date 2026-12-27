@@ -328,6 +328,12 @@ const ACCENT_HEX_TO_COLOR: Record<string, string> = {
   '#6f5b7e': 'purple',
   '#b66a73': 'pink',
   '#c28b4a': 'brown',
+  // The current onboarding accents.
+  '#d8ae62': 'beige',
+  '#c9ccd3': 'grey',
+  '#c77b62': 'brown',
+  '#8fa97a': 'olive',
+  '#8fa8cf': 'blue',
 };
 
 function normalizeStyleTag(value: string) {
