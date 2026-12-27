@@ -1,21 +1,12 @@
-import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Image,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BrassSwitch, Chip, ClosetButton, Icons, LitBox } from '@/components/closet';
+import { Field, ProgressLabel } from '@/components/FormKit';
+import { Closet } from '@/constants/theme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { goBackOr } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
@@ -33,9 +24,8 @@ import {
   type DetectedFieldValues,
   type ProductGender,
 } from '@/features/brands/productAttributes';
-import { Field, PrimaryButton, ProgressLabel } from '@/components/FormKit';
 import { confirmAsync } from '@/features/portal/dialog';
-import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
+import { Column, Columns, Fields, Line, Notice, PortalCard, PortalPage, portalText, TextAction } from '@/features/portal/ui';
 import {
   createProduct,
   deleteProduct,
@@ -88,7 +78,6 @@ function pickPhoto(): Promise<string | null> {
 }
 
 export default function ProductFormScreen() {
-  const { isWide } = usePortalLayout();
   const router = useRouter();
   const { brandId, brandActive } = useAuth();
   const { productId } = useLocalSearchParams<{ productId?: string }>();
@@ -314,501 +303,301 @@ export default function ProductFormScreen() {
 
   if (!brandActive) return <InactiveBrandNotice />;
 
+  const choosePhoto = () =>
+    void pickPhoto()
+      .then((uri) => {
+        if (uri) setImageUri(uri);
+      })
+      .catch((err) => setError(authErrorMessage(err)));
+  const isDetected = (value: string | null, field: string) =>
+    Boolean(value) && !existing?.correctedFields.includes(field);
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView
-        contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}
-        keyboardShouldPersistTaps="handled">
-        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/brand/catalog')} style={styles.back}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
-            tintColor={Colors.light.primary}
-            size={20}
+    <PortalPage
+      title={editing ? 'Edit product' : 'Add product'}
+      back={{ label: 'My catalog', onPress: () => goBackOr(router, '/brand/catalog') }}
+      actions={
+        <>
+          {existing ? (
+            <>
+              <ClosetButton label="Delete" kind="dangerInk" compact disabled={busy} onPress={remove} />
+              <ClosetButton
+                label={existing.isActive ? 'Hide' : 'Show'}
+                kind="quiet"
+                compact
+                disabled={busy}
+                onPress={() => void hide()}
+              />
+            </>
+          ) : null}
+          <ClosetButton
+            label={editing ? 'Save product' : 'Add product'}
+            kind="navy"
+            compact
+            busy={busy}
+            onPress={() => void save()}
           />
-          <Text style={styles.backText}>My catalog</Text>
-        </Pressable>
-        <Text style={styles.title}>{editing ? 'Edit product' : 'Add product'}</Text>
+        </>
+      }>
+      {existing?.hiddenByAdmin ? (
+        <Notice
+          title={`Hidden by Closette: ${existing.hiddenReason ?? 'Moderation review'}`}
+          body="You can edit this product, but only Closette can show it again once it meets the guidelines."
+        />
+      ) : null}
+      {busy ? <ProgressLabel value={progress} /> : null}
+      {error ? <Text style={portalText.error}>{error}</Text> : null}
 
-        {existing?.hiddenByAdmin ? (
-          <View style={styles.hiddenNotice}>
-            <Text style={styles.hiddenNoticeTitle}>
-              Hidden by Closette: {existing.hiddenReason ?? 'Moderation review'}
+      <Columns>
+        <Column flex={0.55}>
+          <PortalCard>
+            <Pressable accessibilityRole="button" accessibilityLabel="Choose the product photo" onPress={choosePhoto}>
+              <LitBox rail style={styles.photoBox}>
+                {displayPreview ? (
+                  <Image source={{ uri: displayPreview }} style={styles.photo} contentFit="contain" />
+                ) : (
+                  <View style={[styles.photo, styles.noPhoto]}>
+                    <SymbolView name={Icons.hanger} size={84} tintColor={Closet.linen} />
+                    <Text style={portalText.strong}>Add the photo</Text>
+                  </View>
+                )}
+              </LitBox>
+            </Pressable>
+            <View style={styles.photoLine}>
+              {existing && !imageUri ? <PhotoStatus product={existing} /> : <View />}
+              {displayPreview ? <TextAction label="Change photo" onPress={choosePhoto} /> : null}
+            </View>
+            <Text style={portalText.muted}>
+              Show this product alone, front-on, on a plain background. Photos of a full outfit are rejected, because
+              Muse and See it on me use them too. Closette checks every photo before the product goes on the app.
             </Text>
-            <Text style={styles.hiddenNoticeBody}>
-              You can edit this product, but only Closette can unhide it once it meets guidelines.
-            </Text>
-          </View>
-        ) : null}
+          </PortalCard>
 
-        <Text style={styles.sectionLabel}>Display Photo</Text>
-        {existing && !imageUri ? <PhotoStatus product={existing} /> : null}
-        <Text style={styles.helper}>
-          Closette checks every photo before the product goes on the app.
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() =>
-            void pickPhoto()
-              .then((uri) => {
-                if (uri) setImageUri(uri);
-              })
-              .catch((err) => setError(authErrorMessage(err)))
-          }
-          style={styles.photoButton}>
-          {displayPreview ? (
-            <Image source={{ uri: displayPreview }} style={styles.photo} />
-          ) : (
-            <Text style={styles.photoText}>Add display photo</Text>
-          )}
-        </Pressable>
-        <Text style={styles.photoTip}>
-          Show this product alone, front-on, on a plain background. Photos of a full outfit are rejected, because Muse
-          and See it on me use them too.
-        </Text>
+          <PortalCard>
+            <View style={styles.switchRow}>
+              <View style={styles.switchWords}>
+                <Text style={portalText.strong}>Feature in the app</Text>
+                <Text style={portalText.muted}>
+                  {editing ? 'Up to 4 featured products' : 'Save the product first'}
+                </Text>
+              </View>
+              <BrassSwitch
+                label="Feature in the Closette app"
+                value={featured}
+                disabled={!editing || featuredBusy}
+                onValueChange={(next) => {
+                  if (!existing) return;
+                  setFeaturedBusy(true);
+                  setFeaturedError(null);
+                  void setProductFeatured(existing.id, next)
+                    .then((product) => {
+                      setFeatured(product.isFeatured);
+                      setExisting(product);
+                    })
+                    .catch((err) => setFeaturedError(authErrorMessage(err)))
+                    .finally(() => setFeaturedBusy(false));
+                }}
+              />
+            </View>
+            {featuredError ? <Text style={portalText.error}>{featuredError}</Text> : null}
+            <View style={styles.switchRow}>
+              <View style={styles.switchWords}>
+                <Text style={portalText.strong}>Out of stock</Text>
+                <Text style={portalText.muted}>Pauses orders and shows a badge. Saved with the product.</Text>
+              </View>
+              <BrassSwitch label="Mark as out of stock" value={outOfStock} onValueChange={setOutOfStock} />
+            </View>
+          </PortalCard>
+        </Column>
 
-        <Field label="Name" value={name} onChangeText={setName} />
-        <Field label="Description" value={description} onChangeText={setDescription} multiline />
-        <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
-
-        <View style={styles.saleBox}>
-          <View style={styles.saleHeader}>
-            <Text style={styles.sectionLabel}>Timed sale (optional)</Text>
+        <Column>
+          <PortalCard title="Details">
+            <Field label="Name" value={name} onChangeText={setName} />
+            <Field label="Description" value={description} onChangeText={setDescription} multiline />
+            <Fields>
+              <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="84" />
+              <Field
+                label="Sale price (optional)"
+                value={salePrice}
+                onChangeText={(value) => {
+                  setSalePrice(value);
+                  setSaleError(null);
+                }}
+                placeholder="Below the price"
+                keyboardType="decimal-pad"
+              />
+              <Field
+                label="Sale starts"
+                value={saleStartsAt}
+                onChangeText={(value) => {
+                  setSaleStartsAt(value);
+                  setSaleError(null);
+                }}
+                placeholder="YYYY-MM-DD"
+                autoCapitalize="none"
+              />
+              <Field
+                label="Sale ends"
+                value={saleEndsAt}
+                onChangeText={(value) => {
+                  setSaleEndsAt(value);
+                  setSaleError(null);
+                }}
+                placeholder="YYYY-MM-DD"
+                autoCapitalize="none"
+              />
+            </Fields>
+            {saleError ? <Text style={portalText.error}>{saleError}</Text> : null}
             {salePrice || saleStartsAt || saleEndsAt ? (
-              <Pressable
-                accessibilityRole="button"
+              <TextAction
+                label="Remove sale"
+                tone="danger"
                 onPress={() => {
                   setSalePrice('');
                   setSaleStartsAt('');
                   setSaleEndsAt('');
                   setSaleError(null);
                 }}
-                style={styles.removeSaleButton}>
-                <Text style={styles.removeSaleText}>Remove sale</Text>
-              </Pressable>
+              />
             ) : null}
-          </View>
-          <Field
-            label="Sale price"
-            value={salePrice}
-            onChangeText={(value) => {
-              setSalePrice(value);
-              setSaleError(null);
-            }}
-            placeholder="Must be below regular price"
-            keyboardType="decimal-pad"
-          />
-          <Field
-            label="Sale start date"
-            value={saleStartsAt}
-            onChangeText={(value) => {
-              setSaleStartsAt(value);
-              setSaleError(null);
-            }}
-            placeholder="YYYY-MM-DD"
-            autoCapitalize="none"
-          />
-          <Field
-            label="Sale end date"
-            value={saleEndsAt}
-            onChangeText={(value) => {
-              setSaleEndsAt(value);
-              setSaleError(null);
-            }}
-            placeholder="YYYY-MM-DD"
-            autoCapitalize="none"
-          />
-          {saleError ? <Text style={styles.error}>{saleError}</Text> : null}
-        </View>
-        <View style={styles.categories}>
-          {PRODUCT_CATEGORIES.map((item) => (
-            <Pressable
-              key={item}
-              onPress={() => {
-                const next = category === item ? null : item;
-                setCategory(next);
-                // "earrings" means nothing on a shirt, and the other way round.
-                if ((category === 'Accessories') !== (next === 'Accessories')) setSubcategory('');
-                setSizes((prev) =>
-                  prev
-                    .map((size) => validateSize(size, next))
-                    .filter((size): size is string => Boolean(size)),
-                );
-              }}
-              style={[styles.chip, category === item && styles.chipOn]}>
-              <Text style={[styles.chipText, category === item && styles.chipTextOn]}>{item}</Text>
-            </Pressable>
-          ))}
-        </View>
+            <Choices label="Category">
+              {PRODUCT_CATEGORIES.map((item) => (
+                <Chip
+                  key={item}
+                  label={item}
+                  onIvory
+                  on={category === item}
+                  onPress={() => {
+                    const next = category === item ? null : item;
+                    setCategory(next);
+                    // "earrings" means nothing on a shirt, and the other way round.
+                    if ((category === 'Accessories') !== (next === 'Accessories')) setSubcategory('');
+                    setSizes((prev) =>
+                      prev
+                        .map((size) => validateSize(size, next))
+                        .filter((size): size is string => Boolean(size)),
+                    );
+                  }}
+                />
+              ))}
+            </Choices>
+          </PortalCard>
 
-        <View style={styles.saleBox}>
-          <Text style={styles.sectionLabel}>Detected attributes</Text>
-          <Text style={styles.helper}>
-            Auto-detected from the product photo. Change any value if it looks off.
-          </Text>
-          <View style={styles.detectedField}>
-            <View style={styles.detectedHeader}>
-              <Text style={styles.fieldLabel}>Type</Text>
-              {initialDetected.subcategory &&
-              !existing?.correctedFields.includes('subcategory') ? (
-                <View style={styles.detectedBadge}>
-                  <Text style={styles.detectedBadgeText}>Detected</Text>
-                </View>
-              ) : null}
-            </View>
+          <PortalCard title="Read from the photo" meta="Change any value that looks off.">
             {category === 'Accessories' ? (
-              <View style={styles.categories}>
+              <Choices label="Type" detected={isDetected(initialDetected.subcategory, 'subcategory')}>
                 {ACCESSORY_TYPES.map((item) => {
                   const active = subcategory.trim().toLowerCase() === item.value;
                   return (
-                    <Pressable
+                    <Chip
                       key={item.value}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
+                      label={item.label}
+                      onIvory
+                      on={active}
                       onPress={() => setSubcategory(active ? '' : item.value)}
-                      style={[styles.chip, active && styles.chipOn]}>
-                      <Text style={[styles.chipText, active && styles.chipTextOn]}>{item.label}</Text>
-                    </Pressable>
+                    />
                   );
                 })}
-              </View>
-            ) : (
-              <TextInput
-                accessibilityLabel="Product type"
-                value={subcategory}
-                onChangeText={setSubcategory}
-                placeholder="e.g. t-shirt, jeans, sneakers"
-                placeholderTextColor={Colors.light.textSecondary}
-                autoCapitalize="none"
-                style={styles.input}
-              />
-            )}
-          </View>
-          <View style={styles.detectedField}>
-            <View style={styles.detectedHeader}>
-              <Text style={styles.fieldLabel}>Color</Text>
-              {initialDetected.primaryColor &&
-              !existing?.correctedFields.includes('primary_color') ? (
-                <View style={styles.detectedBadge}>
-                  <Text style={styles.detectedBadgeText}>Detected</Text>
-                </View>
-              ) : null}
-            </View>
-            <TextInput
-              accessibilityLabel="Primary color"
-              value={primaryColor}
-              onChangeText={setPrimaryColor}
-              placeholder="e.g. black, navy, beige"
-              placeholderTextColor={Colors.light.textSecondary}
-              autoCapitalize="none"
-              style={styles.input}
-            />
-          </View>
-          <View style={styles.detectedField}>
-            <View style={styles.detectedHeader}>
-              <Text style={styles.fieldLabel}>Pattern</Text>
-              {initialDetected.pattern &&
-              !existing?.correctedFields.includes('pattern') ? (
-                <View style={styles.detectedBadge}>
-                  <Text style={styles.detectedBadgeText}>Detected</Text>
-                </View>
-              ) : null}
-            </View>
-            <TextInput
-              accessibilityLabel="Pattern"
-              value={pattern}
-              onChangeText={setPattern}
-              placeholder="e.g. solid, striped, floral"
-              placeholderTextColor={Colors.light.textSecondary}
-              autoCapitalize="none"
-              style={styles.input}
-            />
-          </View>
-        </View>
+              </Choices>
+            ) : null}
+            <Fields>
+              {[
+                category === 'Accessories' ? null : (
+                  <Field
+                    key="type"
+                    label={isDetected(initialDetected.subcategory, 'subcategory') ? 'Type, detected' : 'Type'}
+                    accessibilityLabel="Product type"
+                    value={subcategory}
+                    onChangeText={setSubcategory}
+                    placeholder="t-shirt, jeans, sneakers"
+                    autoCapitalize="none"
+                  />
+                ),
+                <Field
+                  key="color"
+                  label={isDetected(initialDetected.primaryColor, 'primary_color') ? 'Color, detected' : 'Color'}
+                  accessibilityLabel="Primary color"
+                  value={primaryColor}
+                  onChangeText={setPrimaryColor}
+                  placeholder="black, navy, beige"
+                  autoCapitalize="none"
+                />,
+                <Field
+                  key="pattern"
+                  label={isDetected(initialDetected.pattern, 'pattern') ? 'Pattern, detected' : 'Pattern'}
+                  accessibilityLabel="Pattern"
+                  value={pattern}
+                  onChangeText={setPattern}
+                  placeholder="solid, striped, floral"
+                  autoCapitalize="none"
+                />,
+              ].filter(Boolean)}
+            </Fields>
+          </PortalCard>
 
-        <Text style={styles.sectionLabel}>Gender</Text>
-        <View style={styles.categories}>
-          {PRODUCT_GENDERS.map((item) => {
-            const label = item.charAt(0).toUpperCase() + item.slice(1);
-            const active = gender === item;
-            return (
-              <Pressable
-                key={item}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => setGender(active ? null : item)}
-                style={[styles.chip, active && styles.chipOn]}>
-                <Text style={[styles.chipText, active && styles.chipTextOn]}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+          <PortalCard title="Who it fits">
+            <Choices label="Gender">
+              {PRODUCT_GENDERS.map((item) => (
+                <Chip
+                  key={item}
+                  label={item.charAt(0).toUpperCase() + item.slice(1)}
+                  onIvory
+                  on={gender === item}
+                  onPress={() => setGender(gender === item ? null : item)}
+                />
+              ))}
+            </Choices>
+            <Choices label="Styles">
+              {PRODUCT_STYLE_OPTIONS.map((option) => (
+                <Chip
+                  key={option.tag}
+                  label={option.label}
+                  onIvory
+                  on={styleTags.includes(option.tag)}
+                  onPress={() =>
+                    setStyleTags((prev) =>
+                      prev.includes(option.tag) ? prev.filter((tag) => tag !== option.tag) : [...prev, option.tag],
+                    )
+                  }
+                />
+              ))}
+            </Choices>
+            <Choices label={isShoesCategory(category) ? 'Sizes, EU 35 to 46' : 'Sizes, XS to XL'}>
+              {sizeOptionsForCategory(category).map((size) => (
+                <Chip
+                  key={size}
+                  label={formatSizeLabel(size, category)}
+                  onIvory
+                  on={sizes.includes(size)}
+                  onPress={() =>
+                    setSizes((prev) => (prev.includes(size) ? prev.filter((item) => item !== size) : [...prev, size]))
+                  }
+                />
+              ))}
+            </Choices>
+          </PortalCard>
+        </Column>
+      </Columns>
+    </PortalPage>
+  );
+}
 
-        <Text style={styles.sectionLabel}>Styles</Text>
-        <View style={styles.categories}>
-          {PRODUCT_STYLE_OPTIONS.map((option) => {
-            const active = styleTags.includes(option.tag);
-            return (
-              <Pressable
-                key={option.tag}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() =>
-                  setStyleTags((prev) =>
-                    prev.includes(option.tag)
-                      ? prev.filter((tag) => tag !== option.tag)
-                      : [...prev, option.tag],
-                  )
-                }
-                style={[styles.chip, active && styles.chipOn]}>
-                <Text style={[styles.chipText, active && styles.chipTextOn]}>
-                  {option.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <Text style={styles.sectionLabel}>
-          {isShoesCategory(category) ? 'Sizes (EU 35–46)' : 'Sizes (XS–XL)'}
-        </Text>
-        <View style={styles.categories}>
-          {sizeOptionsForCategory(category).map((size) => {
-            const active = sizes.includes(size);
-            return (
-              <Pressable
-                key={size}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() =>
-                  setSizes((prev) =>
-                    prev.includes(size)
-                      ? prev.filter((item) => item !== size)
-                      : [...prev, size],
-                  )
-                }
-                style={[styles.chip, active && styles.chipOn]}>
-                <Text style={[styles.chipText, active && styles.chipTextOn]}>
-                  {formatSizeLabel(size, category)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={styles.featuredRow}>
-          <View style={styles.featuredCopy}>
-            <Text style={styles.sectionLabel}>Featured</Text>
-            <Text style={styles.featuredLabel}>Feature in the Closette app</Text>
-            <Text style={styles.helper}>Up to 4 featured products.</Text>
-            {!editing ? <Text style={styles.helper}>Save the product first.</Text> : null}
-            {featuredError ? <Text style={styles.error}>{featuredError}</Text> : null}
-          </View>
-          <Switch
-            accessibilityLabel="Feature in the Closette app"
-            value={featured}
-            disabled={!editing || featuredBusy}
-            onValueChange={(next) => {
-              if (!existing) return;
-              setFeaturedBusy(true);
-              setFeaturedError(null);
-              void setProductFeatured(existing.id, next)
-                .then((product) => {
-                  setFeatured(product.isFeatured);
-                  setExisting(product);
-                })
-                .catch((err) => setFeaturedError(authErrorMessage(err)))
-                .finally(() => setFeaturedBusy(false));
-            }}
-            trackColor={{ false: Colors.light.border, true: Colors.light.primary }}
-            thumbColor={Colors.light.onPrimary}
-          />
-        </View>
-
-        <View style={styles.featuredRow}>
-          <View style={styles.featuredCopy}>
-            <Text style={styles.sectionLabel}>Inventory</Text>
-            <Text style={styles.featuredLabel}>Mark as out of stock</Text>
-            <Text style={styles.helper}>
-              Shows an Out of stock badge to shoppers everywhere and pauses orders.
-            </Text>
-          </View>
-          <Switch
-            accessibilityLabel="Mark as out of stock"
-            value={outOfStock}
-            onValueChange={setOutOfStock}
-            trackColor={{ false: Colors.light.border, true: '#B42318' }}
-            thumbColor={Colors.light.onPrimary}
-          />
-        </View>
-
-        {busy ? <ProgressLabel value={progress} /> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <PrimaryButton label={editing ? 'Save product' : 'Add product'} onPress={() => void save()} busy={busy} />
-        {existing ? (
-          <View style={styles.row}>
-            <Pressable onPress={() => void hide()} style={styles.secondary}>
-              <Text style={styles.secondaryText}>{existing.isActive ? 'Hide' : 'Show'}</Text>
-            </Pressable>
-            <Pressable onPress={remove} style={styles.secondary}>
-              <Text style={styles.danger}>Delete</Text>
-            </Pressable>
-          </View>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+function Choices({ label, detected = false, children }: { label: string; detected?: boolean; children: ReactNode }) {
+  return (
+    <View style={styles.choices}>
+      <Text style={portalText.label}>{detected ? `${label}, detected` : label}</Text>
+      <Line style={styles.chips}>{children}</Line>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 48, gap: 14 },
-  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center' },
-  narrowForm: { paddingBottom: 56 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  backText: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 15 },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  sectionLabel: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-    color: Colors.light.primary,
-  },
-  helper: {
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    marginTop: -6,
-  },
-  photoTip: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-  },
-  photoButton: {
-    height: 180,
-    borderRadius: 24,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  photo: { width: '100%', height: '100%' },
-  photoText: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
-  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  featuredRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: 20,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  featuredCopy: { flex: 1, minWidth: 0, gap: 4 },
-  featuredLabel: { fontFamily: Typeface.body, fontSize: 15, color: Colors.light.primary },
-  chip: {
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.light.outlineBlue,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  chipOn: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-  chipText: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 13 },
-  chipTextOn: { color: Colors.light.onPrimary },
-  fieldLabel: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-  },
-  input: {
-    minHeight: 48,
-    borderWidth: 2,
-    borderColor: Colors.light.outlineBlue,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    color: Colors.light.primary,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  error: { color: Colors.light.rust, fontFamily: Typeface.body, fontSize: 14 },
-  row: { flexDirection: 'row', gap: 10 },
-  secondary: {
-    flex: 1,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  secondaryText: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
-  danger: { fontFamily: Typeface.bodyStrong, color: Colors.light.rust },
-  hiddenNotice: {
-    borderRadius: 18,
-    padding: 14,
-    backgroundColor: '#FFF5F5',
-    borderWidth: 1,
-    borderColor: '#F3C6C6',
-    gap: 4,
-  },
-  hiddenNoticeTitle: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-    color: '#B42318',
-  },
-  hiddenNoticeBody: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    lineHeight: 19,
-    color: '#7A271A',
-  },
-  saleBox: {
-    borderRadius: 18,
-    padding: 14,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 10,
-  },
-  saleHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  removeSaleButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#F3C6C6',
-    backgroundColor: '#FFF5F5',
-  },
-  removeSaleText: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 12,
-    color: '#B42318',
-  },
-  detectedField: {
-    gap: 6,
-  },
-  detectedHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  detectedBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: Colors.light.softBlue,
-  },
-  detectedBadgeText: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 11,
-    color: Colors.light.primary,
-  },
+  photoBox: { boxShadow: undefined },
+  photo: { width: '100%', height: 300, marginTop: 44, marginBottom: 14 },
+  noPhoto: { alignItems: 'center', justifyContent: 'center', gap: 6 },
+  photoLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  switchWords: { flex: 1 },
+  choices: { gap: 9 },
+  chips: { gap: 8 },
 });

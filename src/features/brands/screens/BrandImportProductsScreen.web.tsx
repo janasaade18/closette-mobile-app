@@ -1,18 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { ClosetButton, Icons } from '@/components/closet';
+import { Closet } from '@/constants/theme';
+import { SymbolView } from 'expo-symbols';
 import * as XLSX from 'xlsx';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
 import { goBackOr } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
@@ -27,6 +20,7 @@ import {
 } from '@/features/brands/productAttributes';
 import { bulkCreateProducts, fetchBrand, type BulkProductInput } from '@/features/catalog/api';
 import { formatPrice } from '@/features/catalog/types';
+import { DataTable, Line, Notice, Pill, PortalCard, PortalIcons, PortalPage, portalText, TextAction, TwoLines, type TableColumn } from '@/features/portal/ui';
 
 type ParsedRow = {
   rowNumber: number;
@@ -268,266 +262,146 @@ export default function BrandImportProductsScreen() {
     }
   };
 
+  const columns: TableColumn<ParsedRow>[] = [
+    {
+      key: 'product',
+      title: 'Product',
+      flex: 1.6,
+      render: (row) => (
+        <TwoLines
+          title={row.name || 'No name'}
+          detail={[`Row ${row.rowNumber}`, row.category ?? 'No category', row.gender, row.description]
+            .filter(Boolean)
+            .join(', ')}
+          imageUrl={row.imageUrl}
+        />
+      ),
+    },
+    {
+      key: 'price',
+      title: 'Price',
+      width: 110,
+      render: (row) => (
+        <View>
+          <Text style={portalText.body}>{row.price != null ? formatPrice(row.price) : 'No price'}</Text>
+          {row.salePrice != null ? <Text style={portalText.muted}>Sale {formatPrice(row.salePrice)}</Text> : null}
+        </View>
+      ),
+    },
+    {
+      key: 'sizes',
+      title: 'Sizes and styles',
+      render: (row) => (
+        <View>
+          <Text style={portalText.body}>
+            {row.sizes.map((size) => formatSizeLabel(size, row.category)).join(', ') || 'No sizes'}
+          </Text>
+          {row.styleTags.length ? <Text style={portalText.muted}>{row.styleTags.join(', ')}</Text> : null}
+        </View>
+      ),
+    },
+    {
+      key: 'status',
+      title: 'Status',
+      width: 230,
+      render: (row) => (
+        <Line style={styles.pills}>
+          <Pill label={row.error ?? 'Ready'} tone={row.error ? 'rust' : 'olive'} />
+          {row.outOfStock ? <Pill label="Out of stock" tone="grey" /> : null}
+        </Line>
+      ),
+    },
+    {
+      key: 'remove',
+      width: 70,
+      render: (row) => (
+        <TextAction label="Remove" tone="danger" onPress={() => handleRemoveRow(row.rowNumber)} />
+      ),
+    },
+  ];
+
   if (!brandActive) return <InactiveBrandNotice />;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
+    <PortalPage
+      title="Import Excel sheet"
+      subtitle="Add many products at once, with photos, prices, sizes and sales."
+      back={{ label: 'My catalog', onPress: () => goBackOr(router, '/brand/catalog') }}
+      actions={
+        <>
+          <ClosetButton
+            label="Download template"
+            kind="quiet"
+            compact
+            icon={PortalIcons.download}
+            onPress={handleDownloadTemplate}
+          />
+          {rows.length > 0 ? (
+            <ClosetButton
+              label={`Import ${validRows.length} ${validRows.length === 1 ? 'product' : 'products'}`}
+              kind="navy"
+              compact
+              busy={importing}
+              disabled={validRows.length === 0}
+              onPress={() => void handleImport()}
+            />
+          ) : null}
+        </>
+      }>
+      <PortalCard style={styles.drop}>
+        <View style={styles.dropLine}>
+          <SymbolView name={PortalIcons.file} size={36} tintColor={Closet.brassInk} />
           <View>
-            <Text style={styles.title}>Import Excel sheet</Text>
-            <Text style={styles.subtitle}>
-              Bulk-add multiple products at once with image URLs, prices, categories, and sale details.
+            <Text style={portalText.strong}>{fileName ?? 'Choose your spreadsheet'}</Text>
+            <Text style={portalText.muted}>
+              {rows.length > 0
+                ? `${rows.length} rows read, ${validRows.length} ready to import${invalidCount > 0 ? `, ${invalidCount} to fix` : ''}`
+                : 'An .xlsx, .xls or .csv file'}
             </Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => goBackOr(router, '/brand/catalog')}
-            style={styles.ghostButton}>
-            <Text style={styles.ghostButtonText}>Back to catalog</Text>
-          </Pressable>
+          <ClosetButton
+            label={fileName ? 'Choose another file' : 'Choose file'}
+            kind={fileName ? 'quiet' : 'navy'}
+            compact
+            onPress={() => fileInputRef.current?.click()}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            aria-label="Spreadsheet"
+            accept=".xlsx,.xls,.csv"
+            onChange={(e) => void handleFileChange(e)}
+            style={{ display: 'none' }}
+          />
         </View>
+        <Text style={[portalText.muted, styles.columns]}>
+          Columns are matched by name: name, description, price, category, gender, styles, sizes, image_url, sale_price,
+          sale_starts_at, sale_ends_at, out_of_stock.
+        </Text>
+      </PortalCard>
 
-        <View style={styles.panel}>
-          <Text style={styles.panelTitle}>1. Prepare or upload your spreadsheet</Text>
-          <Text style={styles.panelBody}>
-            Supported formats: .xlsx, .xls, or .csv. Columns auto-match: name, description, price,
-            category, gender, styles, sizes, image_url, sale_price, sale_starts_at,
-            sale_ends_at, out_of_stock.
-          </Text>
-          <View style={styles.buttonRow}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={handleDownloadTemplate}
-              style={styles.ghostButton}>
-              <Text style={styles.ghostButtonText}>Download .xlsx template</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => fileInputRef.current?.click()}
-              style={styles.primaryButton}>
-              <Text style={styles.primaryButtonText}>
-                {fileName ? `Replace file (${fileName})` : 'Choose Excel / CSV file'}
-              </Text>
-            </Pressable>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => void handleFileChange(e)}
-              style={{ display: 'none' }}
-            />
-          </View>
-        </View>
+      {parseError ? <Text style={portalText.error}>{parseError}</Text> : null}
+      {importSuccess ? (
+        <Notice
+          title={importSuccess}
+          icon={Icons.check}
+          action="View my catalog"
+          onAction={() => router.replace('/brand/catalog')}
+        />
+      ) : null}
 
-        {parseError ? <Text style={styles.error}>{parseError}</Text> : null}
-
-        {importSuccess ? (
-          <View style={styles.successBox}>
-            <Text style={styles.successText}>{importSuccess}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.replace('/brand/catalog')}
-              style={styles.primaryButton}>
-              <Text style={styles.primaryButtonText}>View in My catalog</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {rows.length > 0 ? (
-          <View style={styles.panel}>
-            <View style={styles.previewHeader}>
-              <View>
-                <Text style={styles.panelTitle}>
-                  2. Review auto-filled products ({validRows.length} ready
-                  {invalidCount > 0 ? `, ${invalidCount} with issues` : ''})
-                </Text>
-                <Text style={styles.panelBody}>
-                  Check each product photo and fields below before importing.
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                disabled={importing || validRows.length === 0}
-                onPress={() => void handleImport()}
-                style={[
-                  styles.primaryButton,
-                  (importing || validRows.length === 0) && styles.disabled,
-                ]}>
-                {importing ? (
-                  <ActivityIndicator color={Colors.light.onPrimary} size="small" />
-                ) : (
-                  <Text style={styles.primaryButtonText}>
-                    Import {validRows.length} {validRows.length === 1 ? 'product' : 'products'}
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-
-            <View style={styles.table}>
-              {rows.map((row) => (
-                <View
-                  key={row.rowNumber}
-                  style={[styles.rowCard, row.error ? styles.rowCardError : null]}>
-                  {row.imageUrl ? (
-                    <Image source={{ uri: row.imageUrl }} style={styles.thumb} />
-                  ) : (
-                    <View style={styles.thumbPlaceholder}>
-                      <Text style={styles.thumbPlaceholderText}>No img</Text>
-                    </View>
-                  )}
-                  <View style={styles.rowInfo}>
-                    <View style={styles.rowTitleLine}>
-                      <Text style={styles.rowName}>
-                        Row {row.rowNumber}: {row.name || '(Missing name)'}
-                      </Text>
-                      {row.error ? (
-                        <View style={styles.errorPill}>
-                          <Text style={styles.errorPillText}>{row.error}</Text>
-                        </View>
-                      ) : (
-                        <View style={styles.okPill}>
-                          <Text style={styles.okPillText}>Ready</Text>
-                        </View>
-                      )}
-                      {row.outOfStock ? (
-                        <View style={styles.errorPill}>
-                          <Text style={styles.errorPillText}>Out of stock</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text style={styles.rowMeta}>
-                      {row.category ?? 'Uncategorized'}
-                      {row.gender ? ` · ${row.gender}` : ''}
-                      {row.price != null ? ` · ${formatPrice(row.price)}` : ' · No price'}
-                      {row.salePrice != null ? ` → Sale ${formatPrice(row.salePrice)}` : ''}
-                    </Text>
-                    {row.styleTags.length > 0 || row.sizes.length > 0 ? (
-                      <Text style={styles.rowMeta} numberOfLines={1}>
-                        {[
-                          row.styleTags.length ? `Styles: ${row.styleTags.join(', ')}` : null,
-                          row.sizes.length
-                            ? `Sizes: ${row.sizes.map((s) => formatSizeLabel(s, row.category)).join(', ')}`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </Text>
-                    ) : null}
-                    {row.description ? (
-                      <Text style={styles.rowMeta} numberOfLines={1}>
-                        {row.description}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => handleRemoveRow(row.rowNumber)}
-                    style={styles.removeBtn}>
-                    <Text style={styles.removeBtnText}>Remove</Text>
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          </View>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+      {rows.length > 0 ? (
+        <PortalCard title="Check each product before importing">
+          <DataTable columns={columns} rows={rows} keyOf={(row) => String(row.rowNumber)} />
+        </PortalCard>
+      ) : null}
+    </PortalPage>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 18, paddingBottom: 60, gap: 16 },
-  header: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  title: { fontFamily: Typeface.display, fontSize: 30, color: Colors.light.primary },
-  subtitle: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary, marginTop: 2 },
-  panel: {
-    padding: 20,
-    borderRadius: 22,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 12,
-  },
-  panelTitle: { fontFamily: Typeface.display, fontSize: 20, color: Colors.light.primary },
-  panelBody: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary, lineHeight: 19 },
-  buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
-  primaryButton: {
-    height: 44,
-    paddingHorizontal: 18,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.primary,
-  },
-  primaryButtonText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.onPrimary },
-  ghostButton: {
-    height: 44,
-    paddingHorizontal: 16,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.canvas,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  ghostButtonText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  disabled: { opacity: 0.5 },
-  error: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: '#B42318' },
-  successBox: {
-    padding: 18,
-    borderRadius: 20,
-    backgroundColor: '#ECFDF3',
-    borderWidth: 1,
-    borderColor: '#ABEFC6',
-    gap: 12,
-    alignItems: 'flex-start',
-  },
-  successText: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: '#067647' },
-  previewHeader: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  table: { gap: 10 },
-  rowCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 16,
-    backgroundColor: Colors.light.canvas,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  rowCardError: { borderColor: '#F04438', backgroundColor: '#FEF3F2' },
-  thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: Colors.light.softBlue },
-  thumbPlaceholder: {
-    width: 56,
-    height: 56,
-    borderRadius: 12,
-    backgroundColor: Colors.light.softBlue,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  thumbPlaceholderText: { fontFamily: Typeface.body, fontSize: 11, color: Colors.light.textSecondary },
-  rowInfo: { flex: 1, gap: 3, minWidth: 0 },
-  rowTitleLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  rowName: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  rowMeta: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
-  okPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: '#ECFDF3' },
-  okPillText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#067647' },
-  errorPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: '#FEE4E2' },
-  errorPillText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#B42318' },
-  removeBtn: { paddingHorizontal: 10, paddingVertical: 6 },
-  removeBtnText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: '#B42318' },
+  drop: { borderColor: Closet.brass, paddingVertical: 34 },
+  dropLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 18 },
+  columns: { textAlign: 'center' },
+  pills: { gap: 6 },
 });

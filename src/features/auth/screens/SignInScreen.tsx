@@ -108,7 +108,7 @@ export default function SignInScreen({
         }}
         editable={!loading}
       />
-      {onForgotPassword ? (
+      {onForgotPassword && !portal ? (
         <TextLink
           label="Forgot password?"
           ivory={portal}
@@ -135,9 +135,19 @@ export default function SignInScreen({
                 void handleSignIn();
               }}
             />
-            {onPartnerApply ? (
-              <TextLink label="Apply as a partner brand" ivory disabled={loading} onPress={onPartnerApply} />
-            ) : null}
+            <View style={styles.portalLinks}>
+              {onForgotPassword ? (
+                <TextLink
+                  label="Forgot password?"
+                  ivory
+                  disabled={loading}
+                  onPress={() => onForgotPassword(email.trim())}
+                />
+              ) : null}
+              {onPartnerApply ? (
+                <TextLink label="Apply as a partner brand" ivory disabled={loading} onPress={onPartnerApply} />
+              ) : null}
+            </View>
           </>
         }>
         {fields}
@@ -205,6 +215,7 @@ function TextLink({
 }
 
 const styles = StyleSheet.create({
+  portalLinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
   room: { flex: 1, ...Surface.room },
   scroll: { flexGrow: 1 },
   photo: { height: 280 },

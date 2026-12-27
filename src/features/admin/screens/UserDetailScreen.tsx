@@ -1,23 +1,20 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton } from '@/components/closet';
+import { PasswordField, StatusBlock } from '@/components/FormKit';
 import { goBackOr } from '@/lib/navigation';
 import { fetchClients, resetClientPassword, setClientActive, type ClientRow } from '@/features/admin/api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
-import { PasswordField, PrimaryButton, StatusBlock } from '@/components/FormKit';
 import { confirmAsync, notify } from '@/features/portal/dialog';
-import { PORTAL_FORM_MAX_WIDTH, usePortalLayout } from '@/features/portal/useLayout';
+import { Column, Columns, Fact, Line, Pill, PortalCard, PortalPage, portalText } from '@/features/portal/ui';
 
 export default function UserDetailScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { userId } = useLocalSearchParams<{ userId: string }>();
-  const { isWide } = usePortalLayout();
   const [person, setPerson] = useState<ClientRow | null>(null);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(true);
@@ -87,50 +84,64 @@ export default function UserDetailScreen() {
     });
   };
 
+  const inactive = Boolean(person?.disabled_at);
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={[styles.content, isWide ? styles.wideForm : styles.narrowForm]}>
-        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/admin/users')} style={styles.back}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={Colors.light.primary} size={20} />
-          <Text style={styles.backText}>Users</Text>
-        </Pressable>
-        {loading ? <StatusBlock title="Loading user" /> : null}
-        {!loading && !person ? <StatusBlock title="User not found" /> : null}
-        {person ? (
-          <View style={styles.body}>
-            <Text style={styles.title} numberOfLines={1}>
-              {person.display_name || 'Closette member'}
-            </Text>
-            <Text style={styles.meta} numberOfLines={1}>
-              {person.email}
-            </Text>
-            <Text style={styles.meta}>
-              {person.role} · {person.disabled_at ? 'Inactive' : 'Active'} · joined {person.created_at.slice(0, 10)}
-            </Text>
-            <PasswordField label="New temporary password" value={password} onChangeText={setPassword} />
-            <PrimaryButton label="Reset password" onPress={() => void resetPassword()} busy={busy} />
-            <PrimaryButton
-              label={person.disabled_at ? 'Activate user' : 'Deactivate user'}
-              onPress={toggle}
-              busy={busy}
-            />
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-          </View>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+    <PortalPage
+      title={person ? person.display_name || 'Closette member' : 'User'}
+      subtitle={person?.email ?? undefined}
+      back={{ label: 'Users', onPress: () => goBackOr(router, '/admin/users') }}
+      actions={person ? <Pill label={inactive ? 'Inactive' : 'Active'} tone={inactive ? 'grey' : 'olive'} /> : null}>
+      {loading ? <StatusBlock title="Loading user" /> : null}
+      {!loading && !person ? <StatusBlock title="User not found" body={error ?? undefined} /> : null}
+      {person ? (
+        <>
+          {error ? <Text style={portalText.error}>{error}</Text> : null}
+          <Columns>
+            <Column flex={1.4}>
+              <PortalCard title="Account">
+                <View>
+                  <Fact label="Role" value={person.role === 'admin' ? 'Admin' : 'Client'} />
+                  <Fact
+                    label="Joined"
+                    value={new Date(person.created_at).toLocaleDateString('en-US', {
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric',
+                    })}
+                  />
+                  <Fact label="Status" value={inactive ? 'Inactive' : 'Active'} last />
+                </View>
+              </PortalCard>
+            </Column>
+            <Column>
+              <PortalCard title="Reset password" meta="They choose a new one the next time they sign in.">
+                <PasswordField label="New temporary password" value={password} onChangeText={setPassword} />
+                <Line>
+                  <ClosetButton label="Reset password" kind="navy" compact busy={busy} onPress={() => void resetPassword()} />
+                </Line>
+              </PortalCard>
+              <PortalCard
+                title={inactive ? 'Turn this account back on' : 'Turn off this account'}
+                meta={
+                  inactive
+                    ? 'They can sign in again. Their closet is still saved.'
+                    : 'They won’t be able to sign in. Their closet stays saved, and you can turn the account back on.'
+                }>
+                <Line>
+                  <ClosetButton
+                    label={inactive ? 'Activate user' : 'Deactivate user'}
+                    kind={inactive ? 'navy' : 'dangerInk'}
+                    compact
+                    busy={busy}
+                    onPress={toggle}
+                  />
+                </Line>
+              </PortalCard>
+            </Column>
+          </Columns>
+        </>
+      ) : null}
+    </PortalPage>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 40, gap: 12 },
-  wideForm: { width: '100%', maxWidth: PORTAL_FORM_MAX_WIDTH, alignSelf: 'center' },
-  narrowForm: { paddingBottom: 56 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  backText: { fontFamily: Typeface.body, fontSize: 16, color: Colors.light.primary },
-  body: { gap: 12 },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  meta: { fontFamily: Typeface.body, color: Colors.light.textSecondary },
-  error: { color: Colors.light.rust, fontFamily: Typeface.body },
-});

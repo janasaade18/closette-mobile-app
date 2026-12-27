@@ -1,14 +1,12 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton, Icons } from '@/components/closet';
+import { StatusBlock } from '@/components/FormKit';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
-import { StatusBlock } from '@/components/FormKit';
 import {
   FEATURED_LIMIT,
   fetchBrand,
@@ -21,7 +19,7 @@ import { isOnSale, isSaleScheduled } from '@/features/catalog/sale';
 import { PhotoStatus } from '@/features/catalog/components/PhotoStatus';
 import { photoSummary } from '@/features/catalog/photoCheck';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
-import { usePortalLayout } from '@/features/portal/useLayout';
+import { Grid, Line, Pill, PortalIcons, PortalPage, portalText, ProductTile, SearchBox, Segments, TextAction } from '@/features/portal/ui';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 
 type Filter = 'all' | 'active' | 'rejected' | 'waiting' | 'hidden' | 'out_of_stock';
@@ -42,7 +40,6 @@ const isLive = (product: CatalogProduct) =>
 export default function BrandCatalogScreen() {
   const router = useRouter();
   const { brandId, brandActive } = useAuth();
-  const { isWide } = usePortalLayout();
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -134,343 +131,106 @@ export default function BrandCatalogScreen() {
 
   if (!brandActive) return <InactiveBrandNotice />;
 
+  const liveCount = products.filter(isLive).length;
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <Text style={styles.title}>My catalog</Text>
-          <View style={styles.headerActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Import Excel sheet"
-              onPress={() => router.push('/brand/import')}
-              style={styles.importButton}>
-              <Text style={styles.importButtonText}>Import Excel</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add product"
-              onPress={() => router.push('/brand/product/new')}
-              style={styles.icon}>
-              <SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} tintColor={Colors.light.primary} size={22} />
-            </Pressable>
-          </View>
-        </View>
-        {products.length ? <Text style={styles.featuredCount}>Photos: {photoSummary(products)}</Text> : null}
-        <Text style={styles.featuredCount}>
-          Featured: {featuredCount} of {FEATURED_LIMIT}
-        </Text>
-        {featureError ? <Text style={styles.featureError}>{featureError}</Text> : null}
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search products"
-          placeholderTextColor={Colors.light.textSecondary}
-          style={styles.search}
-        />
-        <View style={styles.filters}>
-          {FILTERS.map((item) => (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityState={{ selected: filter === item.id }}
-              onPress={() => setFilter(item.id)}
-              style={[styles.chip, filter === item.id && styles.chipOn]}>
-              <Text style={[styles.chipText, filter === item.id && styles.chipTextOn]}>{item.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {loading ? <StatusBlock title="Loading catalog" /> : null}
-        {!loading && error ? (
-          <StatusBlock title="Could not load catalog" body={error} actionLabel="Try again" onAction={() => void load()} />
-        ) : null}
-        {!loading && !error && visible.length === 0 ? (
+    <PortalPage
+      title="My catalog"
+      subtitle={`${products.length} ${products.length === 1 ? 'product' : 'products'}, ${liveCount} on the app, ${featuredCount} of ${FEATURED_LIMIT} featured`}
+      actions={
+        <>
+          <ClosetButton
+            label="Import Excel"
+            kind="quiet"
+            compact
+            icon={PortalIcons.upload}
+            accessibilityLabel="Import Excel sheet"
+            onPress={() => router.push('/brand/import')}
+          />
+          <ClosetButton
+            label="Add product"
+            kind="navy"
+            compact
+            icon={Icons.add}
+            onPress={() => router.push('/brand/product/new')}
+          />
+        </>
+      }>
+      <Line>
+        <SearchBox value={query} onChange={setQuery} placeholder="Search products" />
+        <Segments options={FILTERS} value={filter} onChange={setFilter} />
+      </Line>
+      {products.length ? <Text style={portalText.muted}>Photos: {photoSummary(products)}</Text> : null}
+      {featureError ? <Text style={portalText.error}>{featureError}</Text> : null}
+
+      {loading ? <StatusBlock title="Loading catalog" /> : null}
+      {!loading && error ? (
+        <StatusBlock title="Could not load catalog" body={error} actionLabel="Try again" onAction={() => void load()} />
+      ) : null}
+      {!loading && !error && visible.length === 0 ? (
+        products.length ? (
+          <StatusBlock title="No matching products" body="Try another search or filter." />
+        ) : (
           <StatusBlock title="No products yet" body="Add a product with a photo to start this catalog." />
-        ) : null}
-        <View style={isWide ? styles.grid : undefined}>
-          {visible.map((product) => (
-            <View key={product.id} style={isWide ? styles.gridCard : styles.card}>
-              {isWide ? (
-                <>
-                  <Pressable
-                    accessibilityRole="link"
-                    accessibilityLabel={product.name}
-                    onPress={() =>
-                      router.push({ pathname: '/brand/product/[productId]', params: { productId: product.id } })
-                    }
-                    style={styles.gridOpen}>
-                    {product.imageUrl ? (
-                      <Image source={{ uri: product.imageUrl }} style={styles.gridPhoto} />
-                    ) : (
-                      <View style={styles.gridPhoto} />
-                    )}
-                    <View style={styles.copy}>
-                      <View style={styles.nameRow}>
-                        <Text style={styles.name} numberOfLines={1}>
-                          {product.name}
-                        </Text>
-                        {product.isFeatured ? (
-                          <View style={styles.badge}>
-                            <Text style={styles.badgeText}>Featured</Text>
-                          </View>
-                        ) : null}
-                        {isOnSale(product) ? (
-                          <View style={styles.saleBadge}>
-                            <Text style={styles.saleBadgeText}>Sale</Text>
-                          </View>
-                        ) : isSaleScheduled(product) ? (
-                          <View style={styles.scheduledBadge}>
-                            <Text style={styles.scheduledBadgeText}>Sale scheduled</Text>
-                          </View>
-                        ) : null}
-                        {product.outOfStock ? (
-                          <View style={styles.outOfStockBadge}>
-                            <Text style={styles.outOfStockBadgeText}>Out of stock</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <Text style={styles.meta} numberOfLines={1}>
-                        {isLive(product) ? 'On the app' : product.isActive ? 'Not on the app' : 'Hidden'}
-                        {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
-                        {isOnSale(product) && product.salePrice != null
-                          ? ` → ${formatPrice(product.salePrice)}`
-                          : ''}
-                      </Text>
-                      <PhotoStatus product={product} compact />
-                      {product.hiddenByAdmin ? (
-                        <Text style={styles.hiddenByClosette}>
-                          Hidden by Closette: {product.hiddenReason ?? 'Moderation review'}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </Pressable>
-                  <View style={styles.cardActionRow}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={product.isFeatured ? `Unfeature ${product.name}` : `Feature ${product.name}`}
-                      disabled={featuringId === product.id}
-                      onPress={() => toggleFeatured(product)}
-                      style={styles.featureButton}>
-                      <Text style={styles.featureButtonText}>{product.isFeatured ? 'Unfeature' : 'Feature'}</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        product.outOfStock ? `Mark ${product.name} in stock` : `Mark ${product.name} out of stock`
-                      }
-                      disabled={featuringId === product.id}
-                      onPress={() => toggleOutOfStock(product)}
-                      style={styles.featureButton}>
-                      <Text style={styles.featureButtonText}>
-                        {product.outOfStock ? 'In stock' : 'Out of stock'}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </>
-              ) : (
-                <View style={styles.cardBody}>
-                  <Pressable
-                    accessibilityRole="link"
-                    accessibilityLabel={product.name}
-                    onPress={() =>
-                      router.push({ pathname: '/brand/product/[productId]', params: { productId: product.id } })
-                    }
-                    style={styles.cardOpen}>
-                    {product.imageUrl ? (
-                      <Image source={{ uri: product.imageUrl }} style={styles.photo} />
-                    ) : (
-                      <View style={styles.photo} />
-                    )}
-                    <View style={styles.copy}>
-                      <View style={styles.nameRow}>
-                        <Text style={styles.name} numberOfLines={1}>
-                          {product.name}
-                        </Text>
-                        {product.isFeatured ? (
-                          <View style={styles.badge}>
-                            <Text style={styles.badgeText}>Featured</Text>
-                          </View>
-                        ) : null}
-                        {isOnSale(product) ? (
-                          <View style={styles.saleBadge}>
-                            <Text style={styles.saleBadgeText}>Sale</Text>
-                          </View>
-                        ) : isSaleScheduled(product) ? (
-                          <View style={styles.scheduledBadge}>
-                            <Text style={styles.scheduledBadgeText}>Sale scheduled</Text>
-                          </View>
-                        ) : null}
-                        {product.outOfStock ? (
-                          <View style={styles.outOfStockBadge}>
-                            <Text style={styles.outOfStockBadgeText}>Out of stock</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <Text style={styles.meta} numberOfLines={1}>
-                        {isLive(product) ? 'On the app' : product.isActive ? 'Not on the app' : 'Hidden'}
-                        {product.price != null ? ` · ${formatPrice(product.price)}` : ''}
-                        {isOnSale(product) && product.salePrice != null
-                          ? ` → ${formatPrice(product.salePrice)}`
-                          : ''}
-                      </Text>
-                      <PhotoStatus product={product} compact />
-                      {product.hiddenByAdmin ? (
-                        <Text style={styles.hiddenByClosette}>
-                          Hidden by Closette: {product.hiddenReason ?? 'Moderation review'}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </Pressable>
-                  <View style={styles.cardActionRowNarrow}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={product.isFeatured ? `Unfeature ${product.name}` : `Feature ${product.name}`}
-                      disabled={featuringId === product.id}
-                      onPress={() => toggleFeatured(product)}
-                      style={styles.featureButtonNarrow}>
-                      <Text style={styles.featureButtonText}>{product.isFeatured ? 'Unfeature' : 'Feature'}</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        product.outOfStock ? `Mark ${product.name} in stock` : `Mark ${product.name} out of stock`
-                      }
-                      disabled={featuringId === product.id}
-                      onPress={() => toggleOutOfStock(product)}
-                      style={styles.featureButtonNarrow}>
-                      <Text style={styles.featureButtonText}>
-                        {product.outOfStock ? 'In stock' : 'Out of stock'}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              )}
-            </View>
-          ))}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+        )
+      ) : null}
+
+      <Grid>
+        {visible.map((product) => {
+          const onSale = isOnSale(product) && product.salePrice != null;
+          const open = () =>
+            router.push({ pathname: '/brand/product/[productId]', params: { productId: product.id } });
+          return (
+            <ProductTile
+              key={product.id}
+              name={product.name}
+              imageUrl={product.imageUrl}
+              price={product.price != null ? formatPrice(onSale ? product.salePrice : product.price) : null}
+              oldPrice={onSale ? formatPrice(product.price) : null}
+              onOpen={open}>
+              <Line style={styles.pills}>
+                <Pill
+                  label={isLive(product) ? 'On the app' : product.isActive ? 'Not on the app' : 'Hidden'}
+                  tone={isLive(product) ? 'olive' : 'grey'}
+                />
+                {product.isFeatured ? <Pill label="Featured" tone="brass" /> : null}
+                {onSale ? (
+                  <Pill label="Sale" tone="rust" />
+                ) : isSaleScheduled(product) ? (
+                  <Pill label="Sale scheduled" tone="brass" />
+                ) : null}
+                {product.outOfStock ? <Pill label="Out of stock" tone="grey" /> : null}
+              </Line>
+              {isLive(product) ? null : <PhotoStatus product={product} compact />}
+              {product.hiddenByAdmin ? (
+                <Text style={portalText.error}>
+                  Hidden by Closette: {product.hiddenReason ?? 'Moderation review'}
+                </Text>
+              ) : null}
+              <View style={styles.actions}>
+                <TextAction label="Edit" onPress={open} />
+                <TextAction
+                  label={product.isFeatured ? 'Unfeature' : 'Feature'}
+                  tone="muted"
+                  disabled={featuringId === product.id}
+                  onPress={() => toggleFeatured(product)}
+                />
+                <TextAction
+                  label={product.outOfStock ? 'Mark in stock' : 'Mark out of stock'}
+                  tone="muted"
+                  disabled={featuringId === product.id}
+                  onPress={() => toggleOutOfStock(product)}
+                />
+              </View>
+            </ProductTile>
+          );
+        })}
+      </Grid>
+    </PortalPage>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 120, gap: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  importButton: {
-    height: 44,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  importButtonText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
-  title: { fontFamily: Typeface.display, fontSize: 28, color: Colors.light.primary },
-  cardActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  cardActionRowNarrow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  outOfStockBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: '#FEE4E2',
-  },
-  outOfStockBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#B42318' },
-  featuredCount: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  featureError: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.rust },
-  icon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  search: {
-    height: 48,
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    backgroundColor: Colors.light.backgroundElement,
-    fontFamily: Typeface.body,
-    color: Colors.light.primary,
-  },
-  filters: { flexDirection: 'row', gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  chipOn: { backgroundColor: Colors.light.primary },
-  chipText: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 13 },
-  chipTextOn: { color: Colors.light.onPrimary },
-  card: {
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'center',
-    padding: 10,
-    borderRadius: 20,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  photo: { width: 64, height: 64, borderRadius: 16, backgroundColor: Colors.light.softBlue },
-  cardBody: { flex: 1, minWidth: 0 },
-  cardOpen: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  copy: { flex: 1, minWidth: 0 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { flex: 1, fontFamily: Typeface.bodyStrong, fontSize: 16, color: Colors.light.primary },
-  meta: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.textSecondary },
-  badge: {
-    paddingHorizontal: 8,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.softBlue,
-  },
-  badgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: Colors.light.primary },
-  featureButton: { alignSelf: 'flex-start', marginTop: 6, paddingVertical: 4 },
-  featureButtonNarrow: { alignSelf: 'flex-start', marginTop: 6, marginLeft: 76, paddingVertical: 4 },
-  featureButtonText: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: Colors.light.primary },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  gridCard: {
-    flexBasis: 220,
-    flexGrow: 1,
-    maxWidth: 260,
-    minWidth: 0,
-    padding: 10,
-    borderRadius: 20,
-    backgroundColor: Colors.light.backgroundElement,
-    gap: 10,
-  },
-  gridPhoto: {
-    width: '100%',
-    height: 140,
-    borderRadius: 16,
-    backgroundColor: Colors.light.softBlue,
-  },
-  gridOpen: { gap: 10 },
-  saleBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 9,
-    backgroundColor: '#C87941',
-  },
-  saleBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#FFFFFF' },
-  scheduledBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 9,
-    backgroundColor: '#EFE6DC',
-  },
-  scheduledBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#8C4E1F' },
-  hiddenByClosette: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 12,
-    color: '#B42318',
-  },
+  pills: { gap: 6 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, marginTop: 'auto' },
 });

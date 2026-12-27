@@ -1,8 +1,9 @@
 import { ReactNode, useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { Colors } from '@/constants/theme';
+import { HookLoader } from '@/components/closet';
+import { Closet } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { roleHome } from '@/features/auth/roleHome';
 
@@ -25,7 +26,7 @@ export function RoleGate({
   if (loading || !allowed) {
     return (
       <View style={styles.waiting}>
-        <ActivityIndicator color={Colors.light.primary} />
+        <HookLoader onIvory />
       </View>
     );
   }
@@ -38,6 +39,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.light.canvas,
+    backgroundColor: Closet.ivory,
   },
 });

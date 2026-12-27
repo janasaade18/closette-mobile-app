@@ -34,7 +34,9 @@ type ButtonKind =
   | 'navy'
   /** The second action on ivory. */
   | 'quiet'
-  | 'danger';
+  | 'danger'
+  /** Danger on ivory. */
+  | 'dangerInk';
 
 export function ClosetButton({
   label,
@@ -92,6 +94,7 @@ const textColor: Record<ButtonKind, string> = {
   navy: Closet.ivory,
   quiet: Closet.ink,
   danger: Closet.rust,
+  dangerInk: Closet.rustInk,
 };
 
 export function IconButton({
@@ -273,6 +276,7 @@ const styles = StyleSheet.create({
   navy: { backgroundColor: Closet.ink },
   quiet: { borderWidth: 1.25, borderColor: Closet.ink },
   danger: { borderWidth: 1.25, borderColor: Closet.rust },
+  dangerInk: { borderWidth: 1.25, borderColor: Closet.rustInk },
   dimmed: { opacity: 0.6 },
   iconButton: {
     alignItems: 'center',

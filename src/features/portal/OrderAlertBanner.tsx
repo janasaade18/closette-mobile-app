@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { Typeface } from '@/constants/theme';
+import { ClosetButton, IconButton, Icons } from '@/components/closet';
 import { fetchOrder, formatCurrency, orderName, type OrderWithDetails } from '@/features/orders/ordersApi';
 import { supabase } from '@/lib/supabase';
 import type { OrderAlertRow } from '@/lib/database.types';
+import { Notice } from '@/features/portal/ui';
 
 type Alert = { kind: OrderAlertRow['kind']; order: OrderWithDetails };
 
@@ -66,54 +67,27 @@ export function OrderAlertBanner({
 }) {
   const router = useRouter();
   if (!alert) return null;
+  const detail =
+    alert.kind === 'problem' && alert.order.problemNote
+      ? alert.order.problemNote
+      : `${alert.order.quantity} × ${orderName(alert.order)}, ${alert.order.customerPhone}, ${alert.order.customerLocation}`;
   return (
-    <View style={[styles.banner, alert.kind !== 'new' && styles.bannerRed]}>
-      <View style={styles.copy}>
-        <Text style={styles.title}>{alertTitle(alert)}</Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {alert.kind === 'problem' && alert.order.problemNote
-            ? alert.order.problemNote
-            : `${alert.order.quantity} × ${orderName(alert.order)} · ${alert.order.customerPhone} · ${alert.order.customerLocation}`}
-        </Text>
-      </View>
-      <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
+    <View style={styles.wrap}>
+      <Notice title={alertTitle(alert)} body={detail}>
+        <ClosetButton
+          label="View order"
+          compact
           onPress={() => {
             onClose();
             router.navigate(href);
           }}
-          style={styles.button}>
-          <Text style={styles.buttonText}>View order</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={onClose} style={styles.dismiss}>
-          <Text style={styles.dismissText}>Dismiss</Text>
-        </Pressable>
-      </View>
+        />
+        <IconButton icon={Icons.close} label="Dismiss" onPress={onClose} />
+      </Notice>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: {
-    marginTop: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 16,
-    backgroundColor: '#12263F',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  bannerRed: { backgroundColor: '#912018' },
-  copy: { flex: 1, minWidth: 220, gap: 2 },
-  title: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: '#FFFFFF' },
-  meta: { fontFamily: Typeface.body, fontSize: 12, color: '#D3E1F0' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  button: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: '#FFFFFF' },
-  buttonText: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: '#12263F' },
-  dismiss: { paddingHorizontal: 8, paddingVertical: 7 },
-  dismissText: { fontFamily: Typeface.body, fontSize: 12, color: '#D3E1F0' },
+  wrap: { paddingTop: 18, paddingHorizontal: 24 },
 });
