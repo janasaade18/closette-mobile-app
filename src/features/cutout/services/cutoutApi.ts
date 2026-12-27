@@ -11,16 +11,20 @@ export type OpenCutout = {
   photo: string | null;
   cutout: string;
   strokes: CutoutStroke[];
+  /** How large it shows on outfits. Missing when the server is older than the app. */
+  zoom?: number;
 };
 
-async function ask<T>(path: string, method: 'GET' | 'POST' | 'PUT', strokes?: CutoutStroke[]): Promise<T> {
+type Change = { strokes: CutoutStroke[]; cropped?: true; zoom?: number };
+
+async function ask<T>(path: string, method: 'GET' | 'POST' | 'PUT', change?: Change): Promise<T> {
   const headers = await authHeader('Sign in to change your closet.');
   let response: Response;
   try {
     response = await fetch(`${nestDevBaseUrl()}/garments/${path}`, {
       method,
-      headers: strokes ? { ...headers, 'Content-Type': 'application/json' } : headers,
-      body: strokes ? JSON.stringify({ strokes }) : undefined,
+      headers: change ? { ...headers, 'Content-Type': 'application/json' } : headers,
+      body: change ? JSON.stringify(change) : undefined,
     });
   } catch {
     throw new Error('Closette can’t be reached. Check your connection and try again.');
@@ -38,10 +42,15 @@ export function openCutout(garmentId: string) {
 
 /** The cutout with these strokes. Saves nothing. */
 export function previewCutout(garmentId: string, strokes: CutoutStroke[]) {
-  return ask<{ cutout: string }>(`${garmentId}/cutout/preview`, 'POST', strokes);
+  return ask<{ cutout: string }>(`${garmentId}/cutout/preview`, 'POST', { strokes });
+}
+
+/** The same, cropped the way the closet shows it. */
+export function previewOnOutfit(garmentId: string, strokes: CutoutStroke[]) {
+  return ask<{ cutout: string }>(`${garmentId}/cutout/preview`, 'POST', { strokes, cropped: true });
 }
 
 /** Replaces the picture in the closet. No strokes: back to the automatic cutout. */
-export function saveCutout(garmentId: string, strokes: CutoutStroke[]) {
-  return ask<{ garment: ClosetGarment }>(`${garmentId}/cutout`, 'PUT', strokes);
+export function saveCutout(garmentId: string, strokes: CutoutStroke[], zoom: number) {
+  return ask<{ garment: ClosetGarment }>(`${garmentId}/cutout`, 'PUT', { strokes, zoom });
 }

@@ -22,8 +22,9 @@ import {
 } from '@/components/closet';
 import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 
+import { SizeBoard } from '../components/SizeBoard';
 import { StrokePath } from '../components/StrokePath';
-import { openCutout, previewCutout, saveCutout, type OpenCutout } from '../services/cutoutApi';
+import { openCutout, previewCutout, previewOnOutfit, saveCutout, type OpenCutout } from '../services/cutoutApi';
 import {
   BRUSHES,
   FIT,
@@ -39,6 +40,7 @@ import {
   type Point,
   type Size,
 } from '../utils/strokes';
+import { MAX_SIZE, MIN_SIZE, SIZE_STEP, tidySize } from '../utils/zoom';
 
 const LOUPE = 116;
 const LOUPE_BORDER = 2;
@@ -50,6 +52,9 @@ const icons = {
   redo: { ios: 'arrow.uturn.forward', android: 'redo', web: 'redo' },
   erase: { ios: 'eraser', android: 'ink_eraser', web: 'ink_eraser' },
   keep: { ios: 'paintbrush.pointed', android: 'brush', web: 'brush' },
+  size: { ios: 'arrow.up.left.and.arrow.down.right', android: 'open_in_full', web: 'open_in_full' },
+  smaller: { ios: 'minus', android: 'remove', web: 'remove' },
+  larger: { ios: 'plus', android: 'add', web: 'add' },
   fit: { ios: 'arrow.down.right.and.arrow.up.left', android: 'zoom_out_map', web: 'zoom_out_map' },
 } as const satisfies Record<string, ClosetIcon>;
 
@@ -65,6 +70,10 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
   const [camera, setCamera] = useState<Camera>(FIT);
 
   const [mode, setMode] = useState<CutoutStroke['mode']>('erase');
+  /** Choosing the size instead of painting. */
+  const [sizing, setSizing] = useState(false);
+  const [size, setSize] = useState(1);
+  const [onOutfit, setOnOutfit] = useState<Shown | null>(null);
   const [brush, setBrush] = useState<number>(BRUSHES[2]);
   const [smart, setSmart] = useState(true);
 
@@ -87,6 +96,7 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
       setHistory([next.strokes]);
       setAt(0);
       setShown({ cutout: next.cutout, strokes: next.strokes });
+      setSize(next.zoom ?? 1);
       setOpened(next);
     } catch (error) {
       setOpenError(error instanceof Error ? error.message : 'Try again in a moment.');
@@ -141,6 +151,32 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
     wanted.current = strokes;
     void redraw();
   }, [opened, strokes, redraw]);
+
+  /** The piece as it will be saved, for the outfit it is tried on. */
+  const loadOnOutfit = useCallback(
+    async (target: CutoutStroke[]) => {
+      setDrawError(null);
+      try {
+        const { cutout } = await previewOnOutfit(garmentId, target);
+        if (mounted.current && wanted.current === target) setOnOutfit({ cutout, strokes: target });
+      } catch (error) {
+        if (mounted.current) {
+          setDrawError(error instanceof Error ? error.message : 'The outfit could not be shown.');
+        }
+      }
+    },
+    [garmentId],
+  );
+
+  const startSizing = () => {
+    setSizing(true);
+    if (onOutfit?.strokes !== strokes) void loadOnOutfit(strokes);
+  };
+
+  const paint = (next: CutoutStroke['mode']) => {
+    setSizing(false);
+    setMode(next);
+  };
 
   const change = (next: CutoutStroke[]) => {
     setHistory((versions) => [...versions.slice(0, at + 1), next]);
@@ -224,7 +260,8 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
 
   // ------------------------------------------------ leaving and saving
 
-  const changed = Boolean(opened) && !sameStrokes(strokes, opened?.strokes ?? NONE);
+  const changed =
+    Boolean(opened) && (!sameStrokes(strokes, opened?.strokes ?? NONE) || size !== (opened?.zoom ?? 1));
 
   const leave = () => {
     if (saving) return;
@@ -252,7 +289,7 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
     if (saving) return;
     setSaving(true);
     try {
-      await saveCutout(garmentId, strokes);
+      await saveCutout(garmentId, strokes, size);
       onDone();
     } catch (error) {
       Alert.alert('Could not save the cutout', error instanceof Error ? error.message : 'Try again in a moment.');
@@ -262,6 +299,7 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
 
   // ------------------------------------------------ screen
 
+  const canReset = sizing ? size !== 1 : strokes.length > 0;
   const waiting = shown ? waitingStrokes(strokes, shown.strokes) : NONE;
   const place = {
     position: 'absolute' as const,
@@ -288,8 +326,9 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
   );
 
   // One line each, or the picture would jump when switching.
-  const hint =
-    mode === 'erase'
+  const hint = sizing
+    ? 'Pinch, or use the buttons. It shows like this on every outfit.'
+    : mode === 'erase'
       ? 'Paint over what shouldn’t be there.'
       : opened && !opened.photo
         ? 'Only parts you erased can come back.'
@@ -306,13 +345,13 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
             <IconButton
               icon={icons.undo}
               label="Undo"
-              disabled={at === 0 || saving}
+              disabled={at === 0 || saving || sizing}
               onPress={() => setAt(Math.max(0, at - 1))}
             />
             <IconButton
               icon={icons.redo}
               label="Redo"
-              disabled={at >= history.length - 1 || saving}
+              disabled={at >= history.length - 1 || saving || sizing}
               onPress={() => setAt(Math.min(history.length - 1, at + 1))}
             />
           </>
@@ -326,6 +365,13 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
             <Text style={styles.problemText}>{openError}</Text>
             <ClosetButton label="Try again" kind="navy" compact onPress={() => void load()} />
           </View>
+        ) : sizing ? (
+          <SizeBoard
+            garmentId={garmentId}
+            cutout={onOutfit?.strokes === strokes ? onOutfit.cutout : null}
+            size={size}
+            onSize={setSize}
+          />
         ) : (
           <View
             accessible
@@ -361,7 +407,7 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
             ) : null}
           </View>
         )}
-        {camera.scale > 1.01 && !live ? (
+        {camera.scale > 1.01 && !live && !sizing ? (
           <View style={styles.fit}>
             <IconButton icon={icons.fit} label="Show the whole piece" tone="linen" onPress={() => setCamera(FIT)} />
           </View>
@@ -370,11 +416,12 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
 
       <View style={[styles.tools, { paddingBottom: Math.max(insets.bottom, 14) + 4 }]}>
         <View style={styles.modes}>
-          <ModeButton icon={icons.erase} label="Erase" on={mode === 'erase'} onPress={() => setMode('erase')} />
-          <ModeButton icon={icons.keep} label="Bring back" on={mode === 'keep'} onPress={() => setMode('keep')} />
+          <ModeButton icon={icons.erase} label="Erase" on={!sizing && mode === 'erase'} onPress={() => paint('erase')} />
+          <ModeButton icon={icons.keep} label="Bring back" on={!sizing && mode === 'keep'} onPress={() => paint('keep')} />
+          <ModeButton icon={icons.size} label="Size" on={sizing} disabled={!opened} onPress={startSizing} />
         </View>
         {drawError ? (
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void redraw()}>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void (sizing ? loadOnOutfit(strokes) : redraw())}>
             <Text style={styles.error}>
               {drawError} <Text style={styles.link}>Try again</Text>
             </Text>
@@ -383,48 +430,72 @@ export default function FixCutoutScreen({ garmentId, onDone }: { garmentId: stri
           <Text style={styles.hint}>{hint}</Text>
         )}
 
-        <View style={styles.row}>
-          <Text style={styles.label}>Brush</Text>
-          <View style={styles.brushes}>
-            {BRUSHES.map((size, index) => (
-              <Pressable
-                key={size}
-                accessibilityRole="button"
-                accessibilityLabel={`Brush size ${index + 1} of ${BRUSHES.length}`}
-                accessibilityState={{ selected: brush === size }}
-                onPress={() => setBrush(size)}
-                style={[styles.brush, brush === size && styles.brushOn]}>
-                <View style={[styles.dot, { width: 6 + index * 5, height: 6 + index * 5, borderRadius: 14 }]} />
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.row}>
-          <View style={styles.words}>
-            <Text style={styles.label}>Smart edges</Text>
-            <Text style={styles.small}>
-              {smart ? 'The brush finds the edge for you.' : 'Changes exactly what you paint.'}
+        {sizing ? (
+          <View style={styles.sizes}>
+            <IconButton
+              icon={icons.smaller}
+              label="Smaller"
+              size={54}
+              disabled={size <= MIN_SIZE || saving}
+              onPress={() => setSize((current) => tidySize(current - SIZE_STEP))}
+            />
+            <Text style={styles.percent} accessibilityLiveRegion="polite">
+              {Math.round(size * 100)}%
             </Text>
+            <IconButton
+              icon={icons.larger}
+              label="Larger"
+              size={54}
+              disabled={size >= MAX_SIZE || saving}
+              onPress={() => setSize((current) => tidySize(current + SIZE_STEP))}
+            />
           </View>
-          <BrassSwitch label="Smart edges" value={smart} onValueChange={setSmart} />
-        </View>
+        ) : (
+          <>
+            <View style={styles.row}>
+              <Text style={styles.label}>Brush</Text>
+              <View style={styles.brushes}>
+                {BRUSHES.map((size, index) => (
+                  <Pressable
+                    key={size}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Brush size ${index + 1} of ${BRUSHES.length}`}
+                    accessibilityState={{ selected: brush === size }}
+                    onPress={() => setBrush(size)}
+                    style={[styles.brush, brush === size && styles.brushOn]}>
+                    <View style={[styles.dot, { width: 6 + index * 5, height: 6 + index * 5, borderRadius: 14 }]} />
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.row}>
+              <View style={styles.words}>
+                <Text style={styles.label}>Smart edges</Text>
+                <Text style={styles.small}>
+                  {smart ? 'The brush finds the edge for you.' : 'Changes exactly what you paint.'}
+                </Text>
+              </View>
+              <BrassSwitch label="Smart edges" value={smart} onValueChange={setSmart} />
+            </View>
+          </>
+        )}
 
         <ClosetButton
           label="Save cutout"
           busy={saving}
           // Also with nothing new: saving again redraws a cutout saved by an older version.
-          disabled={!opened || (!changed && strokes.length === 0) || saving}
+          disabled={!opened || saving}
           onPress={() => void save()}
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: strokes.length === 0 || saving }}
-          disabled={strokes.length === 0 || saving}
+          accessibilityState={{ disabled: !canReset || saving }}
+          disabled={!canReset || saving}
           hitSlop={8}
-          style={[styles.reset, strokes.length === 0 && styles.off]}
-          onPress={() => change([])}>
-          <Text style={styles.link}>Back to automatic</Text>
+          style={[styles.reset, !canReset && styles.off]}
+          onPress={() => (sizing ? setSize(1) : change([]))}>
+          <Text style={styles.link}>{sizing ? 'Back to normal size' : 'Back to automatic'}</Text>
         </Pressable>
       </View>
     </View>
@@ -474,11 +545,13 @@ function ModeButton({
   icon,
   label,
   on,
+  disabled = false,
   onPress,
 }: {
   icon: ClosetIcon;
   label: string;
   on: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const color = on ? Closet.ink : Closet.ivory;
@@ -486,11 +559,14 @@ function ModeButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: on }}
+      accessibilityState={{ selected: on, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={[styles.mode, on && styles.modeOn]}>
       <SymbolView name={icon} size={18} tintColor={color} />
-      <Text style={[Type.label, { color }]}>{label}</Text>
+      <Text style={[Type.smallBold, { color }]} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -539,7 +615,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
   modeOn: { ...Surface.brass },
   hint: { ...Type.small, color: Closet.muted, textAlign: 'center' },
@@ -547,6 +623,9 @@ const styles = StyleSheet.create({
   link: { ...Type.smallBold, color: Closet.brass },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14 },
   words: { flex: 1 },
+  // As tall as the brush and smart edges rows, so the picture doesn't jump.
+  sizes: { height: 96, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28 },
+  percent: { ...Type.display, color: Closet.ivory, minWidth: 108, textAlign: 'center' },
   label: { ...Type.label, color: Closet.ivory },
   small: { ...Type.small, color: Closet.muted },
   brushes: { flexDirection: 'row', gap: 4 },
