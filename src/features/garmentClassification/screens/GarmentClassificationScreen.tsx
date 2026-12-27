@@ -108,6 +108,8 @@ type Detail = 'category' | 'type' | 'pattern' | 'texture';
 
 interface GarmentClassificationScreenProps {
   onBack?: () => void;
+  /** Opens the piece that was just saved in "Fix cutout". */
+  onFixCutout?: (garmentId: string) => void;
 }
 
 const FALLBACK_GROUPS: GarmentTaxonomyGroup[] = [
@@ -145,6 +147,7 @@ const FALLBACK_GROUPS: GarmentTaxonomyGroup[] = [
 
 export default function GarmentClassificationScreen({
   onBack,
+  onFixCutout,
 }: GarmentClassificationScreenProps) {
   const insets = useSafeAreaInsets();
   /** Which list is open to change what Closette read. */
@@ -442,11 +445,18 @@ export default function GarmentClassificationScreen({
         result.photo_id,
       );
       const tips = cutoutTips(saved);
+      const savedId = saved.data?.garment?.id ?? saved.garment?.id;
       Alert.alert(
         'Saved to closet',
         [`${displayName(selected.subcategory)} is now in My closet.`, ...tips].join('\n\n'),
+        savedId && onFixCutout
+          ? [
+              { text: 'Fix cutout', onPress: () => onFixCutout(savedId) },
+              { text: 'Done', style: 'cancel', onPress: onBack },
+            ]
+          : [{ text: 'Done', onPress: onBack }],
+        { onDismiss: onBack },
       );
-      onBack?.();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Try again in a moment.';
       if (needsNewPhoto(err)) {

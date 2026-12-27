@@ -28,10 +28,17 @@ function mimeForName(name: string) {
   return 'image/jpeg';
 }
 
+/**
+ * What the closet shows. Not everything: a cutout fixed by hand also stores its
+ * brush strokes, and downloading those for every piece would slow the closet.
+ */
+const GARMENT_COLUMNS =
+  'id, profile_id, category, subcategory, confidence, color, pattern, texture, bbox, cutout_path, cutout_url, lighting, model_version, type_model_version, created_at, trashed_at';
+
 export async function fetchClosetGarments(profileId: string) {
   const { data, error } = await supabase
     .from('garments')
-    .select('*')
+    .select(GARMENT_COLUMNS)
     .eq('profile_id', profileId)
     .is('trashed_at', null)
     .order('created_at', { ascending: false });
@@ -51,7 +58,7 @@ export async function fetchClosetGarments(profileId: string) {
 export async function fetchTrashedGarments(userId: string): Promise<ClosetGarment[]> {
   const { data, error } = await supabase
     .from('garments')
-    .select('*')
+    .select(GARMENT_COLUMNS)
     .eq('profile_id', userId)
     .not('trashed_at', 'is', null)
     .order('trashed_at', { ascending: true });
