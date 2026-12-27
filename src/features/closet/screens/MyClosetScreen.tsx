@@ -8,7 +8,6 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconButton, Icons, PageHeading, SectionTitle } from '@/components/closet';
@@ -227,19 +226,7 @@ export default function MyClosetScreen() {
           }
           right={
             <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Trash"
-                onPress={() => router.push('/trash')}
-                hitSlop={6}
-                style={({ pressed }) => [styles.trashButton, pressed && styles.trashPressed]}>
-                <SymbolView
-                  name={{ ios: 'trash', android: 'delete', web: 'delete' }}
-                  size={17}
-                  tintColor={Closet.ivory}
-                />
-                <Text style={styles.trashText}>Trash</Text>
-              </Pressable>
+              <IconButton icon={Icons.trash} label="Trash" onPress={() => router.push('/trash')} />
               <IconButton
                 icon={Icons.add}
                 label="Add clothing item"
@@ -383,19 +370,6 @@ const styles = StyleSheet.create({
   switchText: { ...Type.smallBold, color: Closet.muted },
   switchTextOn: { color: Closet.ink },
   filterButton: { borderColor: Closet.panel },
-  trashButton: {
-    height: 42,
-    paddingHorizontal: 14,
-    borderRadius: 21,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Closet.panel,
-    borderWidth: 1,
-    borderColor: Closet.edge,
-  },
-  trashPressed: { opacity: 0.7 },
-  trashText: { ...Type.smallBold, color: Closet.ivory },
   resultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   resultText: { ...Type.small, color: Closet.muted },
   clearText: { ...Type.smallBold, color: Closet.brass },

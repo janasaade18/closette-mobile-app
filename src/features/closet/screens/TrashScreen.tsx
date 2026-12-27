@@ -2,13 +2,12 @@ import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ClosetButton, EmptyHangers, HookLoader, Icons, LitBox, TopBar } from '@/components/closet';
+import { ClosetButton, EmptyHangers, HookLoader, Icons, TopBar } from '@/components/closet';
 import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
-import { OutfitSheet, SheetButton } from '@/features/calendar/components/SheetKit';
 import { goBackOr } from '@/lib/navigation';
 
 import {
@@ -18,7 +17,9 @@ import {
 } from '../services/closetApi';
 import {
   confirmPermanentDelete,
+  daysLeft,
   daysLeftText,
+  deletedText,
   restoreTrashedItem,
   trashErrorMessage,
 } from '../trash';
@@ -32,8 +33,8 @@ export default function TrashScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<ClosetGarment | null>(null);
-  const [busy, setBusy] = useState<'restore' | 'delete' | 'empty' | null>(null);
+  /** What is running, and on which piece. Emptying has no piece. */
+  const [busy, setBusy] = useState<{ kind: 'restore' | 'delete' | 'empty'; id?: string } | null>(null);
   const [now, setNow] = useState(() => new Date());
   const active = useRef(false);
   const latest = useRef(0);
@@ -65,15 +66,13 @@ export default function TrashScreen() {
     }, [load]),
   );
 
-  const restore = async () => {
-    if (!userId || !selected || active.current) return;
+  const restore = async (id: string) => {
+    if (!userId || active.current) return;
     active.current = true;
-    setBusy('restore');
-    const id = selected.id;
+    setBusy({ kind: 'restore', id });
     try {
       const restored = await restoreTrashedItem(userId, id, profile);
       if (restored) {
-        setSelected(null);
         setItems((current) => current.filter((item) => item.id !== id));
         await load();
       }
@@ -89,8 +88,8 @@ export default function TrashScreen() {
     try {
       const done = await confirmPermanentDelete(userId, target, {
         profile,
-        onConfirmed: () => setBusy(target === 'all' ? 'empty' : 'delete'),
-        onDeleted: () => setSelected(null),
+        onConfirmed: () =>
+          setBusy(target === 'all' ? { kind: 'empty' } : { kind: 'delete', id: target[0] }),
       });
       if (done) await load();
     } finally {
@@ -99,33 +98,9 @@ export default function TrashScreen() {
     }
   };
 
-  const timeLeft = (garment: ClosetGarment) =>
-    garment.trashed_at ? daysLeftText(garment.trashed_at, now) : '';
-
   return (
     <SafeAreaView style={styles.room} edges={['top', 'left', 'right', 'bottom']}>
-      <TopBar
-        title="Trash"
-        onBack={() => goBackOr(router, '/closet')}
-        right={
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Empty Trash"
-            accessibilityState={{ disabled: items.length === 0 || busy !== null }}
-            disabled={items.length === 0 || busy !== null}
-            onPress={() => void remove('all')}
-            hitSlop={8}
-            style={styles.emptyButton}>
-            <Text
-              style={[
-                styles.emptyButtonText,
-                (items.length === 0 || busy !== null) && styles.disabled,
-              ]}>
-              Empty Trash
-            </Text>
-          </Pressable>
-        }
-      />
+      <TopBar title="Trash" onBack={() => goBackOr(router, '/closet')} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -165,77 +140,81 @@ export default function TrashScreen() {
             </View>
           )
         ) : (
-          items.map((garment) => {
-            const name = garmentDisplayName(garment);
-            const left = timeLeft(garment);
-            return (
-              <Pressable
-                key={garment.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${name}, ${left}`}
-                disabled={busy !== null}
-                onPress={() => {
-                  setNow(new Date());
-                  setSelected(garment);
-                }}
-                style={({ pressed }) => [styles.item, pressed && styles.disabled]}>
-                <View style={styles.photoBox}>
-                  {garment.cutout_url ? (
-                    <Image
-                      source={{ uri: garment.cutout_url }}
-                      style={styles.photo}
-                      contentFit="contain"
-                      accessibilityLabel={name}
+          <>
+            <Text style={styles.intro}>
+              Pieces stay here for 10 days, then they’re removed for good.
+            </Text>
+            {items.map((garment) => {
+              const name = garmentDisplayName(garment);
+              const ending = garment.trashed_at ? daysLeft(garment.trashed_at, now) <= 2 : false;
+              return (
+                <View key={garment.id} style={styles.item}>
+                  <View style={styles.itemTop}>
+                    <View style={styles.photoBox}>
+                      {garment.cutout_url ? (
+                        <Image
+                          source={{ uri: garment.cutout_url }}
+                          style={styles.photo}
+                          contentFit="contain"
+                          accessibilityLabel={name}
+                        />
+                      ) : (
+                        <SymbolView name={Icons.hanger} size={32} tintColor={garmentColorHex(garment)} />
+                      )}
+                    </View>
+                    <View style={styles.words}>
+                      <Text style={styles.name} numberOfLines={2}>
+                        {name}
+                      </Text>
+                      {garment.trashed_at ? (
+                        <Text style={styles.time}>{deletedText(garment.trashed_at, now)}</Text>
+                      ) : null}
+                    </View>
+                    {garment.trashed_at ? (
+                      <Text style={[styles.pill, ending && styles.pillEnding]}>
+                        {daysLeftText(garment.trashed_at, now)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={styles.actions}>
+                    <ClosetButton
+                      label="Restore"
+                      accessibilityLabel={`Restore ${name}`}
+                      kind="line"
+                      compact
+                      busy={busy?.kind === 'restore' && busy.id === garment.id}
+                      disabled={busy !== null}
+                      onPress={() => void restore(garment.id)}
+                      style={styles.action}
                     />
-                  ) : (
-                    <SymbolView name={Icons.hanger} size={36} tintColor={garmentColorHex(garment)} />
-                  )}
+                    <ClosetButton
+                      label="Delete now"
+                      accessibilityLabel={`Delete ${name} now`}
+                      kind="danger"
+                      compact
+                      busy={busy?.kind === 'delete' && busy.id === garment.id}
+                      disabled={busy !== null}
+                      onPress={() => void remove([garment.id])}
+                      style={styles.action}
+                    />
+                  </View>
                 </View>
-                <View style={styles.words}>
-                  <Text style={styles.name}>{name}</Text>
-                  <Text style={[styles.time, left === 'Deleted today' && styles.urgent]}>{left}</Text>
-                </View>
-              </Pressable>
-            );
-          })
+              );
+            })}
+          </>
         )}
       </ScrollView>
 
-      {selected ? (
-        <OutfitSheet
-          title={garmentDisplayName(selected)}
-          subtitle={timeLeft(selected)}
-          onClose={() => {
-            if (!busy) setSelected(null);
-          }}>
-          <LitBox shelf>
-            <View style={styles.hero}>
-              {selected.cutout_url ? (
-                <Image
-                  source={{ uri: selected.cutout_url }}
-                  style={styles.heroImage}
-                  contentFit="contain"
-                />
-              ) : (
-                <SymbolView name={Icons.hanger} size={96} tintColor={garmentColorHex(selected)} />
-              )}
-            </View>
-          </LitBox>
-          <SheetButton
-            label="Restore"
-            kind="primary"
-            busy={busy === 'restore'}
-            disabled={busy !== null}
-            onPress={() => void restore()}
-          />
-          <SheetButton
-            label="Delete permanently"
+      {items.length ? (
+        <View style={styles.footer}>
+          <ClosetButton
+            label="Empty trash"
             kind="danger"
-            busy={busy === 'delete'}
+            busy={busy?.kind === 'empty'}
             disabled={busy !== null}
-            onPress={() => void remove([selected.id])}
+            onPress={() => void remove('all')}
           />
-        </OutfitSheet>
+        </View>
       ) : null}
     </SafeAreaView>
   );
@@ -243,38 +222,46 @@ export default function TrashScreen() {
 
 const styles = StyleSheet.create({
   room: { flex: 1, ...Surface.room },
-  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 40, gap: 12 },
-  emptyButton: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 4 },
-  emptyButtonText: { ...Type.smallBold, color: Closet.brass },
-  disabled: { opacity: 0.5 },
+  content: { paddingHorizontal: PageGutter, paddingTop: 4, paddingBottom: 24, gap: 14 },
+  intro: { ...Type.body, color: Closet.muted, marginBottom: 4 },
   item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 10,
+    gap: 12,
+    padding: 13,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: Closet.edge,
     ...Surface.drawer,
   },
+  itemTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   photoBox: {
-    width: 76,
-    height: 84,
+    width: 68,
+    height: 68,
     borderRadius: 12,
-    backgroundColor: Closet.ivory,
+    backgroundColor: Closet.lining,
+    ...Surface.light,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   photo: { width: '86%', height: '86%' },
-  words: { flex: 1, gap: 4 },
+  words: { flex: 1, gap: 2 },
   name: { ...Type.label, color: Closet.ivory },
   time: { ...Type.small, color: Closet.muted },
-  urgent: { color: Closet.rust },
+  pill: {
+    ...Type.tiny,
+    color: Closet.muted,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: Closet.panel,
+  },
+  pillEnding: { color: Closet.rust, backgroundColor: Closet.rustTint },
+  actions: { flexDirection: 'row', gap: 10 },
+  action: { flex: 1 },
+  footer: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 12 },
   empty: { alignItems: 'center', gap: 20, paddingTop: 48 },
   emptyText: { ...Type.body, color: Closet.muted, textAlign: 'center' },
   error: { gap: 10 },
   errorText: { ...Type.body, color: Closet.rust },
-  hero: { height: 280, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  heroImage: { width: '78%', height: '100%' },
 });

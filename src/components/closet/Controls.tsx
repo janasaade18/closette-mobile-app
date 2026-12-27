@@ -23,6 +23,7 @@ export const Icons = {
   sparkles: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
   bag: { ios: 'bag', android: 'shopping_bag', web: 'shopping_bag' },
   person: { ios: 'figure.stand', android: 'accessibility_new', web: 'accessibility_new' },
+  trash: { ios: 'trash', android: 'delete', web: 'delete' },
 } as const satisfies Record<string, ClosetIcon>;
 
 type ButtonKind =

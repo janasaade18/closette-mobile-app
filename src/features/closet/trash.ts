@@ -15,7 +15,8 @@ import { deleteItemsPermanently, restoreItems } from './services/closetApi';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRASH_DAYS = 10;
 
-export function daysLeftText(trashedAt: string | Date, now: Date = new Date()): string {
+/** Whole days before the piece is removed for good. 0 on its last day. */
+export function daysLeft(trashedAt: string | Date, now: Date = new Date()): number {
   const start = new Date(trashedAt).getTime();
   const elapsed = Math.max(0, now.getTime() - start);
   const expires = new Date(start + TRASH_DAYS * DAY_MS);
@@ -24,9 +25,25 @@ export function daysLeftText(trashedAt: string | Date, now: Date = new Date()): 
     now.getFullYear() === expires.getFullYear() &&
     now.getMonth() === expires.getMonth() &&
     now.getDate() === expires.getDate();
+  return left <= 0 || expiresToday ? 0 : left;
+}
 
-  if (left <= 0 || expiresToday) return 'Deleted today';
+export function daysLeftText(trashedAt: string | Date, now: Date = new Date()): string {
+  const left = daysLeft(trashedAt, now);
+  if (left === 0) return 'Last day';
   return left === 1 ? '1 day left' : `${left} days left`;
+}
+
+/** "Deleted 4 days ago", by calendar day. */
+export function deletedText(trashedAt: string | Date, now: Date = new Date()): string {
+  const start = new Date(trashedAt);
+  const days = Math.round(
+    (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) -
+      Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) /
+      DAY_MS,
+  );
+  if (days <= 0) return 'Deleted today';
+  return days === 1 ? 'Deleted yesterday' : `Deleted ${days} days ago`;
 }
 
 export function trashErrorMessage(error: unknown): string {
