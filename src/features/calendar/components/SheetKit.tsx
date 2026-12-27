@@ -134,31 +134,28 @@ export function SheetNote({ title, body }: { title?: string; body: string }) {
 
 export function PieceNames({ pieces }: { pieces: readonly ShownPiece[] }) {
   const navy = useSheetTone() === 'navy';
+  const visible = pieces.filter((piece) => piece.source !== 'closet' || Boolean(piece.imageUrl));
+  if (!visible.length) return null;
   return (
     <View style={[styles.pieces, navy && styles.noteNavy]}>
-      {pieces.map((piece, index) => (
+      {visible.map((piece, index) => (
         <View
           key={piece.id}
           style={[
             styles.pieceRow,
-            index < pieces.length - 1 && styles.pieceBorder,
+            index < visible.length - 1 && styles.pieceBorder,
             navy && { borderBottomColor: Closet.edge },
           ]}>
           <Text
             style={[
               styles.pieceName,
               navy && styles.onNavy,
-              piece.missing && (navy ? styles.mutedOnNavy : styles.pieceMissing),
             ]}
             numberOfLines={1}>
             {upperFirst(piece.name)}
           </Text>
           <Text style={[styles.pieceMeta, navy && styles.mutedOnNavy]} numberOfLines={1}>
-            {piece.missing
-              ? 'No longer in your closet'
-              : piece.source === 'shop'
-                ? piece.brandName || 'Closette Shop'
-                : pieceSlotLabel(piece)}
+            {piece.source === 'shop' ? piece.brandName || 'Closette Shop' : pieceSlotLabel(piece)}
           </Text>
         </View>
       ))}
@@ -205,6 +202,5 @@ const styles = StyleSheet.create({
   },
   pieceBorder: { borderBottomWidth: 1, borderBottomColor: Closet.linen },
   pieceName: { flexShrink: 1, ...Type.label, color: Closet.ink },
-  pieceMissing: { color: Closet.mutedInk },
   pieceMeta: { ...Type.small, color: Closet.mutedInk },
 });

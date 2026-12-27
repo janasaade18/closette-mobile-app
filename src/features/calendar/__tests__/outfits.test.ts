@@ -14,7 +14,6 @@ import {
 } from '../dates';
 import {
   defaultOutfitName,
-  missingPiecesMessage,
   piecesKey,
   readPieces,
   statusForDay,
@@ -82,20 +81,25 @@ describe('outfits', () => {
     expect(readPieces('nope')).toEqual([]);
   });
 
-  it('marks deleted garments, but only once the closet has loaded', () => {
-    const closet = new Map([['a', { id: 'a', cutout_url: 'new.webp' } as ClosetGarment]]);
-    const shown = withClosetPhotos([top, jeans, piece('s', 'shoes', 'Boots', { source: 'shop' })], closet);
-    expect(shown.map((item) => [item.missing, item.imageUrl])).toEqual([
-      [true, null],
-      [false, 'new.webp'],
-      [false, 'https://x/s.webp'],
+  it('leaves out closet pieces without a photo', () => {
+    const closet = new Map([
+      ['a', { id: 'a', cutout_url: 'new.webp' } as ClosetGarment],
+      ['c', { id: 'c', cutout_url: null } as ClosetGarment],
     ]);
-    expect(missingPiecesMessage(shown)).toBe('Red sweater is no longer in your closet.');
-    expect(withClosetPhotos([top], null)[0]!.missing).toBe(false);
+    const noPhoto = piece('c', 'outer', 'Coat', { imageUrl: null });
+    const shown = withClosetPhotos(
+      [top, jeans, noPhoto, piece('s', 'shoes', 'Boots', { source: 'shop' })],
+      closet,
+    );
+    expect(shown.map((item) => [item.id, item.imageUrl])).toEqual([
+      ['a', 'new.webp'],
+      ['s', 'https://x/s.webp'],
+    ]);
+    expect(withClosetPhotos([top, noPhoto], null)).toEqual([top]);
   });
 
   it('sends only wearable pieces to See it on me', () => {
-    expect(tryOnParams([top, { ...jeans, missing: true }, piece('s', 'shoes', 'Boots')])).toEqual({
+    expect(tryOnParams([top, piece('s', 'shoes', 'Boots')])).toEqual({
       top: 'closet:b',
     });
     expect(tryOnParams([top, piece('d', 'dress', 'Dress')])).toEqual({ dress: 'closet:d' });
