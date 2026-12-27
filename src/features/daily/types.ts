@@ -69,6 +69,8 @@ export type DailyOutfitPiece = {
   currency?: string | null;
   /** Original Muse role key if different from DailyPieceSlot. */
   museRole?: string;
+  /** Only while its size is being chosen. Otherwise the picture's address has it. */
+  size?: number;
   /** True when a planned shop piece is no longer approved/active in the shop. */
   shopUnavailable?: boolean;
 };

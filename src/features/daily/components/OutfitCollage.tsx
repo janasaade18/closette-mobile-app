@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import { Closet, PageGutter, Surface, Typeface } from '@/constants/theme';
+import { sizeOf } from '@/features/cutout/utils/zoom';
 import { pieceAccessoryPlace, type DailyOutfitPiece, type DailyPieceSlot } from '../types';
 
 export type OutfitCollageSize = 'thumb' | 'full';
@@ -232,6 +233,9 @@ function CollagePiece({
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(piece.imageUrl && !failed);
+  // Larger than its place when the user made it so. Real width and height, not
+  // a transform, so the picture stays sharp.
+  const size: DimensionValue = `${Math.round((piece.size ?? sizeOf(piece.imageUrl)) * 100)}%`;
 
   const place = [
     styles.pieceWrap,
@@ -257,7 +261,7 @@ function CollagePiece({
       {showImage ? (
         <Image
           source={{ uri: piece.imageUrl! }}
-          style={[styles.image, !loaded && styles.imageHidden]}
+          style={[{ width: size, height: size }, !loaded && styles.imageHidden]}
           contentFit="contain"
           transition={160}
           onLoad={() => setLoaded(true)}
@@ -326,10 +330,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  image: {
-    width: '100%',
-    height: '100%',
   },
   imageHidden: {
     opacity: 0,
