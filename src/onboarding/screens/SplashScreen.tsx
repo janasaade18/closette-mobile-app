@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -6,7 +5,6 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 
@@ -14,95 +12,60 @@ import { Closet, Typeface } from '@/constants/theme';
 
 interface SplashScreenProps {
   onFinish: () => void;
+  /** Holds the first frame, the lone "c", until the app knows what to show. */
+  waiting?: boolean;
 }
 
-const HANGER = { width: 258, height: 142 };
-/** Where the hook sits on the hanger, and how big its picture is. */
-const HOOK = { left: 109, top: 1, size: 40 };
 const WORD_SIZE = 60;
 const LINE_HEIGHT = 66;
 
-const HOLD = 700;
-const FALL = 620;
-const LETTERS = HOLD + FALL - 80;
-const TOTAL = 2700;
+const HOLD = 300;
+const SLIDE = 750;
+const FADE_AT = 1550;
+const TOTAL = 1750;
 
-/** The hanger's hook drops and becomes the "c" of closette. */
-export default function SplashScreen({ onFinish }: SplashScreenProps) {
-  const fall = useSharedValue(0);
-  const settle = useSharedValue(0);
-  const body = useSharedValue(0);
-  const letters = useSharedValue(0);
-  const [word, setWord] = useState({ width: 209, c: 29 });
+/**
+ * The "c" of the app icon, then the rest of the name comes out from behind it.
+ * It starts exactly like splash-c.png, which the phone shows while the app loads.
+ */
+export default function SplashScreen({ onFinish, waiting = false }: SplashScreenProps) {
+  const open = useSharedValue(0);
+  const fade = useSharedValue(1);
+  /** Width of "losette". Measured, and this is what it usually is. */
+  const [rest, setRest] = useState(180);
 
   useEffect(() => {
-    body.value = withDelay(HOLD, withTiming(1, { duration: 460, easing: Easing.in(Easing.quad) }));
-    fall.value = withDelay(
-      HOLD,
-      withSequence(
-        withTiming(1, { duration: FALL, easing: Easing.in(Easing.quad) }),
-        withTiming(0.93, { duration: 110, easing: Easing.out(Easing.quad) }),
-        withTiming(1, { duration: 130, easing: Easing.in(Easing.quad) }),
-      ),
-    );
-    settle.value = withDelay(HOLD, withTiming(1, { duration: FALL, easing: Easing.inOut(Easing.cubic) }));
-    letters.value = withDelay(LETTERS, withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) }));
-
+    if (waiting) return;
+    open.value = withDelay(HOLD, withTiming(1, { duration: SLIDE, easing: Easing.bezier(0.6, 0, 0.15, 1) }));
+    fade.value = withDelay(FADE_AT, withTiming(0, { duration: TOTAL - FADE_AT }));
     const timer = setTimeout(onFinish, TOTAL);
     return () => clearTimeout(timer);
-  }, [body, fall, letters, onFinish, settle]);
+  }, [fade, onFinish, open, waiting]);
 
-  // From the middle of the hook on the hanger to the middle of the "c".
-  const startX = HOOK.left + HOOK.size / 2 - HANGER.width / 2;
-  const startY = HOOK.top + HOOK.size / 2 - HANGER.height / 2 - 70;
-  const endX = -word.width / 2 + word.c / 2;
-  const endY = 8;
-
-  const hookStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: startX + (endX - startX) * settle.value },
-      { translateY: startY + (endY - startY) * fall.value },
-      { rotate: `${settle.value * -135}deg` },
-      { scale: 1 - 0.28 * settle.value },
-    ],
+  // Half the hidden letters to the right, so the "c" starts in the middle.
+  const wordStyle = useAnimatedStyle(() => ({
+    opacity: fade.value,
+    transform: [{ translateX: (rest / 2) * (1 - open.value) }],
   }));
-  const bodyStyle = useAnimatedStyle(() => ({
-    opacity: 1 - body.value,
-    transform: [{ translateY: -70 + body.value * 60 }],
+  // The window opens from the "c", while the letters in it stay where they are.
+  const windowStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -rest * (1 - open.value) }],
   }));
-  const letterStyle = useAnimatedStyle(() => ({
-    opacity: letters.value,
-    transform: [{ translateY: (1 - letters.value) * 26 }],
+  const lettersStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: rest * (1 - open.value) }],
   }));
 
   return (
-    <View accessibilityLabel="closette" style={styles.container}>
-      <Animated.View style={[styles.centered, bodyStyle]}>
-        <Image source={require('@/assets/images/closet/hanger-body.png')} style={HANGER} contentFit="contain" />
-      </Animated.View>
-      <View
-        style={[styles.centered, styles.word]}
-        onLayout={(event) => {
-          const { width } = event.nativeEvent.layout;
-          setWord((current) => ({ ...current, width }));
-        }}>
-        {/* The hook takes this letter's place. */}
-        <Text
-          style={[styles.letters, styles.hidden]}
-          onLayout={(event) => {
-            const { width } = event.nativeEvent.layout;
-            setWord((current) => ({ ...current, c: width }));
-          }}>
-          c
-        </Text>
-        <Animated.Text style={[styles.letters, letterStyle]}>losette</Animated.Text>
-      </View>
-      <Animated.View style={[styles.centered, hookStyle]}>
-        <Image
-          source={require('@/assets/images/closet/hanger-hook.png')}
-          style={{ width: HOOK.size, height: HOOK.size }}
-          contentFit="contain"
-        />
+    <View style={styles.container}>
+      <Animated.View accessible accessibilityLabel="closette" style={[styles.word, wordStyle]}>
+        <Text style={[styles.letters, styles.c]}>c</Text>
+        <Animated.View style={[styles.window, windowStyle]}>
+          <Animated.Text
+            onLayout={(event) => setRest(event.nativeEvent.layout.width)}
+            style={[styles.letters, lettersStyle]}>
+            losette
+          </Animated.Text>
+        </Animated.View>
       </Animated.View>
     </View>
   );
@@ -110,13 +73,13 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Closet.navy },
-  centered: { position: 'absolute' },
   word: { flexDirection: 'row' },
+  window: { overflow: 'hidden' },
   letters: {
     fontFamily: Typeface.displayLight,
     fontSize: WORD_SIZE,
     lineHeight: LINE_HEIGHT,
     color: Closet.ivory,
   },
-  hidden: { opacity: 0 },
+  c: { color: Closet.brass },
 });
