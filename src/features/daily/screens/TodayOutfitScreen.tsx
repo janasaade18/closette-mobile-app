@@ -40,7 +40,7 @@ import { upperFirst } from '@/lib/text';
 
 import { OccasionChips } from '../components/OccasionChips';
 import { OutfitBoard } from '../components/OutfitBoard';
-import { consumeDailyUpdateNotice } from '../dailyStore';
+import { consumeDailyUpdateNotice, dismissedWorn } from '../dailyStore';
 import { wornRecentlyLabel } from '../recentOutfits';
 import { pieceAccessoryPlace, pieceSlotLabel, type DailyOutfitPiece } from '../types';
 import { useDailyOutfit } from '../useDailyOutfit';
@@ -257,7 +257,7 @@ export default function TodayOutfitScreen() {
                 <ClosetButton
                   label="Add a piece"
                   kind="navy"
-                  onPress={() => router.navigate('/closet')}
+                  onPress={() => router.push('/add-piece')}
                   style={styles.emptyButton}
                 />
               </View>
@@ -301,7 +301,9 @@ export default function TodayOutfitScreen() {
                         void daily.restorePlan();
                       }}
                       style={styles.backToPlan}>
-                      <Text style={styles.link}>Back to my plan</Text>
+                      <Text style={styles.link}>
+                        {dismissedWorn(activeOutfit) ? 'Back to what I’m wearing' : 'Back to my plan'}
+                      </Text>
                     </Pressable>
                   ) : null}
 
@@ -468,6 +470,7 @@ export default function TodayOutfitScreen() {
             setPlacesOpen(false);
             void daily.refresh({ forceNew: false });
           }}
+          onNoPlaces={() => void daily.refresh({ forceNew: false })}
         />
       ) : null}
     </SafeAreaView>

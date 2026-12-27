@@ -27,6 +27,7 @@ import { resolveDailyOutfit, restoreTodayPlan } from './dailyLoader';
 import {
   buildDailyOutfitFromMuse,
   containsClosetGarment,
+  dismissedKeyFor,
   loadCachedDailyOutfit,
   loadYesterdayDailyOutfit,
   localDateKey,
@@ -293,9 +294,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
           return;
         }
 
-        const dismissedPlanKey = outfit?.planned
-          ? piecesKey(outfit.pieces)
-          : (outfit?.dismissedPlanKey ?? null);
+        const dismissedPlanKey = dismissedKeyFor(outfit);
 
         const result = await fetchDailyOutfitForOccasion({
           userId,
@@ -370,9 +369,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
     try {
       const activeChip = selectedChipRef.current;
       const skipped = outfit;
-      const dismissedPlanKey = skipped?.planned
-        ? piecesKey(skipped.pieces)
-        : (skipped?.dismissedPlanKey ?? null);
+      const dismissedPlanKey = dismissedKeyFor(skipped);
 
       const pool = candidatesRef.current;
       const nextIndex = pool.index + 1;

@@ -54,6 +54,8 @@ export default function MainLayout() {
       <Stack.Screen name="today" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="calendar" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="muse-chat" options={{ animation: 'slide_from_right' }} />
+      {/* No swipe back: a photo that isn't saved yet would be lost. */}
+      <Stack.Screen name="add-piece" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
       <Stack.Screen name="see-it-on-me" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
   );

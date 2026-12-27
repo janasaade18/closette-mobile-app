@@ -1,3 +1,4 @@
+import { effectivePrice } from '@/features/catalog/sale';
 import type { CatalogProduct } from '@/features/catalog/types';
 import { garmentDisplayName } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
@@ -103,7 +104,7 @@ export function selectionFromProduct(product: CatalogProduct): TryOnSelection | 
     imageUrl: product.imageUrl,
     brandId: product.brandId,
     brandName: product.brandName,
-    price: product.price,
+    price: effectivePrice(product),
   };
 }
 

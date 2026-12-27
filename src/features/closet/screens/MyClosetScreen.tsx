@@ -231,7 +231,7 @@ export default function MyClosetScreen() {
                 icon={Icons.add}
                 label="Add clothing item"
                 tone="brass"
-                onPress={() => router.push('/home')}
+                onPress={() => router.push('/add-piece')}
               />
             </>
           }
@@ -293,7 +293,7 @@ export default function MyClosetScreen() {
             ) : visiblePieces.length === 0 ? (
               <ClosetEmptyState
                 filtered={garments.length > 0}
-                onAdd={() => router.push('/home')}
+                onAdd={() => router.push('/add-piece')}
                 onClearFilters={clearFilters}
               />
             ) : sort !== 'newest' ? (

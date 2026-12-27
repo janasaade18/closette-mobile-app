@@ -13,6 +13,7 @@ import type {
   CatalogProduct,
 } from './types';
 import type { PhotoNote } from './photoCheck';
+import { effectivePrice } from './sale';
 import { productCategory } from './types';
 
 export const BRAND_IMAGE_BUCKET = 'brand-product-images';
@@ -558,7 +559,8 @@ export async function updateBrandProfile(input: {
   if (input.logoUri) {
     logoPath = await uploadBrandImage({
       brandId: input.brandId,
-      fileName: 'logo.jpg',
+      // A new name each time. The old address is kept by phones for up to an hour.
+      fileName: `logo-${Date.now()}.jpg`,
       uri: input.logoUri,
       onProgress: input.onProgress,
     });
@@ -566,17 +568,16 @@ export async function updateBrandProfile(input: {
   if (input.coverUri) {
     coverPath = await uploadBrandImage({
       brandId: input.brandId,
-      fileName: 'cover.jpg',
+      fileName: `cover-${Date.now()}.jpg`,
       uri: input.coverUri,
       onProgress: input.onProgress,
     });
   }
-  if (input.removeLogo) {
-    await supabase.storage.from(BRAND_IMAGE_BUCKET).remove([`${input.brandId}/logo.jpg`]);
-  }
-  if (input.removeCover) {
-    await supabase.storage.from(BRAND_IMAGE_BUCKET).remove([`${input.brandId}/cover.jpg`]);
-  }
+  const { data: before } = await supabase
+    .from('brands')
+    .select('logo_url, cover_url')
+    .eq('id', input.brandId)
+    .maybeSingle();
 
   const { data, error } = await supabase
     .from('brands')
@@ -600,6 +601,14 @@ export async function updateBrandProfile(input: {
     .single();
 
   if (error) throw error;
+  const replaced = [
+    logoPath || input.removeLogo ? before?.logo_url : null,
+    coverPath || input.removeCover ? before?.cover_url : null,
+  ].filter((path): path is string => Boolean(path?.startsWith(`${input.brandId}/`)));
+  if (replaced.length) {
+    // An old photo left behind does no harm, so this can't fail the save.
+    await supabase.storage.from(BRAND_IMAGE_BUCKET).remove(replaced);
+  }
   input.onProgress?.(1);
   return mapBrand(data);
 }
@@ -905,7 +914,7 @@ export function toMuseProducts(products: CatalogProduct[]): MuseGarment[] {
       pattern: product.pattern ?? undefined,
       formality: inferProductFormality(product, subcategory),
       style_tags: Array.from(new Set(tags)),
-      price: product.price ?? undefined,
+      price: effectivePrice(product) ?? undefined,
       currency: 'USD',
       brand: product.brandName,
       in_stock: !product.outOfStock,

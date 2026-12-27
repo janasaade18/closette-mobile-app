@@ -25,10 +25,8 @@ export async function fetchOwnedBrand(userId: string) {
     .eq('owner_user_id', userId)
     .maybeSingle();
 
-  if (error) {
-    console.warn('Failed to load owned brand', error.message);
-    return null;
-  }
+  // Not "no brand": a brand owner would be treated as a shopper.
+  if (error) throw error;
 
   if (!data?.id) return null;
   return { id: data.id, isActive: Boolean(data.is_active) };
@@ -88,12 +86,23 @@ export async function saveUserHomeLocation(userId: string, location: string) {
   return data as ClosetteUserProfile;
 }
 
+/** They have no places left. */
+export async function clearUserHomeLocation(userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('users')
+    .update({ location: null, updated_at: new Date().toISOString() })
+    .eq('id', userId);
+  if (error) throw error;
+}
+
 /** Settings the user can change after onboarding. */
 export async function saveProfileSettings(
   userId: string,
   patch: Partial<
     Pick<
       ClosetteUserProfile,
+      | 'display_name'
+      | 'gender'
       | 'preferred_styles'
       | 'preferred_colors'
       | 'common_occasions'
@@ -142,6 +151,12 @@ export async function saveMorningReminderPreferences(
   return data as ClosetteUserProfile;
 }
 
+const OFFLINE_MESSAGE = "Can't reach Closette. Check your connection.";
+
+export function isOfflineError(error: unknown): boolean {
+  return authErrorMessage(error) === OFFLINE_MESSAGE;
+}
+
 export function authErrorMessage(error: unknown) {
   if (!error || typeof error !== 'object') {
     return 'Something went wrong. Try again.';
@@ -172,7 +187,7 @@ export function authErrorMessage(error: unknown) {
     lower.includes('timeout') ||
     lower.includes('offline')
   ) {
-    return "Can't reach Closette. Check your connection.";
+    return OFFLINE_MESSAGE;
   }
   if (lower.includes('invalid login credentials')) {
     return 'Wrong email or password.';

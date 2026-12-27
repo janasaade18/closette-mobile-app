@@ -106,18 +106,36 @@ function mapJoinedOrder(row: JoinedOrder): OrderWithDetails {
   };
 }
 
+const ORDERS_PAGE = 500;
+
+/** Reads every page, so totals and exports cover all the orders and not just the newest. */
+async function allOrders(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+): Promise<OrderWithDetails[]> {
+  const rows = new Map<string, JoinedOrder>();
+  for (let from = 0; ; from += ORDERS_PAGE) {
+    const { data, error } = await page(from, from + ORDERS_PAGE - 1);
+    if (error) throw error;
+    // An order placed meanwhile shifts the pages, so the same one can come twice.
+    for (const row of (data ?? []) as JoinedOrder[]) rows.set(row.id, row);
+    if ((data?.length ?? 0) < ORDERS_PAGE) return [...rows.values()].map(mapJoinedOrder);
+  }
+}
+
 export async function fetchAdminOrders(filters?: {
   brandId?: string | null;
   status?: ProductOrderStatus | 'all';
   from?: string | null;
   to?: string | null;
 }): Promise<OrderWithDetails[]> {
-  let query = supabase
+  return allOrders((first, last) => {
+    let query = supabase
     .from('product_orders')
     .select('*, brand_products(name, image_path, image_url), brands(name)')
     .not('payment_status', 'in', NOT_PAID)
     .order('created_at', { ascending: false })
-    .limit(200);
+    .order('id')
+    .range(first, last);
 
   if (filters?.brandId) query = query.eq('brand_id', filters.brandId);
   if (filters?.status && filters.status !== 'all') {
@@ -126,9 +144,8 @@ export async function fetchAdminOrders(filters?: {
   if (filters?.from) query = query.gte('created_at', filters.from);
   if (filters?.to) query = query.lte('created_at', filters.to);
 
-  const { data, error } = await query;
-  if (error) throw error;
-  return ((data ?? []) as unknown as JoinedOrder[]).map(mapJoinedOrder);
+    return query;
+  });
 }
 
 export async function fetchMyOrders(): Promise<OrderWithDetails[]> {
@@ -216,13 +233,15 @@ export async function fetchBrandOrders(
     to?: string | null;
   },
 ): Promise<OrderWithDetails[]> {
-  let query = supabase
+  return allOrders((first, last) => {
+    let query = supabase
     .from('product_orders')
     .select('*, brand_products(name, image_path, image_url), brands(name)')
     .not('payment_status', 'in', NOT_PAID)
     .eq('brand_id', brandId)
     .order('created_at', { ascending: false })
-    .limit(200);
+    .order('id')
+    .range(first, last);
 
   if (filters?.productId) query = query.eq('product_id', filters.productId);
   if (filters?.status && filters.status !== 'all') {
@@ -231,9 +250,8 @@ export async function fetchBrandOrders(
   if (filters?.from) query = query.gte('created_at', filters.from);
   if (filters?.to) query = query.lte('created_at', filters.to);
 
-  const { data, error } = await query;
-  if (error) throw error;
-  return ((data ?? []) as unknown as JoinedOrder[]).map(mapJoinedOrder);
+    return query;
+  });
 }
 
 /** Orders the brand still has to send. */
@@ -328,11 +346,22 @@ export async function cancelMyOrder(orderId: string): Promise<void> {
   }
 }
 
+/** The database allows the same: a paid order that has shipped, so also one that never arrived. */
+export function canReportProblem(
+  order: Pick<OrderWithDetails, 'status' | 'paymentStatus' | 'problemStatus'>,
+): boolean {
+  return (
+    (order.status === 'shipped' || order.status === 'delivered') &&
+    order.paymentStatus === 'paid' &&
+    order.problemStatus !== 'open'
+  );
+}
+
 export async function reportOrderProblem(orderId: string, note: string): Promise<void> {
   if (note.trim().length < 3) throw new Error('Tell us what’s wrong with your order.');
   const { error } = await supabase.rpc('report_order_problem', { p_order_id: orderId, p_note: note.trim() });
   if (error?.message.includes('problem_not_allowed')) {
-    throw new Error('You can only report a problem with an order that was delivered.');
+    throw new Error('You can report a problem once your order has shipped.');
   }
   if (error) throw error;
 }

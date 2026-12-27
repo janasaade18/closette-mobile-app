@@ -10,12 +10,16 @@ import {
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 
-import { supabase } from '@/lib/supabase';
+import { AppState } from 'react-native';
+
+import { notify } from '@/features/portal/dialog';
+import { forgetSavedSession, readSavedSession, supabase } from '@/lib/supabase';
 import { cancelAllReminders, syncReminders } from '@/features/notifications';
 
 import { roleHome } from './roleHome';
+import { forgetAccount, readSavedAccount, saveAccount } from './savedAccount';
 import type { ClosetteUserProfile } from './types';
-import { authErrorMessage, fetchOwnedBrand, fetchUserProfile } from './userProfile';
+import { authErrorMessage, fetchOwnedBrand, fetchUserProfile, isOfflineError } from './userProfile';
 
 export type ProfileStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
 
@@ -91,6 +95,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     promise: Promise<LoadedProfileResult>;
   } | null>(null);
   const lastAuthUserIdRef = useRef<string | null>(null);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  /** Showing the account saved on this phone, because the server can't be reached. */
+  const [offline, setOffline] = useState(false);
 
   const setProfile = useCallback((next: ClosetteUserProfile | null) => {
     setProfileState(next);
@@ -106,7 +114,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return inFlightRef.current.promise;
       }
 
-      setProfileStatus('loading');
+      const showing = profileRef.current?.id === userId;
+      if (!showing) setProfileStatus('loading');
 
       const promise = (async (): Promise<LoadedProfileResult> => {
         try {
@@ -144,6 +153,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setBrandId(nextBrandId);
           setBrandActive(owned?.isActive ?? false);
           setProfileStatus('ready');
+          setOffline(false);
+          void saveAccount({
+            profile: next,
+            brandId: nextBrandId,
+            brandActive: owned?.isActive ?? false,
+          });
           return {
             profile: next,
             status: 'ready',
@@ -156,6 +171,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             error.message.toLowerCase().includes('deactivated')
           ) {
             throw error;
+          }
+          const saved = isOfflineError(error) ? await readSavedAccount(userId) : null;
+          if (saved) {
+            // Keep what is on screen: a new copy would make every page load again.
+            if (!showing) {
+              setProfileState(saved.profile);
+              setBrandId(saved.brandId);
+              setBrandActive(saved.brandActive);
+            }
+            setProfileStatus('ready');
+            setOffline(true);
+            return {
+              profile: saved.profile,
+              status: 'ready',
+              isAdmin: saved.profile.role === 'admin',
+              brandId: saved.brandId,
+            };
           }
           console.warn('Failed to load Closette profile', authErrorMessage(error));
           setProfileState(null);
@@ -186,17 +218,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     supabase.auth
       .getSession()
-      .then(({ data }) => {
+      .then(async ({ data, error }) => {
+        const nextSession =
+          data.session ?? (error && isOfflineError(error) ? await readSavedSession() : null);
         if (!mounted) return;
-        const nextSession = data.session;
         const nextUser = nextSession?.user ?? null;
         setSession(nextSession);
         setUser(nextUser);
         lastAuthUserIdRef.current = nextUser?.id ?? null;
         if (nextUser) {
-          void loadProfile(nextUser.id).finally(() => {
-            if (mounted) setLoading(false);
-          });
+          void loadProfile(nextUser.id)
+            // Only a switched-off account ends up here. They were just signed out.
+            .catch((err: unknown) => notify('You’re signed out', authErrorMessage(err)))
+            .finally(() => {
+              if (mounted) setLoading(false);
+            });
         } else {
           setProfileStatus('idle');
           setLoading(false);
@@ -220,10 +256,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const isNewUser = lastAuthUserIdRef.current !== nextUser.id;
           lastAuthUserIdRef.current = nextUser.id;
           if (isNewUser || event === 'USER_UPDATED') {
-            void loadProfile(nextUser.id);
+            // Signing in shows the reason itself.
+            void loadProfile(nextUser.id).catch(() => undefined);
           }
         } else {
           lastAuthUserIdRef.current = null;
+          setOffline(false);
+          void forgetAccount();
           setProfileState(null);
           setBrandId(null);
           setBrandActive(false);
@@ -238,6 +277,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.subscription.unsubscribe();
     };
   }, [loadProfile]);
+
+  // Back online: load the account again.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!offline || !userId) return;
+    const retry = () => void loadProfile(userId).catch(() => undefined);
+    const timer = setInterval(retry, 30_000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') retry();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [offline, userId, loadProfile]);
 
   const signUp = useCallback(
     async (input: { email: string; password: string; displayName: string }) => {
@@ -308,8 +362,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
     if (error) {
-      throw error;
+      if (!isOfflineError(error)) throw error;
+      await forgetSavedSession();
     }
+    await forgetAccount();
+    setOffline(false);
     await cancelAllReminders();
     lastAuthUserIdRef.current = null;
     setSession(null);

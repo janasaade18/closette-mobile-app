@@ -1,11 +1,14 @@
+import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { type ReactNode, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { ClosetButton, type ClosetIcon, Icons } from '@/components/closet';
+import { ClosetButton, type ClosetIcon, ClosetPasswordField, Icons } from '@/components/closet';
 import { Closet, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
+import { invokeFunction } from '@/features/auth/functions';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { OutfitSheet } from '@/features/calendar/components/SheetKit';
 import { clearMuseHistory } from '@/features/muse/services/museChatStore';
 import { formatDeletedLooksMessage } from '@/features/tryon/lookMedia';
 import { deleteAllTryOnJobs, deleteTryOnPhoto } from '@/features/tryon/services/tryOnApi';
@@ -15,9 +18,31 @@ import { SettingsPage } from '../components/SettingsPage';
 type Action = 'photo' | 'looks' | 'muse';
 
 export default function PrivacyScreen() {
-  const { user } = useAuth();
+  const router = useRouter();
+  const { user, signOut } = useAuth();
+  /** The delete-account sheet. Null while it's closed. */
+  const [closing, setClosing] = useState<{ password: string; busy: boolean; error: string | null } | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
   const [doneMessages, setDoneMessages] = useState<Partial<Record<Action, string>>>({});
+
+  const deleteAccount = async () => {
+    if (!closing || closing.busy) return;
+    if (!closing.password) {
+      setClosing({ ...closing, error: 'Enter your password.' });
+      return;
+    }
+    setClosing({ ...closing, busy: true, error: null });
+    try {
+      await invokeFunction('delete-account', { password: closing.password });
+    } catch (error) {
+      setClosing({ ...closing, busy: false, error: authErrorMessage(error) });
+      return;
+    }
+    setClosing(null);
+    await signOut();
+    router.replace('/');
+    Alert.alert('Account deleted', 'Your closet, photos and chats are gone. Thank you for using Closette.');
+  };
 
   const confirm = (
     action: Action,
@@ -104,6 +129,46 @@ export default function PrivacyScreen() {
           }),
         )}
       </Kept>
+
+      <Kept
+        icon={{ ios: 'person.crop.circle.badge.minus', android: 'person_remove', web: 'person_remove' }}
+        title="Your account"
+        body="Deletes your closet, photos, looks, calendar, chats and login for good. Brands keep the orders you placed, so anything on its way still arrives.">
+        <ClosetButton
+          label="Delete my account"
+          kind="danger"
+          compact
+          disabled={busy !== null}
+          onPress={() => setClosing({ password: '', busy: false, error: null })}
+          style={styles.button}
+        />
+      </Kept>
+
+      {closing ? (
+        <OutfitSheet
+          title="Delete your account?"
+          subtitle="This can’t be undone. Enter your password to confirm."
+          onClose={() => {
+            if (!closing.busy) setClosing(null);
+          }}>
+          <ClosetPasswordField
+            label="Password"
+            onIvory
+            value={closing.password}
+            onChangeText={(password) => setClosing({ ...closing, password, error: null })}
+            autoComplete="password"
+            textContentType="password"
+            editable={!closing.busy}
+          />
+          {closing.error ? <Text style={styles.problem}>{closing.error}</Text> : null}
+          <ClosetButton
+            label="Delete my account"
+            kind="dangerInk"
+            busy={closing.busy}
+            onPress={() => void deleteAccount()}
+          />
+        </OutfitSheet>
+      ) : null}
     </SettingsPage>
   );
 }
@@ -135,6 +200,7 @@ function Kept({
 }
 
 const styles = StyleSheet.create({
+  problem: { ...Type.small, color: Closet.rustInk },
   card: { gap: 14, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: Closet.edge, ...Surface.drawer },
   top: { flexDirection: 'row', gap: 14 },
   words: { flex: 1, gap: 2 },

@@ -1,3 +1,5 @@
+import { dayToDate, isDayKey, localDateKey } from '@/features/calendar/dates';
+
 export type SaleCandidate = {
   price: number | null;
   salePrice?: number | null;
@@ -60,6 +62,16 @@ export function effectivePrice(
   return product.price;
 }
 
+/** The day a sale starts or ends, as typed in a form. */
+export function saleDay(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const time = new Date(iso);
+  if (Number.isNaN(time.getTime())) return '';
+  // Sales from before days followed the brand's own clock.
+  if (/T(00:00:00\.000|23:59:59\.999)Z$/.test(time.toISOString())) return time.toISOString().slice(0, 10);
+  return localDateKey(time);
+}
+
 export function validateSaleInput(input: {
   regularPrice: number | null;
   salePriceText: string;
@@ -107,13 +119,13 @@ export function validateSaleInput(input: {
     return { ok: false, error: 'Enter valid start and end dates (YYYY-MM-DD).' };
   }
 
-  // If the user enters a plain YYYY-MM-DD date for the end, treat it as end of that UTC day.
-  const startIso = /^\d{4}-\d{2}-\d{2}$/.test(sStart)
-    ? `${sStart}T00:00:00.000Z`
-    : new Date(startMs).toISOString();
-  const endIso = /^\d{4}-\d{2}-\d{2}$/.test(sEnd)
-    ? `${sEnd}T23:59:59.999Z`
-    : new Date(endMs).toISOString();
+  // A plain day runs from its first to its last moment, on the brand's clock.
+  const startDay = isDayKey(sStart) ? dayToDate(sStart) : new Date(startMs);
+  if (isDayKey(sStart)) startDay.setHours(0, 0, 0, 0);
+  const startIso = startDay.toISOString();
+  const endDay = isDayKey(sEnd) ? dayToDate(sEnd) : new Date(endMs);
+  if (isDayKey(sEnd)) endDay.setHours(23, 59, 59, 999);
+  const endIso = endDay.toISOString();
 
   if (Date.parse(endIso) <= Date.parse(startIso)) {
     return { ok: false, error: 'Sale end date must be after the start date.' };

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -54,6 +54,12 @@ export default function ShopScreen() {
       void brandList.reload();
     },
   });
+  const [refreshing, setRefreshing] = useState(false);
+  const pullRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([catalog.reload(), featuredCatalog.reload(), brandList.reload()]);
+    setRefreshing(false);
+  };
   const [pickedCategory, setPickedCategory] = useState<ShopCategory | null>(null);
   const [brand, setBrand] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -118,6 +124,13 @@ export default function ShopScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void pullRefresh()}
+            tintColor={Closet.brass}
+          />
+        }
         contentContainerStyle={styles.content}>
         <PageHeading title="Shop" subtitle="Picked from Lebanese brands" right={<CartButton />} />
 
@@ -248,7 +261,11 @@ export default function ShopScreen() {
           </View>
         ) : (
           <Text style={styles.empty}>
-            {catalog.loading ? 'Loading products…' : 'Nothing here. Try another search or brand.'}
+            {catalog.loading
+              ? 'Loading products…'
+              : products.length || !catalog.error
+                ? 'Nothing here. Try another search or brand.'
+                : `${catalog.error} Pull down to try again.`}
           </Text>
         )}
       </ScrollView>

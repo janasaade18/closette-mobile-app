@@ -152,8 +152,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearDraft = useCallback(async () => {
-    setPreferences(defaultPreferences);
-    setStepState(1);
+    // The step stays, or the first question would show while Home opens.
     if (!userId) return;
     await AsyncStorage.removeItem(draftKey(userId)).catch(() => undefined);
   }, [userId]);

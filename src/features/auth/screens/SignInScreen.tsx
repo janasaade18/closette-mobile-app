@@ -26,6 +26,8 @@ interface SignInScreenProps {
   onComplete?: (nextRoute: PostAuthRoute) => void;
   onSignUp?: () => void;
   onForgotPassword?: (email: string) => void;
+  /** They signed up but never entered the code we emailed. */
+  onConfirmEmail?: (email: string) => void;
   onPartnerApply?: () => void;
 }
 
@@ -40,6 +42,7 @@ export default function SignInScreen({
   onComplete,
   onSignUp,
   onForgotPassword,
+  onConfirmEmail,
   onPartnerApply,
 }: SignInScreenProps) {
   const { signIn } = useAuth();
@@ -69,6 +72,11 @@ export default function SignInScreen({
       const nextRoute = await signIn({ email, password });
       onComplete?.(nextRoute);
     } catch (err) {
+      const unconfirmed = err instanceof Error && /email not confirmed/i.test(err.message);
+      if (unconfirmed && onConfirmEmail) {
+        onConfirmEmail(email.trim());
+        return;
+      }
       setError(authErrorMessage(err));
     } finally {
       setLoading(false);

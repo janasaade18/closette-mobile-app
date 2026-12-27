@@ -14,6 +14,7 @@ import {
 
 import {
   buildDailyOutfitFromMuse,
+  isDismissed,
   loadCachedDailyOutfit,
   saveCachedDailyOutfit,
 } from './dailyStore';
@@ -166,11 +167,7 @@ export async function resolveDailyOutfit(input: {
       (calendarDay.status === 'planned' || calendarDay.wasPlanned),
   );
   const planKey = hasPlanDay && calendarDay ? piecesKey(calendarDay.pieces) : null;
-  const planDismissed = Boolean(
-    planKey &&
-      calendarDay?.status === 'planned' &&
-      cached?.dismissedPlanKey === planKey,
-  );
+  const planDismissed = isDismissed(calendarDay, cached?.dismissedPlanKey);
 
   let planNotice: string | null = null;
   let brokenPlanKey: string | null = null;
@@ -292,11 +289,6 @@ export async function resolveDailyOutfit(input: {
     };
   }
 
-  const preservedDismissedKey =
-    planDismissed && planKey
-      ? planKey
-      : cached?.dismissedPlanKey ?? null;
-
   const built = buildDailyOutfitFromMuse({
     outfit: list[0]!,
     recommendationId: rec.recommendation_id,
@@ -311,7 +303,7 @@ export async function resolveDailyOutfit(input: {
   });
   built.planned = false;
   built.planNote = null;
-  built.dismissedPlanKey = preservedDismissedKey;
+  built.dismissedPlanKey = cached?.dismissedPlanKey ?? null;
 
   if (built.pieces.length === 0) {
     return {
