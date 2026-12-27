@@ -48,7 +48,9 @@ export function buildDailyOutfitFromPlan(input: {
   for (const piece of input.plan.pieces) {
     if (piece.source === 'closet') {
       const garment = input.wardrobeById.get(piece.id);
-      if (!garment) {
+      if (!garment || garment.trashed_at) {
+        // Worn days stay visible; pieces that are gone are left out.
+        if (input.plan.status === 'worn') continue;
         return { ok: false, reason: 'missing_closet_piece' };
       }
       hydratedPieces.push({
@@ -89,6 +91,9 @@ export function buildDailyOutfitFromPlan(input: {
     dismissedPlanKey: null,
   };
 
+  if (input.plan.status === 'worn' && hydratedPieces.length !== input.plan.pieces.length) {
+    outfit.wornPiecesKey = piecesKey(input.plan.pieces);
+  }
   return { ok: true, outfit, chip };
 }
 

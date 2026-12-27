@@ -36,7 +36,8 @@ export async function syncDailyFlags(userId: string): Promise<void> {
       fetchDay(userId, before.dateKey),
       isOutfitSaved(userId, before.pieces),
     ]);
-    const worn = day?.status === 'worn' && piecesKey(day.pieces) === key;
+    const wornKey = before.wornPiecesKey ?? key;
+    const worn = day?.status === 'worn' && piecesKey(day.pieces) === wornKey;
 
     // The outfit may have been shuffled or swapped while we were asking.
     const current = await loadCachedDailyOutfit(userId);

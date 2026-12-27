@@ -66,6 +66,7 @@ export async function fetchMonth(userId: string, month: Month): Promise<OutfitDa
     .from('outfit_days')
     .select('*')
     .eq('user_id', userId)
+    .eq('hidden', false)
     .gte('day', first)
     .lte('day', last)
     .order('day', { ascending: true });
@@ -82,6 +83,7 @@ export async function fetchDaysInRange(
     .from('outfit_days')
     .select('*')
     .eq('user_id', userId)
+    .eq('hidden', false)
     .gte('day', first)
     .lte('day', last)
     .order('day', { ascending: true });
@@ -94,6 +96,7 @@ export async function fetchDay(userId: string, day: DayKey): Promise<OutfitDay |
     .from('outfit_days')
     .select('*')
     .eq('user_id', userId)
+    .eq('hidden', false)
     .eq('day', day)
     .maybeSingle();
   if (error) throw error;
@@ -202,6 +205,7 @@ export async function fetchSavedOutfits(userId: string): Promise<SavedOutfit[]> 
     .from('saved_outfits')
     .select('*')
     .eq('user_id', userId)
+    .eq('hidden', false)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []).map(asSaved);
@@ -215,6 +219,7 @@ export async function isOutfitSaved(
     .from('saved_outfits')
     .select('id')
     .eq('user_id', userId)
+    .eq('hidden', false)
     .eq('pieces_key', piecesKey(pieces))
     .maybeSingle();
   if (error) throw error;

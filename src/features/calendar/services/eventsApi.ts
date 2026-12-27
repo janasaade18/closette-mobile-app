@@ -88,6 +88,7 @@ export async function fetchReminderDays(
       .from('outfit_days')
       .select('day')
       .eq('user_id', userId)
+      .eq('hidden', false)
       .gte('day', first)
       .lte('day', last),
   ]);

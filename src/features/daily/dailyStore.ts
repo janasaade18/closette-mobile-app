@@ -108,6 +108,7 @@ export async function loadCachedDailyOutfit(
       planNote: typeof parsed.planNote === 'string' ? parsed.planNote : null,
       dismissedPlanKey:
         typeof parsed.dismissedPlanKey === 'string' ? parsed.dismissedPlanKey : null,
+      ...(typeof parsed.wornPiecesKey === 'string' ? { wornPiecesKey: parsed.wornPiecesKey } : {}),
     };
   } catch {
     return null;
@@ -203,6 +204,30 @@ export async function clearDailyOutfitsWithItem(userId: string, garmentId: strin
 
   const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
   if (failed) throw failed.reason;
+}
+
+/** Restored items can be saved in daily outfits again. */
+const garmentRestoreListeners = new Map<string, Set<() => void>>();
+
+export function subscribeRestoredGarments(userId: string, listener: () => void): () => void {
+  let set = garmentRestoreListeners.get(userId);
+  if (!set) {
+    set = new Set();
+    garmentRestoreListeners.set(userId, set);
+  }
+  set.add(listener);
+  return () => {
+    set?.delete(listener);
+    if (set && set.size === 0) garmentRestoreListeners.delete(userId);
+  };
+}
+
+export function allowRestoredGarments(userId: string, garmentIds: readonly string[]) {
+  const deleted = deletedGarments.get(userId);
+  if (deleted) {
+    for (const id of garmentIds) deleted.delete(id);
+  }
+  for (const listener of garmentRestoreListeners.get(userId) ?? []) listener();
 }
 
 function cleanGarmentTitle(garment: ClosetGarment): string {
@@ -312,6 +337,7 @@ export async function replacePieceInDailyCache(
       ...current,
       pieces: sortDailyPieces(filtered),
       worn: false,
+      wornPiecesKey: undefined,
       saved: false,
       planned: false,
       planNote: null,
@@ -325,6 +351,7 @@ export async function replacePieceInDailyCache(
     ...current,
     pieces: sortDailyPieces(updatedPieces),
     worn: false,
+    wornPiecesKey: undefined,
     saved: false,
     planned: false,
     planNote: null,

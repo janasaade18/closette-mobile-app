@@ -35,6 +35,7 @@ import {
   saveCachedDailyOutfit,
   subscribeDailyOutfit,
   subscribeDeletedGarments,
+  subscribeRestoredGarments,
 } from './dailyStore';
 import { syncDailyFlags } from './dailySync';
 import {
@@ -258,6 +259,13 @@ export function useDailyOutfit(): UseDailyOutfitResult {
       setYesterdayOutfit((current) => (containsClosetGarment(current, garmentId) ? null : current));
     });
   }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    return subscribeRestoredGarments(userId, () => {
+      void load({ silent: true });
+    });
+  }, [userId, load]);
 
   // Reload automatically when the app returns to foreground on a new local date.
   useEffect(() => {
@@ -539,7 +547,9 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         const today = localDateKey();
         const next = { ...shown, dateKey: today, isYesterdayFallback: false };
         const existing = await fetchDay(id, today);
-        const same = existing && piecesKey(existing.pieces) === piecesKey(shown.pieces);
+        const shownKey =
+          shown.worn && shown.wornPiecesKey ? shown.wornPiecesKey : piecesKey(shown.pieces);
+        const same = existing && piecesKey(existing.pieces) === shownKey;
 
         if (shown.worn && shown.dateKey === today) {
           if (same && existing.status === 'worn') await undoWorn(id, existing);

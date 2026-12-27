@@ -24,6 +24,7 @@ jest.mock('@/lib/supabase', () => ({
 
 jest.mock('@/features/closet/services/closetApi', () => ({
   deleteClosetGarment: jest.fn(),
+  trashItems: jest.fn(),
   garmentDisplayName: () => 'T-shirt',
   garmentColorName: () => 'White',
 }));
@@ -50,6 +51,7 @@ import type { ClosetteUserProfile } from '@/features/auth/types';
 import { fetchUserProfile } from '@/features/auth/userProfile';
 import {
   registerCalendarRefresh,
+  registerClosetRefresh,
   registerSavedOutfitsRefresh,
 } from '@/features/calendar/outfitRefresh';
 import {
@@ -63,7 +65,7 @@ import type { DailyOutfitData } from '@/features/daily/types';
 import { syncEventReminders } from '@/features/notifications/eventReminders';
 
 import { confirmAndDeleteItem, deleteItemMessage } from '../deleteItem';
-import { deleteClosetGarment } from '../services/closetApi';
+import { deleteClosetGarment, trashItems } from '../services/closetApi';
 import type { ClosetGarment } from '../types';
 
 type Button = { text: string; onPress?: () => void };
@@ -71,15 +73,16 @@ type Button = { text: string; onPress?: () => void };
 const user = { id: 'user-1' };
 const profile = { id: 'user-1', event_reminders_enabled: true } as unknown as ClosetteUserProfile;
 const garment = { id: 'g-1', category: 'tops', subcategory: 't-shirt' } as ClosetGarment;
-const normal = 'T-shirt will be deleted from your wardrobe.';
+const normal = 'You can restore it for 10 days.';
 
-const mockDelete = deleteClosetGarment as jest.Mock;
+const mockDelete = trashItems as jest.Mock;
 const mockSync = syncEventReminders as jest.Mock;
+const reloadCloset = jest.fn(async () => undefined);
 const reloadSaved = jest.fn(async () => undefined);
 const refreshCalendar = jest.fn(async () => undefined);
 const deletedListener = jest.fn();
 let cleanups: (() => void)[] = [];
-let answer: 'Delete' | 'Cancel' = 'Delete';
+let answer: 'Move to Trash' | 'Cancel' = 'Move to Trash';
 
 function usage(saved_count: number, planned_count: number, worn_count: number) {
   mockRpc.mockResolvedValue({ data: { saved_count, planned_count, worn_count }, error: null });
@@ -111,13 +114,14 @@ async function seed(todayIds: string[], yesterdayIds: string[]) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockStorage.clear();
-  answer = 'Delete';
+  answer = 'Move to Trash';
   usage(0, 0, 0);
   mockDelete.mockResolvedValue({ deleted: true });
   mockAlert.mockImplementation((_title: string, _message: string, buttons?: Button[]) => {
     buttons?.find((button) => button.text === answer)?.onPress?.();
   });
   cleanups = [
+    registerClosetRefresh(user.id, reloadCloset),
     registerSavedOutfitsRefresh(user.id, reloadSaved),
     registerCalendarRefresh(user.id, refreshCalendar),
     subscribeDeletedGarments(user.id, deletedListener),
@@ -130,20 +134,16 @@ afterEach(() => {
 
 describe('delete item message', () => {
   it.each([
-    [2, 0, 0, '2 saved outfits use this item. They will be removed too.'],
-    [1, 0, 0, '1 saved outfit uses this item. It will be removed too.'],
-    [0, 1, 0, '1 planned day uses this item. It will be removed too.'],
-    [0, 3, 0, '3 planned days use this item. They will be removed too.'],
-    [2, 1, 0, '2 saved outfits and 1 planned day use this item. They will be removed too.'],
-    [1, 2, 0, '1 saved outfit and 2 planned days use this item. They will be removed too.'],
-    [0, 0, 3, `${normal} It will also be taken out of 3 worn days.`],
-    [0, 0, 1, `${normal} It will also be taken out of 1 worn day.`],
-    [
-      2,
-      1,
-      3,
-      '2 saved outfits and 1 planned day use this item. They will be removed too. It will also be taken out of 3 worn days.',
-    ],
+    [2, 0, 0, `${normal} 2 saved outfits will be hidden until you restore it.`],
+    [1, 0, 0, `${normal} 1 saved outfit will be hidden until you restore it.`],
+    [0, 1, 0, `${normal} 1 planned day will be hidden until you restore it.`],
+    [0, 3, 0, `${normal} 3 planned days will be hidden until you restore it.`],
+    [1, 1, 0, `${normal} 1 saved outfit and 1 planned day will be hidden until you restore it.`],
+    [2, 1, 0, `${normal} 2 saved outfits and 1 planned day will be hidden until you restore it.`],
+    [1, 2, 0, `${normal} 1 saved outfit and 2 planned days will be hidden until you restore it.`],
+    [0, 0, 3, normal],
+    [0, 0, 1, normal],
+    [2, 1, 3, `${normal} 2 saved outfits and 1 planned day will be hidden until you restore it.`],
     [0, 0, 0, normal],
   ])('saved %i, planned %i, worn %i', (saved, planned, worn, expected) => {
     expect(
@@ -157,8 +157,8 @@ describe('delete item message', () => {
     await expect(confirmAndDeleteItem(garment, user, { profile })).resolves.toBe(false);
     expect(mockRpc).toHaveBeenCalledWith('garment_outfit_usage', { p_garment: 'g-1' });
     expect(mockAlert).toHaveBeenCalledWith(
-      'Remove from closet?',
-      '2 saved outfits and 1 planned day use this item. They will be removed too.',
+      'Move to Trash?',
+      `${normal} 2 saved outfits and 1 planned day will be hidden until you restore it.`,
       expect.any(Array),
       expect.any(Object),
     );
@@ -182,16 +182,17 @@ describe('delete item message', () => {
 });
 
 describe('confirmAndDeleteItem', () => {
-  it('shows the error and changes nothing locally when deletion fails', async () => {
+  it('shows the error and changes nothing locally when moving to Trash fails offline', async () => {
     await seed(['g-1', 'g-2'], ['g-1']);
     const before = new Map(mockStorage);
     jest.clearAllMocks();
-    mockDelete.mockRejectedValue(new Error('Delete failed'));
+    mockDelete.mockRejectedValue(new Error('Network request failed'));
     const onDeleted = jest.fn();
 
     await expect(confirmAndDeleteItem(garment, user, { profile, onDeleted })).resolves.toBe(false);
 
-    expect(mockAlert).toHaveBeenLastCalledWith('Could not delete', 'Delete failed');
+    expect(mockAlert).toHaveBeenLastCalledWith('Could not move to Trash', 'Network request failed');
+    expect(reloadCloset).not.toHaveBeenCalled();
     expect(reloadSaved).not.toHaveBeenCalled();
     expect(refreshCalendar).not.toHaveBeenCalled();
     expect(mockSync).not.toHaveBeenCalled();
@@ -210,8 +211,10 @@ describe('confirmAndDeleteItem', () => {
 
     await expect(confirmAndDeleteItem(garment, user, { profile, onDeleted })).resolves.toBe(true);
 
-    expect(mockDelete).toHaveBeenCalledWith('g-1', 'user-1');
+    expect(mockDelete).toHaveBeenCalledWith(['g-1']);
+    expect(deleteClosetGarment).not.toHaveBeenCalled();
     expect(onDeleted).toHaveBeenCalledTimes(1);
+    expect(reloadCloset).toHaveBeenCalledTimes(1);
     expect(reloadSaved).toHaveBeenCalledTimes(1);
     expect(refreshCalendar).toHaveBeenCalledTimes(1);
     expect(mockSync).toHaveBeenCalledWith('user-1', profile);

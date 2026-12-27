@@ -93,6 +93,8 @@ export type DailyOutfitData = {
   planNote?: string | null;
   dismissedPlanKey?: string | null;
   isYesterdayFallback?: boolean;
+  /** Original key of a worn outfit whose trashed pieces are hidden. */
+  wornPiecesKey?: string;
 };
 
 export type DailyOutfitStatus =
