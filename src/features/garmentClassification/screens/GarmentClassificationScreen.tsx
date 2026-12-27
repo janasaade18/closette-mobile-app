@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  BackHandler,
   Image,
   Pressable,
   ScrollView,
@@ -322,6 +323,29 @@ export default function GarmentClassificationScreen({
     }
   };
 
+  /** Asks first when a photo hasn't been saved yet. */
+  const leave = () => {
+    if (savingNow.current) return;
+    if (!imageUri) {
+      onBack?.();
+      return;
+    }
+    Alert.alert('Leave without saving?', 'This piece isn’t in your closet yet.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: () => onBack?.() },
+    ]);
+  };
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      leaveRef.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
+
   const analyzeGarment = async () => {
     if (!imageUri) {
       return;
@@ -484,7 +508,7 @@ export default function GarmentClassificationScreen({
     <View style={[styles.room, { paddingTop: Math.max(insets.top, 24) }]}>
       <TopBar
         title="Add a piece"
-        onBack={onBack}
+        onBack={leave}
         close
         right={
           imageUri ? (

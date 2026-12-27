@@ -18,6 +18,7 @@ import { authErrorMessage } from '@/features/auth/userProfile';
 import { OutfitSheet } from '@/features/calendar/components/SheetKit';
 import { ReceiptSheet } from '@/features/orders/components/ReceiptSheet';
 import {
+  canReportProblem,
   cancelMyOrder,
   fetchMyOrders,
   fetchMyPayments,
@@ -214,8 +215,7 @@ export default function OrderHistoryScreen() {
           visible.map((order) => {
             const pill = STATUS_STYLE[order.status];
             const at = STEPS.indexOf(order.status);
-            const canReport =
-              order.status === 'delivered' && order.paymentStatus === 'paid' && order.problemStatus !== 'open';
+            const canReport = canReportProblem(order);
             const hasReceipt = Boolean(order.checkoutId && receipts.has(order.checkoutId));
             const canCancel = Boolean(
               refundAction(order, 'shopper') ||

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
@@ -50,9 +50,31 @@ const authStorage = {
   },
 };
 
+/** Where supabase-js keeps the session on this phone. This is its default name. */
+const SESSION_KEY = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+
+/**
+ * The saved session, even when it has expired. Without internet it can't be
+ * renewed, and supabase-js then says nobody is signed in.
+ */
+export async function readSavedSession(): Promise<Session | null> {
+  try {
+    const saved = JSON.parse((await authStorage.getItem(SESSION_KEY)) ?? 'null') as Session | null;
+    return saved?.refresh_token && saved.user?.id ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Signs out on this phone only, for when the server can't be reached. */
+export async function forgetSavedSession(): Promise<void> {
+  await authStorage.removeItem(SESSION_KEY);
+}
+
 export const supabase = createClient<Database>(url, anonKey, {
   auth: {
     storage: authStorage,
+    storageKey: SESSION_KEY,
     autoRefreshToken: !isServer,
     persistSession: !isServer,
     detectSessionInUrl: false,

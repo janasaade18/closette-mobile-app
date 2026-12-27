@@ -42,12 +42,7 @@ import {
   PRODUCT_CATEGORIES,
   type CatalogProduct,
 } from '@/features/catalog/types';
-import { validateSaleInput } from '@/features/catalog/sale';
-
-function toDateInput(iso: string | null | undefined): string {
-  if (!iso) return '';
-  return iso.slice(0, 10);
-}
+import { saleDay, validateSaleInput } from '@/features/catalog/sale';
 
 function pickPhoto(): Promise<string | null> {
   if (Platform.OS === 'web') {
@@ -130,8 +125,8 @@ export default function ProductFormScreen() {
           setDescription(product.description ?? '');
           setPrice(product.price == null ? '' : String(product.price));
           setSalePrice(product.salePrice == null ? '' : String(product.salePrice));
-          setSaleStartsAt(toDateInput(product.saleStartsAt));
-          setSaleEndsAt(toDateInput(product.saleEndsAt));
+          setSaleStartsAt(saleDay(product.saleStartsAt));
+          setSaleEndsAt(saleDay(product.saleEndsAt));
           setCategory(product.category);
           setSubcategory(product.subcategory ?? '');
           setPrimaryColor(product.primaryColor ?? '');

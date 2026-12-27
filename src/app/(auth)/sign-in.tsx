@@ -8,6 +8,9 @@ export default function SignInRoute() {
     <SignInScreen
       onComplete={(nextRoute) => router.replace(nextRoute as Href)}
       onSignUp={() => router.replace('/sign-up')}
+      onConfirmEmail={(email) =>
+        router.push({ pathname: '/sign-up', params: { confirm: email } } as Href)
+      }
       onForgotPassword={(email) =>
         router.push({
           pathname: '/forgot-password',

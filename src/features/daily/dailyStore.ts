@@ -24,6 +24,35 @@ import {
   type DailyPieceSlot,
 } from './types';
 
+/** Added to the key of a turned-down outfit that was already worn today. */
+const WORN_MARK = 'worn';
+
+/**
+ * What to remember when today's outfit is swapped for another, so reopening
+ * Home doesn't bring the planned or worn one back.
+ */
+export function dismissedKeyFor(outfit: DailyOutfitData | null | undefined): string | null {
+  if (!outfit) return null;
+  if (outfit.worn) return `${outfit.wornPiecesKey ?? piecesKey(outfit.pieces)},${WORN_MARK}`;
+  if (outfit.planned) return piecesKey(outfit.pieces);
+  return outfit.dismissedPlanKey ?? null;
+}
+
+/** Was this day's outfit turned down since it was planned or worn? */
+export function isDismissed(
+  day: { status: string; pieces: readonly { id: string }[] } | null | undefined,
+  dismissedKey: string | null | undefined,
+): boolean {
+  if (!day?.pieces.length || !dismissedKey) return false;
+  const key = piecesKey(day.pieces);
+  return dismissedKey === (day.status === 'worn' ? `${key},${WORN_MARK}` : key);
+}
+
+/** True when the outfit that was turned down is the one worn today. */
+export function dismissedWorn(outfit: DailyOutfitData | null | undefined): boolean {
+  return Boolean(outfit?.dismissedPlanKey?.endsWith(`,${WORN_MARK}`));
+}
+
 type DailyListener = (outfit: DailyOutfitData | null) => void;
 
 const listenersByUser = new Map<string, Set<DailyListener>>();
@@ -321,9 +350,7 @@ export async function replacePieceInDailyCache(
     return piece;
   });
 
-  const nextDismissedPlanKey = current.planned
-    ? piecesKey(current.pieces)
-    : (current.dismissedPlanKey ?? null);
+  const nextDismissedPlanKey = dismissedKeyFor(current);
 
   if (!replaced) {
     // If swapping into a dress, clear top and bottom; if swapping top/bottom, clear dress.
@@ -369,9 +396,7 @@ export async function replaceOutfitInDailyCache(
   const dismissedPlanKey =
     nextOutfit.dismissedPlanKey !== undefined
       ? nextOutfit.dismissedPlanKey
-      : current?.planned
-        ? piecesKey(current.pieces)
-        : (current?.dismissedPlanKey ?? null);
+      : dismissedKeyFor(current);
   const normalized: DailyOutfitData = {
     ...nextOutfit,
     dateKey: localDateKey(),

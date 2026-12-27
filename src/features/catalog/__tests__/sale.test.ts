@@ -4,6 +4,7 @@ import {
   effectivePrice,
   isOnSale,
   isSaleScheduled,
+  saleDay,
   validateSaleInput,
 } from '@/features/catalog/sale';
 
@@ -69,5 +70,26 @@ describe('sale helpers', () => {
     if (valid.ok) {
       expect(valid.salePrice).toBe(80);
     }
+  });
+
+  it('runs whole days on the brand’s own clock', () => {
+    const sale = validateSaleInput({
+      regularPrice: 100,
+      salePriceText: '80',
+      saleStartsAtText: '2026-12-20',
+      saleEndsAtText: '2026-12-20',
+    });
+    if (!sale.ok) throw new Error(sale.error);
+    expect(new Date(sale.saleStartsAt!).getTime()).toBe(new Date(2026, 11, 20).getTime());
+    expect(new Date(sale.saleEndsAt!).getTime()).toBe(new Date(2026, 11, 21).getTime() - 1);
+    // Opening the product again shows the same days.
+    expect(saleDay(sale.saleStartsAt)).toBe('2026-12-20');
+    expect(saleDay(sale.saleEndsAt)).toBe('2026-12-20');
+  });
+
+  it('still shows the right days for sales saved before', () => {
+    expect(saleDay('2026-12-20T00:00:00.000Z')).toBe('2026-12-20');
+    expect(saleDay('2026-12-25T23:59:59.999Z')).toBe('2026-12-25');
+    expect(saleDay(null)).toBe('');
   });
 });

@@ -321,8 +321,8 @@ export default function ProfileSettingsScreen() {
         <View style={styles.group}>
           <SectionTitle title="Your things" />
           <Drawer
-            title="Style and fit"
-            subtitle="Vibes, sizes, occasions"
+            title="You and your style"
+            subtitle="Name, vibes, sizes, occasions"
             icon={Icons.hanger}
             onPress={() => router.push('/style-and-fit')}
           />

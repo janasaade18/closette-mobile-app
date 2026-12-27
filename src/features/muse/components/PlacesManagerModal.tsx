@@ -19,6 +19,7 @@ import {
   createUserPlace,
   deleteUserPlace,
   ensureDetectedPlace,
+  forgetHomePlace,
   listUserPlaces,
   placeChipLabel,
   setActivePlace,
@@ -37,6 +38,8 @@ type Props = {
   onClose: () => void;
   /** Called after activate / create / edit / detect so parent can refresh weather. */
   onActivePlace: (place: UserPlace) => void;
+  /** The last place was deleted. */
+  onNoPlaces: () => void;
 };
 
 export function PlacesManagerModal({
@@ -44,6 +47,7 @@ export function PlacesManagerModal({
   userId,
   onClose,
   onActivePlace,
+  onNoPlaces,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [places, setPlaces] = useState<UserPlace[]>([]);
@@ -142,6 +146,9 @@ export function PlacesManagerModal({
                   const activated = await setActivePlace(userId, next[0].id);
                   onActivePlace(activated);
                   setPlaces(await listUserPlaces(userId));
+                } else if (!next.length) {
+                  await forgetHomePlace(userId);
+                  onNoPlaces();
                 }
               } catch (error) {
                 Alert.alert('Places', authErrorMessage(error));

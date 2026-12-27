@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +18,7 @@ import {
 import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { tryOnParams } from '@/features/calendar/outfits';
 import { tellMuse } from '@/features/calendar/placeOutfit';
 import { saveOutfit, unsaveOutfit } from '@/features/calendar/services/outfitsApi';
 import {
@@ -27,9 +28,11 @@ import {
 import type { ClosetGarment } from '@/features/closet/types';
 import { OutfitBoard } from '@/features/daily/components/OutfitBoard';
 import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
-import { buildDailyOutfitFromMuse } from '@/features/daily/dailyStore';
+import { buildDailyOutfitFromMuse, localDateKey } from '@/features/daily/dailyStore';
+import { buildRecentOutfits } from '@/features/daily/recentOutfits';
 import { MarketplaceProductTile } from '@/features/muse/components/MarketplaceProductTile';
 import { catalogProductById, fetchMuseMarketplaceProducts } from '@/features/catalog/api';
+import { effectivePrice } from '@/features/catalog/sale';
 import type { CatalogProduct } from '@/features/catalog/types';
 import { logProductEventsBatch } from '@/features/shop/productEvents';
 import {
@@ -46,11 +49,10 @@ import {
   type MuseTravelPackResponse,
   type MuseWeather,
 } from '@/features/muse/services/museApi';
-import { outfitBoardPieces } from '@/features/muse/utils/outfitBoard';
+import { outfitBoardPieces, withShopPieces } from '@/features/muse/utils/outfitBoard';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
 import type { UserPlace } from '@/features/muse/services/userPlaces';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
-import { encodePiece } from '@/features/tryon/slots';
 import { useTodayWeather } from '@/features/weather/useTodayWeather';
 import { weatherIcon } from '@/features/weather/weatherIcon';
 
@@ -105,7 +107,7 @@ function resolveMarketProduct(item: MuseMarketplaceItem) {
       id: fromCatalog.id,
       name: fromCatalog.name,
       brand: fromCatalog.brandName,
-      price: fromCatalog.price ?? 0,
+      price: effectivePrice(fromCatalog) ?? 0,
       currency: 'USD',
       category: fromCatalog.category ?? undefined,
       image_url: fromCatalog.imageUrl,
@@ -129,6 +131,15 @@ function resolveMarketProduct(item: MuseMarketplaceItem) {
 }
 
 type MuseMode = 'outfits' | 'travel';
+
+/** Looks stay on screen this long, so the weather in them is still right. */
+const LOOKS_STAY_MS = 30 * 60_000;
+
+const closetKey = (rows: ClosetGarment[]) =>
+  rows
+    .map((garment) => garment.id)
+    .sort()
+    .join(',');
 
 const WEEK = [0, 1, 2, 3, 4, 5, 6];
 
@@ -176,7 +187,26 @@ export default function MuseScreen() {
   const occasionLabel =
     OCCASIONS.find((entry) => entry.value === occasion)?.label ?? 'Casual';
 
+  /** Only the newest request may change the screen. */
+  const requestRef = useRef(0);
+  /** What the looks on screen were made from, to tell whether they still hold. */
+  const loadedRef = useRef<{ key: string; closet: string; at: number } | null>(null);
+  const loadKey = [
+    user?.id,
+    localDateKey(),
+    occasion,
+    mode,
+    marketplaceOn,
+    profile?.location,
+    profile?.weather_aware,
+    profile?.gender,
+    profile?.preferred_styles?.join('|'),
+    profile?.preferred_colors?.join('|'),
+  ].join('~');
+
   const loadRecommendations = useCallback(async () => {
+    const request = ++requestRef.current;
+    const isNewest = () => request === requestRef.current;
     if (!user?.id) {
       setGarments([]);
       setResult(null);
@@ -189,6 +219,7 @@ export default function MuseScreen() {
     try {
       setError(null);
       const todayWx = await refreshWeather({ includeForecast: true });
+      if (!isNewest()) return;
       const activeWeather = todayWx.weather;
       const forecastDays = todayWx.forecastDays;
       if (todayWx.error) {
@@ -196,7 +227,9 @@ export default function MuseScreen() {
       }
 
       const rows = await fetchClosetGarments(user.id);
+      if (!isNewest()) return;
       setGarments(rows);
+      const loaded = { key: loadKey, closet: closetKey(rows), at: Date.now() };
 
       if (rows.length === 0) {
         setResult({
@@ -209,13 +242,13 @@ export default function MuseScreen() {
         });
         setTravel(null);
         setSelectedOutfitId(null);
+        loadedRef.current = loaded;
         return;
       }
 
       const marketplace = marketplaceOn
         ? {
             enabled: true,
-            budget_max: 280,
             include_mixed: true,
             max_products: 36,
           }
@@ -236,6 +269,7 @@ export default function MuseScreen() {
             : undefined,
           profile,
         });
+        if (!isNewest()) return;
         setTravel(packed);
         setResult(null);
         setSelectedOutfitId(null);
@@ -253,11 +287,13 @@ export default function MuseScreen() {
           weather: activeWeather,
           limit: 6,
           profile,
+          recentOutfits: await buildRecentOutfits({ userId: user.id }),
           marketplace,
           marketplaceProducts: marketplaceOn
             ? await fetchMuseMarketplaceProducts()
             : undefined,
         });
+        if (!isNewest()) return;
         setResult(next);
         setTravel(null);
         setSelectedOutfitId(next.recommendations[0]?.outfit_id ?? null);
@@ -273,40 +309,45 @@ export default function MuseScreen() {
       }
       setIsSaved(false);
       setIsLiked(false);
+      // Without the weather the looks are a guess: ask again next time.
+      loadedRef.current = todayWx.error ? null : loaded;
     } catch (err) {
+      if (!isNewest()) return;
+      loadedRef.current = null;
       setError(authErrorMessage(err));
       setResult(null);
       setTravel(null);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (isNewest()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
     // Depend on stable profile fields only — a new profile object each render
     // would retrigger Muse forever and look like an endless "Asking Muse…".
-  }, [
-    user?.id,
-    occasion,
-    refreshWeather,
-    profile?.location,
-    profile?.gender,
-    profile?.preferred_styles?.join('|'),
-    profile?.preferred_colors?.join('|'),
-    mode,
-    marketplaceOn,
-  ]);
+  }, [loadKey, refreshWeather]);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      setLoading(true);
       void (async () => {
+        // Coming back to the same looks: keep them, unless the closet changed.
+        const loaded = loadedRef.current;
+        if (user?.id && loaded?.key === loadKey && Date.now() - loaded.at < LOOKS_STAY_MS) {
+          // Drop a request for looks that are no longer the chosen ones.
+          requestRef.current += 1;
+          setLoading(false);
+          setRefreshing(false);
+          const rows = await fetchClosetGarments(user.id).catch(() => null);
+          if (cancelled || !rows || closetKey(rows) === loaded.closet) return;
+        }
+        setLoading(true);
         await loadRecommendations();
-        if (cancelled) return;
       })();
       return () => {
         cancelled = true;
       };
-    }, [loadRecommendations]),
+    }, [loadKey, loadRecommendations, user?.id]),
   );
 
   const featured = useMemo(() => {
@@ -454,12 +495,15 @@ export default function MuseScreen() {
     try {
       if (action === 'save') {
         // Muse only learns from a save; My Closet is where the user finds it.
-        const { pieces } = buildDailyOutfitFromMuse({
-          outfit: featured,
-          recommendationId: result.recommendation_id,
-          wardrobeById: garmentById,
-          occasion,
-        });
+        const { pieces } = withShopPieces(
+          buildDailyOutfitFromMuse({
+            outfit: featured,
+            recommendationId: result.recommendation_id,
+            wardrobeById: garmentById,
+            occasion,
+          }),
+          featured,
+        );
         if (isSaved) {
           await unsaveOutfit(user.id, pieces);
           setIsSaved(false);
@@ -526,19 +570,7 @@ export default function MuseScreen() {
   };
 
   const tryOn = () => {
-    const slotByRole: Record<string, 'top' | 'bottom' | 'dress' | 'outer'> = {
-      top: 'top',
-      bottom: 'bottom',
-      one_piece: 'dress',
-      outerwear: 'outer',
-    };
-    const outfitParams: Record<string, string> = {};
-    for (const piece of featuredPieces) {
-      const slot = slotByRole[piece.role];
-      if (slot && !outfitParams[slot]) {
-        outfitParams[slot] = encodePiece({ source: piece.source, id: piece.id });
-      }
-    }
+    const outfitParams = tryOnParams(boardPieces);
     if (Object.keys(outfitParams).length) {
       router.push({ pathname: '/see-it-on-me', params: outfitParams });
       return;
@@ -858,6 +890,10 @@ export default function MuseScreen() {
           userId={user.id}
           onClose={() => setPlacesManagerOpen(false)}
           onActivePlace={applyActivePlace}
+          onNoPlaces={() => {
+            setRefreshing(true);
+            void loadRecommendations();
+          }}
         />
       ) : null}
     </SafeAreaView>

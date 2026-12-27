@@ -106,10 +106,11 @@ export async function loadMuseMessages(
     .from('muse_chat_messages')
     .select('id, role, content, payload, created_at')
     .eq('thread_id', threadId)
-    .order('created_at', { ascending: true })
+    // The newest ones. A long chat has more than one page.
+    .order('created_at', { ascending: false })
     .limit(200);
   if (error) throw error;
-  return (data ?? []).map((row) => ({
+  return (data ?? []).reverse().map((row) => ({
     id: row.id,
     role: row.role as MuseStoredMessage['role'],
     content: row.content ?? '',

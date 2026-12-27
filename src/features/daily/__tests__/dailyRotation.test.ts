@@ -36,7 +36,7 @@ import {
   resolveDailyOutfit,
   restoreTodayPlan,
 } from '../dailyLoader';
-import { saveCachedDailyOutfit } from '../dailyStore';
+import { dismissedKeyFor, saveCachedDailyOutfit } from '../dailyStore';
 import { fetchDailyOutfitForOccasion, OCCASION_CHIPS } from '../occasion';
 import {
   buildRecentOutfits,
@@ -158,6 +158,36 @@ describe('DAILY-2 load order & planned outfit', () => {
       expect(result.chip.id).toBe('work');
       expect(result.outfit.pieces.map((p) => p.id)).toEqual(['g-top', 'g-bottom']);
     }
+  });
+
+  it('keeps a new look after the worn one was swapped for it', async () => {
+    const wardrobe = [makeGarment('g-top'), makeGarment('g-bottom', 'bottoms', 'jeans'), makeGarment('g-new')];
+    const worn = makePlan({ status: 'worn', wasPlanned: false });
+    const open = () =>
+      resolveDailyOutfit({
+        userId: 'u1',
+        wardrobe,
+        weather: {},
+        profile: null,
+        date: TODAY,
+        deps: { fetchDay: async () => worn, isOutfitSaved: async () => false, recommend: jest.fn() },
+      });
+
+    const first = await open();
+    if (first.status !== 'ready') throw new Error(first.status);
+    expect(first.outfit.worn).toBe(true);
+
+    // Shuffle: another look is shown instead.
+    await saveCachedDailyOutfit('u1', {
+      ...first.outfit,
+      pieces: [makePiece('g-new', 'top')],
+      worn: false,
+      dismissedPlanKey: dismissedKeyFor(first.outfit),
+    });
+    const second = await open();
+    if (second.status !== 'ready') throw new Error(second.status);
+    expect(second.outfit.pieces.map((piece) => piece.id)).toEqual(['g-new']);
+    expect(second.outfit.worn).toBe(false);
   });
 
   it('uses saved daily outfit when no plan exists without calling Muse', async () => {

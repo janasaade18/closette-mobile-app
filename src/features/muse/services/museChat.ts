@@ -10,6 +10,7 @@ import {
   toMuseProducts,
 } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
+import { localDateKey } from '@/features/calendar/dates';
 import { authHeader } from '@/lib/authHeader';
 import { nestDevBaseUrl } from '@/lib/devHost';
 
@@ -154,6 +155,15 @@ function asChatContext(value: unknown, fallback: ChatContext): ChatContext {
   };
 }
 
+const MAX_CHAT_PRODUCTS = 300;
+let chatCatalog: CatalogProduct[] = [];
+
+/** Loads the shop for chat. Called when a chat opens, so the first answer has it. */
+export async function loadChatCatalog(): Promise<CatalogProduct[]> {
+  chatCatalog = await fetchActiveCatalog();
+  return chatCatalog;
+}
+
 /** Muse stylist agent via Nest POST /muse/chat (Gemini tool calling → Muse engine). */
 export async function replyToMuseChat(input: {
   text: string;
@@ -169,14 +179,15 @@ export async function replyToMuseChat(input: {
   const text = input.text.trim();
   const headers = await authHeader('Sign in to chat with Muse.');
 
-  // Catalog for Muse marketplace tool — non-blocking if catalog is slow.
+  // On a slow connection, use the shop as it was loaded earlier in this chat.
   const products = await Promise.race([
-    fetchActiveCatalog().catch(() => [] as CatalogProduct[]),
+    loadChatCatalog().catch(() => chatCatalog),
     new Promise<CatalogProduct[]>((resolve) =>
-      setTimeout(() => resolve([]), 2500),
+      setTimeout(() => resolve(chatCatalog), chatCatalog.length ? 2500 : 8000),
     ),
   ]);
-  const catalog = toMuseProducts(products).slice(0, 48);
+  // Muse itself picks the ones that suit this person and the weather.
+  const catalog = toMuseProducts(products).slice(0, MAX_CHAT_PRODUCTS);
 
   // Turned off in Settings: Muse gets no city unless the message names one.
   const homeCity = input.profile?.weather_aware === false ? null : input.profile?.location;
@@ -205,6 +216,8 @@ export async function replyToMuseChat(input: {
             undefined,
           latitude: input.context.latitude,
           longitude: input.context.longitude,
+          // So Muse can work out "Saturday evening".
+          today: localDateKey(),
         },
         marketplaceProducts: catalog,
         location:

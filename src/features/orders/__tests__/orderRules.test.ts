@@ -1,4 +1,4 @@
-import { adminCanMoveOrder, brandCanMoveOrder, refundAction } from '../ordersApi';
+import { adminCanMoveOrder, brandCanMoveOrder, canReportProblem, refundAction } from '../ordersApi';
 import type { PaymentStatus, ProductOrderStatus } from '@/lib/database.types';
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -32,5 +32,15 @@ describe('order rules', () => {
     expect(refundAction(order('returned', 'refund_failed'), 'admin')).toBe('return');
     expect(refundAction(order('returned', 'refunded'), 'admin')).toBeNull();
     expect(refundAction(order('pending', 'before_payments'), 'shopper')).toBeNull();
+  });
+
+  it('a shopper can report an order that shipped but never arrived', () => {
+    const report = (status: ProductOrderStatus, payment: PaymentStatus = 'paid', problemStatus: 'open' | null = null) =>
+      canReportProblem({ ...order(status, payment), problemStatus });
+    expect(report('shipped')).toBe(true);
+    expect(report('delivered')).toBe(true);
+    expect(report('confirmed')).toBe(false);
+    expect(report('shipped', 'refunded')).toBe(false);
+    expect(report('shipped', 'paid', 'open')).toBe(false);
   });
 });

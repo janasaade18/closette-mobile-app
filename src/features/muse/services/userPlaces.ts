@@ -1,6 +1,9 @@
-import { supabase } from '@/lib/supabase';
-import { saveUserHomeLocation } from '@/features/auth/userProfile';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { supabase } from '@/lib/supabase';
+import { clearUserHomeLocation, saveUserHomeLocation } from '@/features/auth/userProfile';
+
+import { resolveAutoPlace } from './autoLocation';
 import { geocodeQueryCandidates, resolveLiveWeather } from './liveWeather';
 import { detectNetworkCountry } from './regionHint';
 
@@ -86,6 +89,13 @@ export async function getActivePlace(userId: string): Promise<UserPlace | null> 
   return data ? asPlace(data) : null;
 }
 
+const noPlacesKey = (userId: string) => `places:none:${userId}`;
+
+/** They deleted their last place, so don't look one up again until they add one. */
+async function wantsNoPlace(userId: string): Promise<boolean> {
+  return (await AsyncStorage.getItem(noPlacesKey(userId)).catch(() => null)) === '1';
+}
+
 async function clearActive(userId: string) {
   const { error } = await supabase
     .from('muse_user_places')
@@ -127,6 +137,12 @@ export async function deleteUserPlace(
   if (error) throw error;
 }
 
+/** After the last place is deleted: forget the city too, or it would come back. */
+export async function forgetHomePlace(userId: string): Promise<void> {
+  await AsyncStorage.setItem(noPlacesKey(userId), '1').catch(() => undefined);
+  await clearUserHomeLocation(userId);
+}
+
 export async function createUserPlace(input: {
   userId: string;
   name: string;
@@ -159,6 +175,7 @@ export async function createUserPlace(input: {
     queryName = resolved.queryName;
   }
 
+  await AsyncStorage.removeItem(noPlacesKey(input.userId)).catch(() => undefined);
   if (input.makeActive !== false) {
     await clearActive(input.userId);
   }
@@ -190,16 +207,37 @@ export async function createUserPlace(input: {
   return place;
 }
 
-/** @deprecated use createUserPlace */
-export async function upsertUserPlace(input: {
-  userId: string;
-  kind?: PlaceKind;
-  name: string;
-  latitude?: number | null;
-  longitude?: number | null;
-  makeActive?: boolean;
-}): Promise<UserPlace> {
-  return createUserPlace(input);
+/** Makes a city the active place. A city they already saved is used again, not added twice. */
+export async function cityToPlace(userId: string, city: string): Promise<UserPlace> {
+  const names = (value: string | null) => value?.split(',')[0]?.trim().toLowerCase() ?? '';
+  const wanted = names(city);
+  const saved = (await listUserPlaces(userId)).find((place) =>
+    [place.query_name, place.label, place.nickname].some((name) => names(name) === wanted),
+  );
+  if (saved) return saved.is_active ? saved : setActivePlace(userId, saved.id);
+  return createUserPlace({ userId, name: city, makeActive: true });
+}
+
+/** The active place. Without one, the profile's city or where the phone is. */
+export async function findActivePlace(
+  userId: string,
+  profileLocation?: string | null,
+): Promise<{ place: UserPlace | null; source: 'saved' | 'profile' | 'device' | 'ip' | null }> {
+  const saved = await getActivePlace(userId);
+  if (saved) return { place: saved, source: 'saved' };
+  if (await wantsNoPlace(userId)) return { place: null, source: null };
+  const auto = await resolveAutoPlace(profileLocation).catch(() => null);
+  if (!auto?.label) return { place: null, source: null };
+  const place = await (auto.latitude && auto.longitude
+    ? ensureDetectedPlace({
+        userId,
+        label: auto.label,
+        latitude: auto.latitude,
+        longitude: auto.longitude,
+      })
+    : cityToPlace(userId, auto.label)
+  ).catch(() => null);
+  return { place, source: auto.source };
 }
 
 export async function updateUserPlace(input: {

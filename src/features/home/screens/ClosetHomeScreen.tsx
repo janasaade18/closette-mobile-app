@@ -94,7 +94,7 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
   const handlePullRefresh = async () => {
     setRefreshing(true);
     try {
-      await daily.refresh({ forceNew: false });
+      await Promise.all([daily.refresh({ forceNew: false }), featured.reload()]);
     } finally {
       setRefreshing(false);
     }
@@ -348,6 +348,7 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
             setPlacesOpen(false);
             void daily.refresh({ forceNew: false });
           }}
+          onNoPlaces={() => void daily.refresh({ forceNew: false })}
         />
       ) : null}
     </SafeAreaView>

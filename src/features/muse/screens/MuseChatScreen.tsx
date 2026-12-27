@@ -35,6 +35,7 @@ import {
   authErrorMessage,
   saveUserHomeLocation,
 } from '@/features/auth/userProfile';
+import { localDateKey } from '@/features/calendar/dates';
 import { tellMuse } from '@/features/calendar/placeOutfit';
 import { saveOutfit } from '@/features/calendar/services/outfitsApi';
 import {
@@ -42,10 +43,11 @@ import {
 } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import { OutfitCollage } from '@/features/daily/components/OutfitCollage';
-import { outfitBoardPieces } from '@/features/muse/utils/outfitBoard';
+import { outfitBoardPieces, withShopPieces } from '@/features/muse/utils/outfitBoard';
 import {
   DEFAULT_CHAT_CONTEXT,
   MUSE_CHAT_STARTERS,
+  loadChatCatalog,
   replyToMuseChat,
   type ChatContext,
   type ChatOutfitPayload,
@@ -64,13 +66,11 @@ import {
   type MuseUserMemory,
 } from '@/features/muse/services/museChatStore';
 import { PlacesManagerModal } from '@/features/muse/components/PlacesManagerModal';
-import { resolveAutoPlace } from '@/features/muse/services/autoLocation';
 import { resolveLiveWeather } from '@/features/muse/services/liveWeather';
 import {
-  ensureDetectedPlace,
-  getActivePlace,
+  findActivePlace,
   placeChipLabel,
-  upsertUserPlace,
+  cityToPlace,
   type UserPlace,
 } from '@/features/muse/services/userPlaces';
 import { sendOutfitFeedback } from '@/features/muse/services/museApi';
@@ -81,6 +81,7 @@ import { SizeFitLabel } from '@/features/shop/components/SizeFitLabel';
 import { sizeFit, sortBySizeFit, type SizeFit } from '@/features/shop/sizeFit';
 import { isTryOnCategory } from '@/features/tryon/slots';
 import { logProductEventsBatch } from '@/features/shop/productEvents';
+import { effectivePrice } from '@/features/catalog/sale';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
 import {
   buildDailyOutfitFromMuse,
@@ -126,6 +127,23 @@ function weatherLabel(
     return base ? `${base}, ${short}` : short;
   }
   return base || 'Live weather';
+}
+
+/** A chat from history, with the weather and place of now. */
+function reopenedContext(thread: MuseChatThread, now: ChatContext): ChatContext {
+  const saved = thread.context as Partial<ChatContext>;
+  const fromToday = localDateKey(new Date(thread.updated_at)) === localDateKey();
+  return {
+    ...DEFAULT_CHAT_CONTEXT,
+    ...saved,
+    // "Today's look" from another day isn't today's look any more.
+    ...(fromToday ? {} : { dailyOutfit: undefined, startOutfitItemIds: undefined }),
+    weather: now.weather,
+    location: now.location,
+    locationQuery: now.locationQuery,
+    latitude: now.latitude,
+    longitude: now.longitude,
+  };
 }
 
 export default function MuseChatScreen() {
@@ -227,18 +245,21 @@ export default function MuseChatScreen() {
   messagesRef.current = messages;
   threadIdRef.current = threadId;
   memoryRef.current = memory;
+  // Read when the chat opens. Saving a new city must not start the chat again.
+  const profileLocationRef = useRef(profile?.location);
+  profileLocationRef.current = profile?.location;
 
   const ensureThread = useCallback(async () => {
     if (!user?.id) return null;
     if (threadIdRef.current) return threadIdRef.current;
     const created = await createMuseThread(user.id, {
-      title: 'Muse chat',
+      title: isDailyContext ? "Today's look" : 'Muse chat',
       context: contextRef.current,
     });
     threadIdRef.current = created.id;
     setThreadId(created.id);
     return created.id;
-  }, [user?.id]);
+  }, [user?.id, isDailyContext]);
 
   const askMuse = useCallback(
     async (
@@ -253,6 +274,9 @@ export default function MuseChatScreen() {
       }
 
       const closet = options?.wardrobeOverride ?? wardrobe;
+      const before = messagesRef.current;
+      // A chat is named after its first message.
+      const firstMessage = !before.some((entry) => entry.from === 'user');
       if (!options?.silentUser) {
         append([
           {
@@ -276,12 +300,12 @@ export default function MuseChatScreen() {
             content: prompt,
           }).catch(() => undefined);
           void touchMuseThread(activeThreadId, {
-            title: titleFromMessage(prompt),
+            title: firstMessage ? titleFromMessage(prompt) : undefined,
             context: contextRef.current,
           }).catch(() => undefined);
         }
 
-        const history = messagesRef.current
+        const history = before
           .filter((entry) => entry.text.trim())
           .slice(-20)
           .map((entry) => ({
@@ -318,11 +342,7 @@ export default function MuseChatScreen() {
             contextRef.current = next;
             return next;
           });
-          void upsertUserPlace({
-            userId: user.id,
-            name: city,
-            makeActive: true,
-          })
+          void cityToPlace(user.id, city)
             .then((place) => {
               setActivePlaceState(place);
               void refreshProfile();
@@ -402,37 +422,16 @@ export default function MuseChatScreen() {
       }
 
       setLoadingCloset(true);
+      void loadChatCatalog().catch(() => undefined);
       try {
         // Active place (home/work/uni) with coords → live weather.
         const weatherOff = profile?.weather_aware === false;
-        let placeRow = weatherOff
-          ? null
-          : ((await getActivePlace(user.id).catch(() => null)) ?? null);
-        let autoSource: 'profile' | 'device' | 'ip' | 'saved' | null = placeRow
-          ? 'saved'
-          : null;
-
-        if (!placeRow && !weatherOff) {
-          const auto = await resolveAutoPlace(profile?.location).catch(
-            () => null,
-          );
-          if (auto?.label && auto.latitude && auto.longitude) {
-            placeRow = await ensureDetectedPlace({
-              userId: user.id,
-              label: auto.label,
-              latitude: auto.latitude,
-              longitude: auto.longitude,
-            }).catch(() => null);
-            autoSource = auto.source;
-          } else if (auto?.label) {
-            placeRow = await upsertUserPlace({
-              userId: user.id,
-              name: auto.label,
-              makeActive: true,
-            }).catch(() => null);
-            autoSource = auto.source;
-          }
-        }
+        const { place: placeRow, source: autoSource } = weatherOff
+          ? { place: null, source: null }
+          : await findActivePlace(user.id, profileLocationRef.current).catch(() => ({
+              place: null,
+              source: null,
+            }));
 
         if (cancelled) return;
         setActivePlaceState(placeRow);
@@ -441,7 +440,7 @@ export default function MuseChatScreen() {
           ? null
           : placeRow?.query_name ||
             placeRow?.label ||
-            profile?.location?.trim() ||
+            profileLocationRef.current?.trim() ||
             null;
         const coords =
           placeRow?.latitude != null && placeRow?.longitude != null
@@ -522,13 +521,9 @@ export default function MuseChatScreen() {
           setContext(dailyContext);
           contextRef.current = dailyContext;
           setWardrobe(rows);
-          const created = await createMuseThread(user.id, {
-            title: "Today's look",
-            context: dailyContext,
-          });
-          if (cancelled) return;
-          setThreadId(created.id);
-          threadIdRef.current = created.id;
+          // The chat is saved with the first message, so opening it leaves nothing behind.
+          setThreadId(null);
+          threadIdRef.current = null;
           autoStarted.current = true;
           setMessages([
             {
@@ -547,12 +542,7 @@ export default function MuseChatScreen() {
           const stored = await loadMuseMessages(latest.id).catch(() => []);
           if (cancelled) return;
           // Always prefer fresh live weather over a stale saved "rain" chip.
-          const restoredContext = {
-            ...weatherBase,
-            ...(latest.context as Partial<ChatContext>),
-            weather: weatherBase.weather,
-            location: weatherBase.location,
-          };
+          const restoredContext = reopenedContext(latest, weatherBase);
           setContext(restoredContext);
           contextRef.current = restoredContext;
           setThreadId(latest.id);
@@ -599,13 +589,8 @@ export default function MuseChatScreen() {
         setContext(weatherBase);
         contextRef.current = weatherBase;
         setWardrobe(rows);
-        const created = await createMuseThread(user.id, {
-          title: 'Muse chat',
-          context: weatherBase,
-        });
-        if (cancelled) return;
-        setThreadId(created.id);
-        threadIdRef.current = created.id;
+        setThreadId(null);
+        threadIdRef.current = null;
         const placeName = live?.source === 'live' ? live.label : location;
         const weatherHint = weatherOff
               ? ''
@@ -646,9 +631,7 @@ export default function MuseChatScreen() {
     };
   }, [
     user?.id,
-    profile?.location,
     profile?.weather_aware,
-    setProfile,
     isDailyContext,
     shopEnabledParam,
   ]);
@@ -689,13 +672,16 @@ export default function MuseChatScreen() {
     const byId = new Map<string, ClosetGarment>();
     for (const item of wardrobe) byId.set(item.id, item);
 
-    const built = buildDailyOutfitFromMuse({
-      outfit: payload.outfit,
-      recommendationId: payload.recommendationId,
-      wardrobeById: byId,
-      occasion: contextRef.current.occasion,
-      weather: contextRef.current.weather,
-    });
+    const built = withShopPieces(
+      buildDailyOutfitFromMuse({
+        outfit: payload.outfit,
+        recommendationId: payload.recommendationId,
+        wardrobeById: byId,
+        occasion: contextRef.current.occasion,
+        weather: contextRef.current.weather,
+      }),
+      payload.outfit,
+    );
 
     // After several swaps in a row the whole look is new, not just the first piece.
     const before = new Set(contextRef.current.startOutfitItemIds ?? []);
@@ -747,10 +733,7 @@ export default function MuseChatScreen() {
       const stored = await loadMuseMessages(thread.id);
       setThreadId(thread.id);
       threadIdRef.current = thread.id;
-      const nextContext = {
-        ...DEFAULT_CHAT_CONTEXT,
-        ...(thread.context as Partial<ChatContext>),
-      };
+      const nextContext = reopenedContext(thread, contextRef.current);
       setContext(nextContext);
       contextRef.current = nextContext;
       nextMessageId.current = stored.length + 2;
@@ -786,12 +769,8 @@ export default function MuseChatScreen() {
         onPress: () => {
           void (async () => {
             if (!user?.id) return;
-            const created = await createMuseThread(user.id, {
-              title: 'Muse chat',
-              context: contextRef.current,
-            });
-            setThreadId(created.id);
-            threadIdRef.current = created.id;
+            setThreadId(null);
+            threadIdRef.current = null;
             nextMessageId.current = 2;
             setDraft('');
             setMessages([
@@ -902,12 +881,15 @@ export default function MuseChatScreen() {
   };
 
   const tryOutfit = (payload: ChatOutfitPayload) => {
-    const { pieces } = buildDailyOutfitFromMuse({
-      outfit: payload.outfit,
-      recommendationId: payload.recommendationId,
-      wardrobeById: garmentById,
-      occasion: contextRef.current.occasion,
-    });
+    const { pieces } = withShopPieces(
+      buildDailyOutfitFromMuse({
+        outfit: payload.outfit,
+        recommendationId: payload.recommendationId,
+        wardrobeById: garmentById,
+        occasion: contextRef.current.occasion,
+      }),
+      payload.outfit,
+    );
     const params = tryOnParams(pieces);
     if (Object.keys(params).length) router.push({ pathname: '/see-it-on-me', params });
     else Alert.alert('See it on me', 'This look has no clothes to try on.');
@@ -920,12 +902,15 @@ export default function MuseChatScreen() {
     if (!user?.id) return;
     try {
       if (action === 'save') {
-        const { pieces, occasion } = buildDailyOutfitFromMuse({
-          outfit: payload.outfit,
-          recommendationId: payload.recommendationId,
-          wardrobeById: new Map(wardrobe.map((garment) => [garment.id, garment])),
-          occasion: contextRef.current.occasion,
-        });
+        const { pieces, occasion } = withShopPieces(
+          buildDailyOutfitFromMuse({
+            outfit: payload.outfit,
+            recommendationId: payload.recommendationId,
+            wardrobeById: garmentById,
+            occasion: contextRef.current.occasion,
+          }),
+          payload.outfit,
+        );
         const look = {
           pieces,
           occasion,
@@ -973,7 +958,7 @@ export default function MuseChatScreen() {
         id: product.id,
         name: product.name,
         brandName: product.brandName,
-        price: product.price,
+        price: effectivePrice(product),
         imageUrl: product.imageUrl,
         category: product.category,
         fit: sizeFit(product, profile),
@@ -1028,12 +1013,8 @@ export default function MuseChatScreen() {
               const rows = await listMuseThreads(user.id);
               setThreads(rows);
               if (threadId !== thread.id) return;
-              const created = await createMuseThread(user.id, {
-                title: 'Muse chat',
-                context: contextRef.current,
-              });
-              setThreadId(created.id);
-              threadIdRef.current = created.id;
+              setThreadId(null);
+              threadIdRef.current = null;
               setMessages([
                 {
                   id: 1,
@@ -1278,6 +1259,18 @@ export default function MuseChatScreen() {
           userId={user.id}
           onClose={() => setPlacesManagerOpen(false)}
           onActivePlace={applyPlaceWeather}
+          onNoPlaces={() => {
+            setActivePlaceState(null);
+            setContext((current) => ({
+              ...current,
+              weather: {},
+              location: undefined,
+              locationQuery: undefined,
+              latitude: undefined,
+              longitude: undefined,
+            }));
+            void refreshProfile();
+          }}
         />
       ) : null}
 

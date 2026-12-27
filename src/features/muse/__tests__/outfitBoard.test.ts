@@ -5,9 +5,10 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 import { rememberProducts } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
 import type { ClosetGarment } from '@/features/closet/types';
+import { buildDailyOutfitFromMuse } from '@/features/daily/dailyStore';
 import type { MuseOutfit } from '@/features/muse/services/museApi';
 
-import { outfitBoardPieces } from '../utils/outfitBoard';
+import { outfitBoardPieces, withShopPieces } from '../utils/outfitBoard';
 
 const garment = (id: string, category: string, subcategory: string) =>
   ({ id, category, subcategory, cutout_url: `${id}.webp` }) as ClosetGarment;
@@ -55,5 +56,28 @@ describe('the full outfit picture', () => {
       closet,
     );
     expect(pieces.map((piece) => piece.id)).toEqual(['shirt', 'jeans', 'boots']);
+  });
+
+  it('keeps the shop pieces when a look is saved, at the price of today', () => {
+    const day = 86_400_000;
+    rememberProducts([
+      {
+        id: 'tote',
+        name: 'Straw tote',
+        brandId: 'b',
+        photoStatus: 'approved',
+        imageUrl: 'tote.webp',
+        price: 100,
+        salePrice: 70,
+        saleStartsAt: new Date(Date.now() - day).toISOString(),
+        saleEndsAt: new Date(Date.now() + day).toISOString(),
+      } as CatalogProduct,
+    ]);
+    const look = outfit([{ product_id: 'tote', role: 'bag' }]);
+    const built = buildDailyOutfitFromMuse({ outfit: look, recommendationId: 'r', wardrobeById: closet });
+    expect(built.pieces.map((piece) => piece.id)).toEqual(['shirt', 'jeans', 'boots']);
+    const { pieces } = withShopPieces(built, look);
+    expect(pieces.map((piece) => piece.id)).toEqual(['shirt', 'jeans', 'boots', 'tote']);
+    expect(pieces[3]).toMatchObject({ source: 'shop', slot: 'accessory', brandId: 'b', price: 70 });
   });
 });

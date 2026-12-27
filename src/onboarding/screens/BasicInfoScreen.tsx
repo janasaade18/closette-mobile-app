@@ -11,9 +11,8 @@ import { avatarImageUrl, uploadAvatar } from '@/features/catalog/api';
 import { COMPATIBLE_PHOTO } from '@/lib/photoPicker';
 import OnboardingStep from '@/onboarding/components/OnboardingStep';
 import PreferenceChip from '@/onboarding/components/PreferenceChip';
+import { GENDERS } from '@/onboarding/options';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
-
-const GENDERS = ['Male', 'Female', 'Non-binary', 'Prefer not to say'];
 
 interface BasicInfoScreenProps {
   onContinue: () => void;

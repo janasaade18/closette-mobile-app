@@ -2,13 +2,13 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { ClosetButton } from '@/components/closet';
+import { ClosetButton, ClosetField } from '@/components/closet';
 import { Closet, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage, saveProfileSettings } from '@/features/auth/userProfile';
 import ColorDots from '@/onboarding/components/ColorDots';
 import PreferenceChip from '@/onboarding/components/PreferenceChip';
-import { COLORS, OCCASIONS, SIZES, STYLES } from '@/onboarding/options';
+import { COLORS, GENDERS, OCCASIONS, SIZES, STYLES } from '@/onboarding/options';
 
 import { SettingsPage } from '../components/SettingsPage';
 
@@ -19,6 +19,8 @@ function toggled(list: string[], value: string) {
 export default function StyleAndFitScreen() {
   const router = useRouter();
   const { user, profile, setProfile } = useAuth();
+  const [name, setName] = useState(profile?.display_name ?? '');
+  const [gender, setGender] = useState(profile?.gender ?? null);
   const [styleTags, setStyleTags] = useState(profile?.preferred_styles ?? []);
   const [colors, setColors] = useState((profile?.preferred_colors ?? []).filter((color) => !color.startsWith('#')));
   const [occasions, setOccasions] = useState(profile?.common_occasions ?? []);
@@ -28,10 +30,16 @@ export default function StyleAndFitScreen() {
 
   const save = async () => {
     if (!user?.id || saving) return;
+    if (!name.trim()) {
+      Alert.alert('Add your name', 'Closette uses it to greet you.');
+      return;
+    }
     setSaving(true);
     try {
       setProfile(
         await saveProfileSettings(user.id, {
+          display_name: name.trim(),
+          gender,
           preferred_styles: styleTags,
           preferred_colors: colors,
           common_occasions: occasions,
@@ -63,9 +71,21 @@ export default function StyleAndFitScreen() {
 
   return (
     <SettingsPage
-      title="Style and fit"
+      title="You and your style"
       subtitle="Change what you told us when you signed up."
       footer={<ClosetButton label="Save" busy={saving} onPress={() => void save()} />}>
+      <ClosetField
+        label="Name"
+        value={name}
+        onChangeText={setName}
+        autoCapitalize="words"
+        autoComplete="name"
+        maxLength={60}
+      />
+
+      <Text style={styles.section}>Gender</Text>
+      {chips(GENDERS, (value) => gender === value, (value) => setGender((current) => (current === value ? null : value)))}
+
       <Text style={styles.section}>Vibes</Text>
       {chips(STYLES, (value) => styleTags.includes(value), (value) => setStyleTags((list) => toggled(list, value)))}
 

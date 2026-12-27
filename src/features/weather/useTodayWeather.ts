@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useAuth } from '@/features/auth/AuthContext';
-import { resolveAutoPlace } from '@/features/muse/services/autoLocation';
 import {
   resolveLiveForecast,
   resolveLiveWeather,
@@ -9,10 +8,8 @@ import {
 } from '@/features/muse/services/liveWeather';
 import type { MuseWeather } from '@/features/muse/services/museApi';
 import {
-  ensureDetectedPlace,
-  getActivePlace,
+  findActivePlace,
   placeChipLabel,
-  upsertUserPlace,
   type UserPlace,
 } from '@/features/muse/services/userPlaces';
 
@@ -65,26 +62,9 @@ export async function fetchTodayWeather(input: {
     return { ...EMPTY_SNAPSHOT, weatherOff: true };
   }
 
-  let placeRow: UserPlace | null =
-    (await getActivePlace(input.userId).catch(() => null)) ?? null;
-
-  if (!placeRow) {
-    const auto = await resolveAutoPlace(input.profileLocation).catch(() => null);
-    if (auto && auto.latitude && auto.longitude) {
-      placeRow = await ensureDetectedPlace({
-        userId: input.userId,
-        label: auto.label,
-        latitude: auto.latitude,
-        longitude: auto.longitude,
-      }).catch(() => null);
-    } else if (auto?.label) {
-      placeRow = await upsertUserPlace({
-        userId: input.userId,
-        name: auto.label,
-        makeActive: true,
-      }).catch(() => null);
-    }
-  }
+  const { place: placeRow } = await findActivePlace(input.userId, input.profileLocation).catch(
+    () => ({ place: null as UserPlace | null }),
+  );
 
   const queryName =
     placeRow?.query_name ||

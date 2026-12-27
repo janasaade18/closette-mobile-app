@@ -1,4 +1,4 @@
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, type TextInput, View } from 'react-native';
 
 import { ClosetButton, ClosetField, ClosetPasswordField, CodeField } from '@/components/closet';
@@ -13,6 +13,8 @@ import { authErrorMessage } from '@/features/auth/userProfile';
 import { supabase } from '@/lib/supabase';
 
 interface SignUpScreenProps {
+  /** Opens on the code step for this address, with a new code on its way. */
+  confirmEmail?: string;
   onComplete?: (nextRoute: PostAuthRoute) => void;
   onSignIn?: () => void;
   onBack?: () => void;
@@ -22,18 +24,18 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-export default function SignUpScreen({ onComplete, onSignIn, onBack }: SignUpScreenProps) {
+export default function SignUpScreen({ confirmEmail, onComplete, onSignIn, onBack }: SignUpScreenProps) {
   const { signUp, refreshProfile } = useAuth();
   const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const confirmRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(confirmEmail ?? '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [needsCode, setNeedsCode] = useState(false);
+  const [needsCode, setNeedsCode] = useState(Boolean(confirmEmail));
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -130,6 +132,19 @@ export default function SignUpScreen({ onComplete, onSignIn, onBack }: SignUpScr
       setResending(false);
     }
   };
+
+  const sentFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!confirmEmail || sentFor.current === confirmEmail) return;
+    sentFor.current = confirmEmail;
+    supabase.auth
+      .resend({ type: 'signup', email: confirmEmail })
+      .then(({ error: resendError }) => {
+        if (resendError) setError(authErrorMessage(resendError));
+        else setInfo('Your email isn’t confirmed yet, so we sent you a new code.');
+      })
+      .catch((err: unknown) => setError(authErrorMessage(err)));
+  }, [confirmEmail]);
 
   const editDetails = () => {
     setNeedsCode(false);
