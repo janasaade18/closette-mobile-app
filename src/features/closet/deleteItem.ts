@@ -1,13 +1,11 @@
 import { Alert } from 'react-native';
 
 import type { ClosetteUserProfile } from '@/features/auth/types';
-import { authErrorMessage, fetchUserProfile } from '@/features/auth/userProfile';
-import { refreshLoadedCalendars, reloadSavedOutfits } from '@/features/calendar/outfitRefresh';
 import { clearDailyOutfitsWithItem } from '@/features/daily/dailyStore';
-import { syncEventReminders } from '@/features/notifications/eventReminders';
 import { supabase } from '@/lib/supabase';
 
-import { deleteClosetGarment, garmentDisplayName } from './services/closetApi';
+import { trashItems } from './services/closetApi';
+import { refreshAfterTrashChange, trashErrorMessage } from './trash';
 import type { ClosetGarment } from './types';
 
 export type GarmentOutfitUsage = {
@@ -35,37 +33,21 @@ function plural(n: number, singular: string): string {
   return `${n} ${singular}${n === 1 ? '' : 's'}`;
 }
 
-export function normalDeleteMessage(garment: ClosetGarment): string {
-  return `${garmentDisplayName(garment)} will be deleted from your wardrobe.`;
+export function normalDeleteMessage(): string {
+  return 'You can restore it for 10 days.';
 }
 
 export function deleteItemMessage(
-  garment: ClosetGarment,
+  _garment: ClosetGarment,
   usage?: Partial<GarmentOutfitUsage> | null,
 ): string {
   const saved = positive(usage?.saved_count);
   const planned = positive(usage?.planned_count);
-  const worn = positive(usage?.worn_count);
-  if (!saved && !planned && !worn) return normalDeleteMessage(garment);
-
   const parts: string[] = [];
   if (saved) parts.push(plural(saved, 'saved outfit'));
   if (planned) parts.push(plural(planned, 'planned day'));
-
-  const sentences: string[] = [];
-  if (parts.length) {
-    sentences.push(
-      saved + planned === 1
-        ? `${parts[0]} uses this item. It will be removed too.`
-        : `${parts.join(' and ')} use this item. They will be removed too.`,
-    );
-  } else {
-    sentences.push(normalDeleteMessage(garment));
-  }
-  if (worn) {
-    sentences.push(`It will also be taken out of ${plural(worn, 'worn day')}.`);
-  }
-  return sentences.join(' ');
+  if (!parts.length) return normalDeleteMessage();
+  return `${normalDeleteMessage()} ${parts.join(' and ')} will be hidden until you restore it.`;
 }
 
 async function loadDeleteMessage(garment: ClosetGarment): Promise<string> {
@@ -73,21 +55,21 @@ async function loadDeleteMessage(garment: ClosetGarment): Promise<string> {
     const { data, error } = await supabase.rpc('garment_outfit_usage', { p_garment: garment.id });
     if (error) throw error;
     const usage: unknown = Array.isArray(data) ? data[0] : data;
-    if (!usage || typeof usage !== 'object') return normalDeleteMessage(garment);
+    if (!usage || typeof usage !== 'object') return normalDeleteMessage();
     return deleteItemMessage(garment, usage as Partial<GarmentOutfitUsage>);
   } catch {
-    return normalDeleteMessage(garment);
+    return normalDeleteMessage();
   }
 }
 
 function askToDelete(message: string): Promise<boolean> {
   return new Promise((resolve) => {
     Alert.alert(
-      'Remove from closet?',
+      'Move to Trash?',
       message,
       [
         { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
+        { text: 'Move to Trash', style: 'destructive', onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     );
@@ -111,30 +93,18 @@ export async function confirmAndDeleteItem(
     options.onConfirmed?.();
 
     try {
-      await deleteClosetGarment(garment.id, userId);
+      await trashItems([garment.id]);
     } catch (err) {
-      Alert.alert('Could not delete', authErrorMessage(err));
+      Alert.alert('Could not move to Trash', trashErrorMessage(err));
       return false;
     }
 
     options.onDeleted?.();
 
-    // The item is already deleted, so one failed refresh must not stop the others.
-    const syncReminders = async () => {
-      const profile = options.profile ?? (await fetchUserProfile(userId));
-      await syncEventReminders(userId, profile);
-    };
-    const results = await Promise.allSettled([
-      Promise.resolve().then(() => clearDailyOutfitsWithItem(userId, garment.id)),
-      Promise.resolve().then(() => reloadSavedOutfits(userId)),
-      Promise.resolve().then(() => refreshLoadedCalendars(userId)),
-      Promise.resolve().then(syncReminders),
+    // The item is already in Trash, so one failed refresh must not stop the others.
+    await refreshAfterTrashChange(userId, options.profile, [
+      () => clearDailyOutfitsWithItem(userId, garment.id),
     ]);
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        console.warn('Could not refresh outfits after deleting an item', result.reason);
-      }
-    }
     return true;
   } finally {
     activeDeletes.delete(activeKey);

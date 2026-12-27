@@ -1,6 +1,7 @@
 type Refresher = () => Promise<void>;
 type Entry = { userId: string; refresh: Refresher };
 
+const closetRefreshers = new Set<Entry>();
 const savedRefreshers = new Set<Entry>();
 const calendarRefreshers = new Set<Entry>();
 
@@ -18,6 +19,14 @@ async function run(set: Set<Entry>, userId: string): Promise<void> {
   );
   const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
   if (failed) throw failed.reason;
+}
+
+export function registerClosetRefresh(userId: string, refresh: Refresher) {
+  return register(closetRefreshers, userId, refresh);
+}
+
+export function reloadCloset(userId: string) {
+  return run(closetRefreshers, userId);
 }
 
 export function registerSavedOutfitsRefresh(userId: string, refresh: Refresher) {

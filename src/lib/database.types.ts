@@ -327,6 +327,7 @@ export type OutfitDayRow = {
   user_id: string;
   day: string;
   status: 'planned' | 'worn';
+  hidden?: boolean;
   pieces: DailyOutfitPiece[];
   was_planned: boolean;
   occasion: string | null;
@@ -351,6 +352,7 @@ export type SavedOutfitRow = {
   id: string;
   user_id: string;
   name: string;
+  hidden?: boolean;
   pieces: DailyOutfitPiece[];
   pieces_key: string;
   occasion: string | null;
@@ -524,6 +526,14 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      trash_garments: {
+        Args: { p_ids: string[] };
+        Returns: number;
+      };
+      restore_garments: {
+        Args: { p_ids: string[] };
+        Returns: number;
+      };
       garment_outfit_usage: {
         Args: { p_garment: string };
         Returns: { saved_count: number; planned_count: number; worn_count: number };

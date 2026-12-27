@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconButton, Icons, PageHeading, SectionTitle } from '@/components/closet';
@@ -15,6 +16,7 @@ import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { SavedOutfitsTab } from '@/features/calendar/components/SavedOutfitsTab';
+import { registerClosetRefresh } from '@/features/calendar/outfitRefresh';
 import { useSavedOutfits } from '@/features/calendar/useSavedOutfits';
 import { ClosetCategoryRail } from '@/features/closet/components/ClosetCategoryRail';
 import { ClosetColorFilter } from '@/features/closet/components/ClosetColorFilter';
@@ -89,6 +91,11 @@ export default function MyClosetScreen() {
       setRefreshing(false);
     }
   }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    return registerClosetRefresh(user.id, loadGarments);
+  }, [user?.id, loadGarments]);
 
   useFocusEffect(
     useCallback(() => {
@@ -219,12 +226,27 @@ export default function MyClosetScreen() {
                   .join(', ')
           }
           right={
-            <IconButton
-              icon={Icons.add}
-              label="Add clothing item"
-              tone="brass"
-              onPress={() => router.push('/home')}
-            />
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Trash"
+                onPress={() => router.push('/trash')}
+                hitSlop={6}
+                style={({ pressed }) => [styles.trashButton, pressed && styles.trashPressed]}>
+                <SymbolView
+                  name={{ ios: 'trash', android: 'delete', web: 'delete' }}
+                  size={17}
+                  tintColor={Closet.ivory}
+                />
+                <Text style={styles.trashText}>Trash</Text>
+              </Pressable>
+              <IconButton
+                icon={Icons.add}
+                label="Add clothing item"
+                tone="brass"
+                onPress={() => router.push('/home')}
+              />
+            </>
           }
         />
 
@@ -361,6 +383,19 @@ const styles = StyleSheet.create({
   switchText: { ...Type.smallBold, color: Closet.muted },
   switchTextOn: { color: Closet.ink },
   filterButton: { borderColor: Closet.panel },
+  trashButton: {
+    height: 42,
+    paddingHorizontal: 14,
+    borderRadius: 21,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Closet.panel,
+    borderWidth: 1,
+    borderColor: Closet.edge,
+  },
+  trashPressed: { opacity: 0.7 },
+  trashText: { ...Type.smallBold, color: Closet.ivory },
   resultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   resultText: { ...Type.small, color: Closet.muted },
   clearText: { ...Type.smallBold, color: Closet.brass },

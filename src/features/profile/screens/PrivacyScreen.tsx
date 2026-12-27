@@ -66,7 +66,7 @@ export default function PrivacyScreen() {
       <Kept
         icon={Icons.hanger}
         title="Your closet"
-        body="Your pieces, saved outfits and calendar. Delete a piece by opening it in My closet."
+        body="Your pieces, saved outfits and calendar. Delete a piece by opening it in My closet. Deleted items stay in Trash for 10 days, then they're deleted for good, with their photos."
       />
 
       <Kept

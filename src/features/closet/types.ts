@@ -21,4 +21,6 @@ export type ClosetGarment = {
   model_version: string | null;
   type_model_version: string | null;
   created_at: string;
+  /** Set by the database when the item is moved to Trash. */
+  trashed_at?: string | null;
 };

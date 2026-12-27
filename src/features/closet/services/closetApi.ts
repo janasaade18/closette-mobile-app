@@ -33,6 +33,7 @@ export async function fetchClosetGarments(profileId: string) {
     .from('garments')
     .select('*')
     .eq('profile_id', profileId)
+    .is('trashed_at', null)
     .order('created_at', { ascending: false });
 
   if (error) {
@@ -44,6 +45,57 @@ export async function fetchClosetGarments(profileId: string) {
     // Pieces saved before color families get theirs here.
     color: readGarmentColors(garment.color),
   }));
+}
+
+/** Trashed items, the ones closest to permanent deletion first. */
+export async function fetchTrashedGarments(userId: string): Promise<ClosetGarment[]> {
+  const { data, error } = await supabase
+    .from('garments')
+    .select('*')
+    .eq('profile_id', userId)
+    .not('trashed_at', 'is', null)
+    .order('trashed_at', { ascending: true });
+
+  if (error) throw error;
+
+  return ((data ?? []) as ClosetGarment[]).map((garment) => ({
+    ...garment,
+    color: readGarmentColors(garment.color),
+  }));
+}
+
+export async function trashItems(ids: string[]): Promise<number> {
+  const { data, error } = await supabase.rpc('trash_garments', { p_ids: ids });
+  if (error) throw error;
+  if (ids.length > 0 && data === 0) {
+    throw new Error('Could not move this item to Trash. Try again.');
+  }
+  return data ?? 0;
+}
+
+export async function restoreItems(ids: string[]): Promise<number> {
+  const { data, error } = await supabase.rpc('restore_garments', { p_ids: ids });
+  if (error) throw error;
+  if (ids.length > 0 && data === 0) {
+    throw new Error('Could not restore this item. It may already have been deleted.');
+  }
+  return data ?? 0;
+}
+
+export type EmptyTrashResult = {
+  deleted: unknown;
+  refused: unknown;
+  errors: unknown;
+};
+
+/** Permanently deletes items that are already in Trash, together with their photos. */
+export async function deleteItemsPermanently(ids: string[] | 'all'): Promise<EmptyTrashResult> {
+  const { data, error } = await supabase.functions.invoke<EmptyTrashResult>('empty-trash', {
+    body: ids === 'all' ? { all: true } : { ids },
+  });
+  if (error) throw error;
+  if (!data) throw new Error('Could not delete from Trash. Try again.');
+  return data;
 }
 
 export async function deleteClosetGarment(garmentId: string, profileId: string) {
