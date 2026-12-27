@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { ClosetButton, EmptyHangers, LoadingRoom } from '@/components/closet';
@@ -91,10 +91,11 @@ export default function IndexRoute() {
     handleSplashFinish();
   };
 
-  const handleSplashFinish = () => {
+  // The same function every time, or a re-render would start the splash again.
+  const handleSplashFinish = useCallback(() => {
     hasShownLaunchSplash = true;
     setSplashDone(true);
-  };
+  }, []);
 
   const handleIntroDone = () => {
     router.push('/sign-up');
@@ -121,9 +122,8 @@ export default function IndexRoute() {
   };
 
   if (!splashDone) {
-    if (showFilm === null) return <View style={styles.blank} />;
     if (showFilm) return <FirstOpenScreen onFinish={handleFilmFinish} />;
-    return <SplashScreen onFinish={handleSplashFinish} />;
+    return <SplashScreen waiting={showFilm === null} onFinish={handleSplashFinish} />;
   }
 
   if (loading) {
@@ -182,7 +182,6 @@ export default function IndexRoute() {
 }
 
 const styles = StyleSheet.create({
-  blank: { flex: 1, backgroundColor: Closet.navy },
   errorContainer: {
     flex: 1,
     alignItems: 'center',
