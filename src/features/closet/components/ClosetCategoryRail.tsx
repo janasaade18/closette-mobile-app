@@ -1,12 +1,8 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
-import { useEffect } from 'react';
+import { SymbolView } from 'expo-symbols';
+import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import type { ClosetIcon } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import {
   CLOSET_BUCKETS,
   type ClosetBucket,
@@ -18,104 +14,59 @@ type Props = {
   onSelect: (bucket: ClosetBucket) => void;
 };
 
-function CategoryTab({
-  label,
-  count,
-  active,
-  onPress,
-}: {
-  label: string;
-  count: number;
-  active: boolean;
-  onPress: () => void;
-}) {
-  const progress = useSharedValue(active ? 1 : 0);
-  useEffect(() => {
-    progress.value = withSpring(active ? 1 : 0, { damping: 18, stiffness: 220 });
-  }, [active, progress]);
+const ICONS: Record<ClosetBucket, ClosetIcon> = {
+  all: { ios: 'hanger', android: 'checkroom', web: 'checkroom' },
+  tops: { ios: 'tshirt', android: 'apparel', web: 'apparel' },
+  bottoms: { ios: 'rectangle.split.2x1', android: 'styler', web: 'styler' },
+  'one-piece': { ios: 'figure.dress.line.vertical.figure', android: 'girl', web: 'girl' },
+  outerwear: { ios: 'jacket', android: 'dry_cleaning', web: 'dry_cleaning' },
+  footwear: { ios: 'shoe', android: 'steps', web: 'steps' },
+  accessories: { ios: 'handbag', android: 'shopping_bag', web: 'shopping_bag' },
+};
 
-  const underlineStyle = useAnimatedStyle(() => ({
-    transform: [{ scaleX: 0.4 + progress.value * 0.6 }],
-    opacity: progress.value,
-  }));
-
-  return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={styles.tab}>
-      <Text style={[styles.label, active && styles.labelActive]}>
-        {label}
-        <Text style={[styles.count, active && styles.countActive]}>
-          {count > 0 ? `  ${count}` : ''}
-        </Text>
-      </Text>
-      <Animated.View style={[styles.underline, underlineStyle]} />
-    </Pressable>
-  );
-}
-
+/** One compartment of the closet for each category. */
 export function ClosetCategoryRail({ selected, counts, onSelect }: Props) {
   return (
-    <View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.row}>
-        {CLOSET_BUCKETS.map((bucket) => (
-          <CategoryTab
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.scroll}
+      contentContainerStyle={styles.row}>
+      {CLOSET_BUCKETS.map((bucket) => {
+        const active = selected === bucket.id;
+        const color = active ? Closet.ink : Closet.ivory;
+        return (
+          <Pressable
             key={bucket.id}
-            label={bucket.label}
-            count={counts[bucket.id]}
-            active={selected === bucket.id}
+            accessibilityRole="tab"
+            accessibilityLabel={`${bucket.label}, ${counts[bucket.id]}`}
+            accessibilityState={{ selected: active }}
             onPress={() => onSelect(bucket.id)}
-          />
-        ))}
-      </ScrollView>
-      <View style={styles.hairline} />
-    </View>
+            style={[styles.tile, active ? styles.tileOn : styles.tileOff]}>
+            <SymbolView name={ICONS[bucket.id]} size={24} tintColor={active ? Closet.ink : Closet.brassLight} />
+            <Text style={[Type.tiny, { color }]} numberOfLines={1}>
+              {bucket.label}
+            </Text>
+            <Text style={[Type.tiny, { color: active ? Closet.ink : Closet.muted }]}>{counts[bucket.id]}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    gap: 18,
-    paddingRight: 12,
-    paddingBottom: 10,
+  scroll: { marginHorizontal: -PageGutter },
+  row: { gap: 10, paddingHorizontal: PageGutter },
+  tile: {
+    width: 78,
+    height: 86,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderWidth: 1,
   },
-  tab: {
-    alignItems: 'flex-start',
-    minWidth: 44,
-  },
-  label: {
-    fontFamily: Typeface.body,
-    fontSize: 15,
-    color: Colors.light.textSecondary,
-    letterSpacing: 0.2,
-  },
-  labelActive: {
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-  },
-  count: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.slate,
-  },
-  countActive: {
-    color: Colors.light.navySoft,
-  },
-  underline: {
-    marginTop: 8,
-    height: 2,
-    width: '100%',
-    borderRadius: 2,
-    backgroundColor: Colors.light.primary,
-  },
-  hairline: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.light.border,
-    marginTop: -1,
-  },
+  tileOn: { borderColor: Closet.brass, ...Surface.brass },
+  tileOff: { borderColor: Closet.edge, ...Surface.drawer },
 });

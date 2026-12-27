@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -10,8 +9,10 @@ import {
   View,
 } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton, HookLoader, TopBar } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { resolveAutoPlace } from '@/features/muse/services/autoLocation';
 import {
@@ -44,6 +45,7 @@ export function PlacesManagerModal({
   onClose,
   onActivePlace,
 }: Props) {
+  const insets = useSafeAreaInsets();
   const [places, setPlaces] = useState<UserPlace[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -192,98 +194,66 @@ export function PlacesManagerModal({
         transparent
         animationType="slide"
         onRequestClose={onClose}>
-        <View style={styles.backdrop}>
-          <View style={styles.sheet}>
-            <View style={styles.header}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.title}>My places</Text>
-                <Text style={styles.subtitle}>
-                  Save spots you care about — pick one and Muse dresses for that
-                  weather.
-                </Text>
-              </View>
-              <Pressable onPress={onClose} style={styles.iconBtn}>
+        <View style={[styles.room, { paddingTop: insets.top }]}>
+          <TopBar title="My places" onBack={onClose} />
+          <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+            <Text style={styles.intro}>
+              Save spots you care about. Pick one and Muse dresses you for that weather.
+            </Text>
+            {loading && places.length === 0 ? <HookLoader style={styles.wait} /> : null}
+            {!loading && places.length === 0 ? (
+              <Text style={styles.empty}>No saved places yet. Add one, or use your location.</Text>
+            ) : null}
+            {places.map((place) => (
+              <Pressable
+                key={place.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${placeChipLabel(place)}${place.is_active ? ', active' : ''}`}
+                accessibilityState={{ selected: place.is_active }}
+                disabled={busyId === place.id}
+                onPress={() => void activate(place)}
+                style={[styles.card, place.is_active && styles.cardActive, busyId === place.id && styles.busy]}>
                 <SymbolView
-                  name={{ ios: 'xmark', android: 'close', web: 'close' }}
-                  tintColor={Colors.light.primary}
-                  size={18}
+                  name={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' }}
+                  size={24}
+                  tintColor={place.is_active ? Closet.brassLight : Closet.muted}
                 />
-              </Pressable>
-            </View>
-
-            <Pressable style={styles.addBtn} onPress={openCreate}>
-              <SymbolView
-                name={{ ios: 'plus', android: 'add', web: 'add' }}
-                tintColor={Colors.light.primary}
-                size={16}
-              />
-              <Text style={styles.addText}>Add place</Text>
-            </Pressable>
-
-            <Pressable style={styles.detectBtn} onPress={useMyLocation}>
-              <SymbolView
-                name={{
-                  ios: 'location.fill',
-                  android: 'my_location',
-                  web: 'my_location',
-                }}
-                tintColor={Colors.light.onPrimary}
-                size={16}
-              />
-              <Text style={styles.detectText}>Use my location now</Text>
-            </Pressable>
-
-            <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-              {loading && places.length === 0 ? (
-                <ActivityIndicator color={Colors.light.primary} />
-              ) : null}
-              {!loading && places.length === 0 ? (
-                <Text style={styles.empty}>
-                  No saved places yet. Add one or use your location.
-                </Text>
-              ) : null}
-              {places.map((place) => (
-                <View
-                  key={place.id}
-                  style={[styles.card, place.is_active && styles.cardActive]}>
-                  <Pressable
-                    style={styles.cardMain}
-                    onPress={() => void activate(place)}
-                    disabled={busyId === place.id}>
-                    <Text style={styles.cardTitle}>{placeChipLabel(place)}</Text>
-                    <Text style={styles.cardMeta}>
-                      {[
-                        place.latitude != null && place.longitude != null
-                          ? `${place.latitude.toFixed(2)}, ${place.longitude.toFixed(2)}`
-                          : null,
-                        place.is_active ? 'Active' : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                <View style={styles.words}>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {placeChipLabel(place)}
+                  </Text>
+                  {place.is_active || place.notes ? (
+                    <Text style={styles.notes} numberOfLines={2}>
+                      {place.notes || 'Muse is using this one'}
                     </Text>
-                    {place.notes ? (
-                      <Text style={styles.cardNotes} numberOfLines={2}>
-                        {place.notes}
-                      </Text>
-                    ) : null}
-                  </Pressable>
-                  <View style={styles.cardActions}>
-                    <Pressable
-                      style={styles.miniBtn}
-                      onPress={() => openEdit(place)}>
-                      <Text style={styles.miniText}>Edit</Text>
-                    </Pressable>
-                    <Pressable
-                      style={styles.miniBtn}
-                      onPress={() => remove(place)}>
-                      <Text style={[styles.miniText, styles.deleteText]}>
-                        Delete
-                      </Text>
-                    </Pressable>
-                  </View>
+                  ) : null}
                 </View>
-              ))}
-            </ScrollView>
+                {place.is_active ? <Text style={styles.active}>Active</Text> : null}
+                <Pressable accessibilityRole="button" hitSlop={8} onPress={() => openEdit(place)}>
+                  <Text style={styles.edit}>Edit</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${placeChipLabel(place)}`}
+                  hitSlop={8}
+                  onPress={() => remove(place)}>
+                  <SymbolView
+                    name={{ ios: 'trash', android: 'delete', web: 'delete' }}
+                    size={18}
+                    tintColor={Closet.muted}
+                  />
+                </Pressable>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 12 }]}>
+            <ClosetButton label="Add place" onPress={openCreate} />
+            <ClosetButton
+              label="Use my location now"
+              kind="line"
+              busy={loading && places.length > 0}
+              onPress={useMyLocation}
+            />
           </View>
         </View>
       </Modal>
@@ -299,123 +269,29 @@ export function PlacesManagerModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(18, 38, 63, 0.4)',
-  },
-  sheet: {
-    maxHeight: '88%',
-    backgroundColor: Colors.light.canvas,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 18,
-    paddingBottom: 20,
-  },
-  header: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingHorizontal: PageGutter,
-    marginBottom: 10,
-  },
-  title: {
-    fontFamily: Typeface.display,
-    fontSize: 22,
-    color: Colors.light.primary,
-  },
-  subtitle: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-    marginTop: 4,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  addBtn: {
-    marginHorizontal: PageGutter,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.light.backgroundElement,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  addText: {
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-    fontSize: 14,
-  },
-  detectBtn: {
-    marginHorizontal: PageGutter,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.light.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 12,
-  },
-  detectText: {
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.onPrimary,
-    fontSize: 14,
-  },
-  list: { paddingHorizontal: PageGutter },
-  listContent: { paddingBottom: 24, gap: 10 },
-  empty: {
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    paddingVertical: 20,
-  },
+  room: { flex: 1, ...Surface.room },
+  list: { paddingHorizontal: PageGutter, paddingTop: 4, paddingBottom: 20, gap: 12 },
+  intro: { ...Type.body, color: Closet.muted, marginBottom: 6 },
+  wait: { height: 160 },
+  empty: { ...Type.body, color: Closet.ivory, paddingVertical: 24, textAlign: 'center' },
   card: {
-    borderRadius: 18,
-    backgroundColor: Colors.light.backgroundElement,
-    padding: 14,
-  },
-  cardActive: {
-    borderWidth: 2,
-    borderColor: Colors.light.primary,
-  },
-  cardMain: { marginBottom: 10 },
-  cardTitle: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 16,
-    color: Colors.light.primary,
-  },
-  cardMeta: {
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    marginTop: 2,
-  },
-  cardNotes: {
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.primary,
-    marginTop: 6,
-  },
-  cardActions: { flexDirection: 'row', gap: 8 },
-  miniBtn: {
-    paddingHorizontal: 12,
-    height: 32,
+    minHeight: 72,
     borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.canvas,
+    gap: 14,
+    backgroundColor: Closet.night,
+    borderWidth: 1,
+    borderColor: Closet.edge,
   },
-  miniText: {
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 12,
-    color: Colors.light.primary,
-  },
-  deleteText: { color: '#8B3A3A' },
+  cardActive: { backgroundColor: Closet.panel, borderWidth: 1.5, borderColor: Closet.brass },
+  busy: { opacity: 0.6 },
+  words: { flex: 1, gap: 1 },
+  name: { ...Type.label, color: Closet.ivory },
+  notes: { ...Type.small, color: Closet.muted },
+  active: { ...Type.smallBold, color: Closet.brass },
+  edit: { ...Type.smallBold, color: Closet.muted },
+  footer: { paddingHorizontal: PageGutter, paddingTop: 10, gap: 12 },
 });

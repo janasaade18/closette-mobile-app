@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Closet, Surface, Type } from '@/constants/theme';
 import { formatPrice } from '@/features/catalog/types';
 
 type TileProduct = {
@@ -33,8 +33,9 @@ export function MarketplaceProductTile({
       onPress={onPress}
       style={[styles.tile, compact && styles.tileCompact, style]}>
       <View style={[styles.imageWrap, compact && styles.imageWrapCompact]}>
+        <View style={styles.light} />
         {product.image_url ? (
-          <Image source={{ uri: product.image_url }} style={styles.image} contentFit="cover" />
+          <Image source={{ uri: product.image_url }} style={styles.image} contentFit="contain" transition={150} />
         ) : null}
         {badge ? (
           <View style={styles.badge}>
@@ -50,7 +51,7 @@ export function MarketplaceProductTile({
       <Text style={styles.brand} numberOfLines={1}>
         {product.brand}
       </Text>
-      <Text style={styles.name} numberOfLines={2}>
+      <Text style={styles.name} numberOfLines={1}>
         {product.name}
       </Text>
       {product.price != null ? <Text style={styles.price}>{formatPrice(product.price)}</Text> : null}
@@ -59,72 +60,41 @@ export function MarketplaceProductTile({
 }
 
 const styles = StyleSheet.create({
-  tile: {
-    width: 148,
-  },
-  tileCompact: {
-    width: 118,
-  },
+  tile: { width: 156, gap: 1 },
+  tileCompact: { width: 124 },
   imageWrap: {
-    height: 168,
-    borderRadius: 22,
+    height: 164,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 7,
     overflow: 'hidden',
-    backgroundColor: Colors.light.softBlue,
+    backgroundColor: Closet.lining,
   },
-  imageWrapCompact: {
-    height: 132,
-    borderRadius: 18,
-  },
-  image: {
-    width: '100%',
-    height: '100%',
-  },
+  imageWrapCompact: { height: 132 },
+  light: { position: 'absolute', top: 0, right: 0, left: 0, height: 26, ...Surface.light },
+  image: { width: '100%', height: '100%' },
   badge: {
     position: 'absolute',
-    left: 10,
-    top: 10,
+    left: 8,
+    top: 8,
     paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: Colors.light.primary,
+    paddingVertical: 3,
+    borderRadius: 11,
+    backgroundColor: Closet.ink,
   },
-  badgeText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 11,
-  },
+  badgeText: { ...Type.tiny, color: Closet.ivory },
   soldOut: {
     position: 'absolute',
-    left: 0,
-    right: 0,
     top: 0,
+    right: 0,
     bottom: 0,
+    left: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(18, 38, 63, 0.45)',
+    backgroundColor: 'rgba(17, 38, 74, 0.6)',
   },
-  soldOutText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-  },
-  brand: {
-    marginTop: 8,
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-  },
-  name: {
-    marginTop: 2,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-    lineHeight: 18,
-    color: Colors.light.primary,
-  },
-  price: {
-    marginTop: 4,
-    fontFamily: Typeface.body,
-    fontSize: 14,
-    color: Colors.light.primary,
-  },
+  soldOutText: { ...Type.smallBold, color: Closet.ivory },
+  brand: { ...Type.tiny, color: Closet.muted },
+  name: { ...Type.label, color: Closet.ivory },
+  price: { ...Type.smallBold, color: Closet.brass },
 });

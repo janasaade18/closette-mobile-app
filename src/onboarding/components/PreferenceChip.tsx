@@ -1,12 +1,14 @@
-import { StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { Colors, Typeface } from '../../constants/theme';
+import { Chip } from '@/components/closet';
+import { Closet, Surface, Type } from '@/constants/theme';
 
 interface PreferenceChipProps {
   label: string;
   selected: boolean;
   onPress: () => void;
-  shape?: 'pill' | 'circle';
+  /** `size` is the square one for clothing sizes; five of them fill a row. */
+  shape?: 'pill' | 'size';
 }
 
 export default function PreferenceChip({
@@ -15,48 +17,30 @@ export default function PreferenceChip({
   onPress,
   shape = 'pill',
 }: PreferenceChipProps) {
+  if (shape === 'pill') return <Chip label={label} on={selected} onPress={onPress} />;
   return (
-    <TouchableOpacity
-      style={[
-        styles.container,
-        shape === 'circle' && styles.circle,
-        selected && styles.selectedContainer,
-      ]}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
       onPress={onPress}
-      activeOpacity={0.7}>
-      <Text style={[styles.text, selected && styles.selectedText]}>{label}</Text>
-    </TouchableOpacity>
+      style={[styles.size, selected && styles.sizeOn]}>
+      <Text style={[Type.label, { color: selected ? Closet.ink : Closet.ivory }]}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    backgroundColor: Colors.light.backgroundElement,
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  circle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    paddingHorizontal: 0,
-    paddingVertical: 0,
+  size: {
+    flex: 1,
+    maxWidth: 64,
+    height: 52,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Closet.night,
+    borderWidth: 1,
+    borderColor: Closet.edge,
   },
-  selectedContainer: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
-  },
-  text: {
-    fontSize: 15,
-    color: Colors.light.text,
-    fontFamily: Typeface.bodyStrong,
-  },
-  selectedText: {
-    color: Colors.light.onPrimary,
-  },
+  sizeOn: { ...Surface.brass, borderColor: Closet.brass },
 });

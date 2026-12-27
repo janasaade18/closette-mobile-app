@@ -1,21 +1,25 @@
+import { Image } from 'expo-image';
 import { type ComponentRef, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
+  type TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton, ClosetField, ClosetPasswordField, Wordmark } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { type PostAuthRoute, useAuth } from '@/features/auth/AuthContext';
+import { AuthRoom } from '@/features/auth/components/AuthRoom';
 import { authErrorMessage } from '@/features/auth/userProfile';
 
 interface SignInScreenProps {
+  /** Title and subtitle show on the portal only. */
   title?: string;
   subtitle?: string;
   variant?: 'app' | 'portal';
@@ -30,8 +34,8 @@ function isValidEmail(value: string) {
 }
 
 export default function SignInScreen({
-  title = 'Welcome back',
-  subtitle = 'Sign in to continue to your Closette.',
+  title = 'Portal sign in',
+  subtitle = 'For partner brands and the Closette team.',
   variant = 'app',
   onComplete,
   onSignUp,
@@ -39,10 +43,10 @@ export default function SignInScreen({
   onPartnerApply,
 }: SignInScreenProps) {
   const { signIn } = useAuth();
+  const insets = useSafeAreaInsets();
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const portal = variant === 'portal';
@@ -71,279 +75,157 @@ export default function SignInScreen({
     }
   };
 
-  const form = (
+  const fields = (
     <>
-      <View style={[styles.header, portal && styles.portalHeader]}>
-        <Text style={styles.brand}>CLOSETTE</Text>
-      </View>
-
-      <View style={[styles.content, portal && styles.portalContent]}>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={[styles.subtitle, portal && styles.portalSubtitle]}>{subtitle}</Text>
-
-        <Text style={[styles.label, portal && styles.portalLabel]}>Email</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Your email"
-          placeholderTextColor={Colors.light.textSecondary}
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="email"
-          textContentType="emailAddress"
-          returnKeyType="next"
-          blurOnSubmit={false}
-          onSubmitEditing={() => passwordRef.current?.focus()}
-          editable={!loading}
+      <ClosetField
+        label="Email"
+        onIvory={portal}
+        placeholder="Your email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="emailAddress"
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => passwordRef.current?.focus()}
+        editable={!loading}
+      />
+      <ClosetPasswordField
+        ref={passwordRef}
+        label="Password"
+        onIvory={portal}
+        placeholder="Your password"
+        value={password}
+        onChangeText={setPassword}
+        autoComplete="password"
+        textContentType="password"
+        returnKeyType="done"
+        onSubmitEditing={() => {
+          void handleSignIn();
+        }}
+        editable={!loading}
+      />
+      {onForgotPassword ? (
+        <TextLink
+          label="Forgot password?"
+          ivory={portal}
+          disabled={loading}
+          onPress={() => onForgotPassword(email.trim())}
         />
-
-        <Text style={[styles.label, portal && styles.portalLabel]}>Password</Text>
-        <View style={styles.passwordRow}>
-          <TextInput
-            ref={passwordRef}
-            style={[styles.input, styles.passwordInput]}
-            placeholder="Your password"
-            placeholderTextColor={Colors.light.textSecondary}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="password"
-            textContentType="password"
-            returnKeyType="done"
-            onSubmitEditing={() => {
-              void handleSignIn();
-            }}
-            editable={!loading}
-          />
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-            onPress={() => setShowPassword((current) => !current)}
-            style={styles.eye}>
-            <Text style={styles.eyeText}>{showPassword ? 'Hide' : 'Show'}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {onForgotPassword ? (
-          <TouchableOpacity
-            accessibilityRole="button"
-            style={styles.forgotButton}
-            onPress={() => onForgotPassword(email.trim())}
-            disabled={loading}>
-            <Text style={styles.forgotText}>Forgot password?</Text>
-          </TouchableOpacity>
-        ) : null}
-
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-        <TouchableOpacity
-          style={[styles.button, loading && styles.buttonDisabled]}
-          onPress={() => {
-            void handleSignIn();
-          }}
-          activeOpacity={0.8}
-          disabled={loading}>
-          {loading ? (
-            <ActivityIndicator color={Colors.light.background} />
-          ) : (
-            <Text style={styles.buttonText}>Sign In</Text>
-          )}
-        </TouchableOpacity>
-
-        {onSignUp ? (
-          <TouchableOpacity
-            style={styles.signUpButton}
-            onPress={onSignUp}
-            activeOpacity={0.7}
-            disabled={loading}>
-            <Text style={styles.signUpText}>
-              Don&#39;t have an account?{' '}
-              <Text style={styles.signUpBold}>Sign Up</Text>
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-
-        {onPartnerApply ? (
-          <TouchableOpacity
-            style={styles.signUpButton}
-            onPress={onPartnerApply}
-            activeOpacity={0.7}
-            disabled={loading}>
-            <Text style={styles.signUpText}>
-              Want to sell on Closette?{' '}
-              <Text style={styles.signUpBold}>Apply as a partner brand</Text>
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      ) : null}
     </>
   );
 
   if (portal) {
     return (
-      <ScrollView
-        style={styles.portalScreen}
-        contentContainerStyle={styles.portalScroll}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.portalCard}>{form}</View>
-      </ScrollView>
+      <AuthRoom
+        title={title}
+        body={subtitle}
+        error={error}
+        actions={
+          <>
+            <ClosetButton
+              label="Sign in"
+              kind="navy"
+              busy={loading}
+              onPress={() => {
+                void handleSignIn();
+              }}
+            />
+            {onPartnerApply ? (
+              <TextLink label="Apply as a partner brand" ivory disabled={loading} onPress={onPartnerApply} />
+            ) : null}
+          </>
+        }>
+        {fields}
+      </AuthRoom>
     );
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={styles.room} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scroll, { paddingBottom: Math.max(insets.bottom, 12) + 12 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        {form}
+        <View style={styles.photo}>
+          <Image
+            source={require('@/assets/images/closet/closet.jpg')}
+            style={styles.photoImage}
+            contentFit="cover"
+            contentPosition={{ top: '36%', left: '50%' }}
+          />
+          <View style={styles.photoFade} />
+        </View>
+        <Wordmark size={48} style={styles.wordmark} />
+        <View style={styles.form}>
+          {fields}
+          {error ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
+        </View>
+        <View style={styles.actions}>
+          <ClosetButton
+            label="Sign in"
+            busy={loading}
+            onPress={() => {
+              void handleSignIn();
+            }}
+          />
+          {onSignUp ? (
+            <ClosetButton label="Create an account" kind="line" disabled={loading} onPress={onSignUp} />
+          ) : null}
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
+function TextLink({
+  label,
+  onPress,
+  ivory,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  ivory: boolean;
+  disabled: boolean;
+}) {
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} hitSlop={8} onPress={onPress} style={styles.link}>
+      <Text style={[Type.smallBold, { color: ivory ? Closet.brassInk : Closet.brass }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.background,
+  room: { flex: 1, ...Surface.room },
+  scroll: { flexGrow: 1 },
+  photo: { height: 280 },
+  photoImage: { width: '100%', height: '100%' },
+  photoFade: {
+    position: 'absolute',
+    top: 80,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundImage: 'linear-gradient(180deg, rgba(20, 43, 82, 0) 0%, #142B52 96%)',
   },
-  scrollContent: {
+  wordmark: { marginTop: -18, textAlign: 'center' },
+  form: { paddingHorizontal: PageGutter, paddingTop: 24, gap: 14 },
+  error: { ...Type.small, color: Closet.rust },
+  link: { alignSelf: 'flex-end', paddingVertical: 2 },
+  actions: {
     flexGrow: 1,
+    justifyContent: 'flex-end',
+    gap: 12,
     paddingHorizontal: PageGutter,
-    paddingTop: 54,
-    paddingBottom: 32,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 36,
-  },
-  brand: {
-    fontSize: 18,
-    fontFamily: Typeface.display,
-    letterSpacing: 5,
-    color: Colors.light.text,
-  },
-  content: {
-    flex: 1,
-  },
-  portalScreen: {
-    flex: 1,
-    backgroundColor: Colors.light.background,
-  },
-  portalScroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 32,
-    paddingHorizontal: PageGutter,
-  },
-  portalCard: {
-    width: '100%',
-    maxWidth: 420,
-    padding: 28,
-    borderRadius: 24,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  portalHeader: {
-    marginBottom: 20,
-  },
-  portalContent: {
-    flex: 0,
-  },
-  portalSubtitle: {
-    marginBottom: 20,
-  },
-  portalLabel: {
-    marginTop: 14,
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontFamily: Typeface.display,
-    color: Colors.light.text,
-    marginBottom: 10,
-  },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    marginBottom: 24,
-  },
-  label: {
-    fontSize: 14,
-    fontFamily: Typeface.body,
-    color: Colors.light.text,
-    marginBottom: 10,
-    marginTop: 16,
-  },
-  passwordRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  passwordInput: { flex: 1 },
-  eye: { minWidth: 44, alignItems: 'center' },
-  eyeText: { fontFamily: Typeface.bodyStrong, color: Colors.light.text, fontSize: 13 },
-  forgotButton: {
-    alignSelf: 'flex-end',
-    marginTop: 10,
-    paddingVertical: 4,
-  },
-  forgotText: {
-    fontSize: 13,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.primary,
-  },
-  input: {
-    height: 54,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    fontSize: 16,
-    fontFamily: Typeface.body,
-    color: Colors.light.text,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  errorText: {
-    marginTop: 14,
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: Typeface.body,
-    color: Colors.light.rust,
-  },
-  button: {
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Colors.light.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 22,
-  },
-  buttonDisabled: {
-    opacity: 0.7,
-  },
-  buttonText: {
-    color: Colors.light.background,
-    fontSize: 16,
-    fontFamily: Typeface.display,
-  },
-  signUpButton: {
-    height: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  signUpText: {
-    fontSize: 14,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  signUpBold: {
-    color: Colors.light.text,
-    fontFamily: Typeface.bodyStrong,
+    paddingTop: 24,
   },
 });

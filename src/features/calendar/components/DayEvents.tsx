@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Closet, Type } from '@/constants/theme';
 
 import type { CalendarEvent } from '../types';
 
@@ -20,12 +20,15 @@ export function EventDot({ important, size = 8 }: { important: boolean; size?: n
 export function DayEvents({
   events,
   message,
+  remindersOff,
   onAdd,
   onOpen,
 }: {
   events: readonly CalendarEvent[];
   /** For example, where an event was moved to. */
   message: string | null;
+  /** Event reminders are switched off in the profile. */
+  remindersOff: boolean;
   onAdd: () => void;
   onOpen: (event: CalendarEvent) => void;
 }) {
@@ -44,15 +47,29 @@ export function DayEvents({
           accessibilityLabel={`${event.title}${event.important ? ', important' : ''}. Edit`}
           onPress={() => onOpen(event)}
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-          <EventDot important={event.important} />
-          <Text style={styles.name} numberOfLines={2}>
-            {event.title}
-          </Text>
-          {event.important ? <Text style={styles.tag}>Important</Text> : null}
+          <View style={styles.words}>
+            <View style={styles.nameRow}>
+              <Text style={styles.name} numberOfLines={2}>
+                {event.title}
+              </Text>
+              {event.important ? (
+                <SymbolView
+                  name={{ ios: 'star', android: 'star', web: 'star' }}
+                  size={15}
+                  tintColor={Closet.brassInk}
+                />
+              ) : null}
+            </View>
+            {event.important ? (
+              <Text style={styles.hint}>
+                {remindersOff ? 'Reminders are off in your profile' : 'Reminder the evening before'}
+              </Text>
+            ) : null}
+          </View>
           <SymbolView
-            name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-            size={14}
-            tintColor={Colors.light.textSecondary}
+            name={{ ios: 'pencil', android: 'edit', web: 'edit' }}
+            size={18}
+            tintColor={Closet.mutedInk}
           />
         </Pressable>
       ))}
@@ -62,38 +79,28 @@ export function DayEvents({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  head: {
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  title: { fontFamily: Typeface.display, fontSize: 17, color: Colors.light.primary },
-  add: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.blueSlate },
+  card: { gap: 8 },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { ...Type.headingSmall, color: Closet.ink },
+  add: { ...Type.smallBold, color: Closet.brassInk },
   row: {
-    minHeight: 46,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: Colors.light.border,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    backgroundColor: Closet.paper,
+    borderWidth: 1,
+    borderColor: Closet.linen,
   },
   pressed: { opacity: 0.6 },
-  name: { flex: 1, fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  tag: { fontFamily: Typeface.bodyStrong, fontSize: 12, color: Colors.light.rust },
-  message: {
-    paddingBottom: 8,
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    color: Colors.light.textSecondary,
-  },
-  normal: { backgroundColor: Colors.light.blueSlate },
-  important: { backgroundColor: Colors.light.rust },
+  words: { flex: 1, gap: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  name: { flexShrink: 1, ...Type.label, color: Closet.ink },
+  hint: { ...Type.small, color: Closet.mutedInk },
+  message: { ...Type.small, color: Closet.mutedInk },
+  normal: { backgroundColor: Closet.rust },
+  important: { backgroundColor: '#B04A30', borderWidth: 1, borderColor: Closet.brassLight },
 });

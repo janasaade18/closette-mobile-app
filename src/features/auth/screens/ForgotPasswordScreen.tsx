@@ -1,22 +1,15 @@
 import { type ComponentRef, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, type TextInput, View } from 'react-native';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton, ClosetField, ClosetPasswordField, CodeField } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
 import {
   type PostAuthRoute,
   resolvePostAuthRoute,
   useAuth,
 } from '@/features/auth/AuthContext';
+import { AuthRoom } from '@/features/auth/components/AuthRoom';
+import { isPortal } from '@/features/auth/surface';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { supabase } from '@/lib/supabase';
 
@@ -157,325 +150,158 @@ export default function ForgotPasswordScreen({
     }
   };
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Text style={styles.brand}>CLOSETTE</Text>
-        </View>
+  const mainButton = isPortal ? 'navy' : 'brass';
 
-        {step === 'email' ? (
-          <View style={styles.content}>
-            <Text style={styles.title}>Reset your password</Text>
-            <Text style={styles.subtitle}>
-              Enter your email and we&apos;ll send a 6-digit code to reset your password.
-            </Text>
-
-            <Text style={styles.label}>Email</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Your email"
-              placeholderTextColor={Colors.light.textSecondary}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              textContentType="emailAddress"
-              returnKeyType="done"
-              onSubmitEditing={() => {
-                void handleSendCode();
-              }}
-              editable={!loading}
-            />
-
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-            <TouchableOpacity
-              style={[styles.button, loading && styles.buttonDisabled]}
+  if (step === 'email') {
+    return (
+      <AuthRoom
+        title="Reset your password"
+        body="Enter your email and we’ll send you a code to set a new one."
+        onBack={onBack}
+        error={error}
+        actions={
+          <>
+            <ClosetButton
+              label="Send code"
+              kind={mainButton}
+              busy={loading}
               onPress={() => {
                 void handleSendCode();
               }}
-              activeOpacity={0.8}
-              disabled={loading}>
-              {loading ? (
-                <ActivityIndicator color={Colors.light.background} />
-              ) : (
-                <Text style={styles.buttonText}>Send code</Text>
-              )}
-            </TouchableOpacity>
-
+            />
             {onBack ? (
-              <TouchableOpacity
-                style={styles.linkButton}
-                onPress={onBack}
-                disabled={loading}>
-                <Text style={styles.linkText}>Back to Sign In</Text>
-              </TouchableOpacity>
+              <Pressable accessibilityRole="button" disabled={loading} onPress={onBack} style={styles.back}>
+                <Text style={styles.backText}>Back to sign in</Text>
+              </Pressable>
             ) : null}
-          </View>
-        ) : null}
+          </>
+        }>
+        <ClosetField
+          label="Email"
+          onIvory={isPortal}
+          placeholder="Your email"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          returnKeyType="done"
+          onSubmitEditing={() => {
+            void handleSendCode();
+          }}
+          editable={!loading}
+        />
+      </AuthRoom>
+    );
+  }
 
-        {step === 'code' ? (
-          <View style={styles.content}>
-            <Text style={styles.title}>Enter your code</Text>
-            <Text style={styles.subtitle}>
-              Check {email.trim()} for the 6-digit recovery code.
-            </Text>
+  if (step === 'code') {
+    const changeEmail = () => {
+      setStep('email');
+      setCode('');
+      setError(null);
+      setInfo(null);
+    };
+    return (
+      <AuthRoom
+        title="Check your email"
+        body={`Enter the 6-digit code we sent to ${email.trim()}.`}
+        onBack={loading ? undefined : changeEmail}
+        error={error}
+        info={info}
+        actions={
+          <ClosetButton
+            label="Verify code"
+            kind={mainButton}
+            busy={loading}
+            onPress={() => {
+              void handleVerifyCode();
+            }}
+          />
+        }>
+        <CodeField
+          value={code}
+          onChange={setCode}
+          editable={!loading}
+          onIvory={isPortal}
+          onSubmit={() => {
+            void handleVerifyCode();
+          }}
+        />
+        <View style={styles.links}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={resending || loading}
+            hitSlop={8}
+            onPress={() => {
+              void handleResendCode();
+            }}>
+            <Text style={styles.link}>{resending ? 'Sending…' : 'Resend code'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={loading} hitSlop={8} onPress={changeEmail}>
+            <Text style={styles.link}>Use a different email</Text>
+          </Pressable>
+        </View>
+      </AuthRoom>
+    );
+  }
 
-            <Text style={styles.label}>6-digit code</Text>
-            <TextInput
-              style={[styles.input, styles.codeInput]}
-              placeholder="123456"
-              placeholderTextColor={Colors.light.textSecondary}
-              value={code}
-              onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
-              keyboardType="number-pad"
-              maxLength={6}
-              textContentType="oneTimeCode"
-              autoComplete="one-time-code"
-              returnKeyType="done"
-              onSubmitEditing={() => {
-                void handleVerifyCode();
-              }}
-              editable={!loading}
-            />
-
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            {info ? <Text style={styles.infoText}>{info}</Text> : null}
-
-            <TouchableOpacity
-              style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={() => {
-                void handleVerifyCode();
-              }}
-              activeOpacity={0.8}
-              disabled={loading}>
-              {loading ? (
-                <ActivityIndicator color={Colors.light.background} />
-              ) : (
-                <Text style={styles.buttonText}>Verify code</Text>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.linkButton}
-              onPress={() => {
-                void handleResendCode();
-              }}
-              disabled={resending || loading}>
-              <Text style={styles.linkBold}>
-                {resending ? 'Sending…' : 'Resend code'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.linkButton}
-              onPress={() => {
-                setStep('email');
-                setCode('');
-                setError(null);
-                setInfo(null);
-              }}
-              disabled={loading}>
-              <Text style={styles.linkText}>Change email</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-
-        {step === 'password' ? (
-          <View style={styles.content}>
-            <Text style={styles.title}>Choose a new password</Text>
-            <Text style={styles.subtitle}>
-              Pick a new password for your Closette account.
-            </Text>
-
-            <Text style={styles.label}>New password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="At least 6 characters"
-              placeholderTextColor={Colors.light.textSecondary}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="new-password"
-              textContentType="newPassword"
-              returnKeyType="next"
-              blurOnSubmit={false}
-              onSubmitEditing={() => confirmRef.current?.focus()}
-              editable={!loading}
-            />
-
-            <Text style={styles.label}>Confirm new password</Text>
-            <TextInput
-              ref={confirmRef}
-              style={styles.input}
-              placeholder="Confirm your new password"
-              placeholderTextColor={Colors.light.textSecondary}
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="new-password"
-              textContentType="newPassword"
-              returnKeyType="done"
-              onSubmitEditing={() => {
-                void handleSetPassword();
-              }}
-              editable={!loading}
-            />
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={styles.toggleRow}
-              onPress={() => setShowPassword((current) => !current)}>
-              <Text style={styles.linkBold}>
-                {showPassword ? 'Hide passwords' : 'Show passwords'}
-              </Text>
-            </TouchableOpacity>
-
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-            <TouchableOpacity
-              style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={() => {
-                void handleSetPassword();
-              }}
-              activeOpacity={0.8}
-              disabled={loading}>
-              {loading ? (
-                <ActivityIndicator color={Colors.light.background} />
-              ) : (
-                <Text style={styles.buttonText}>Save new password</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        ) : null}
-      </ScrollView>
-    </KeyboardAvoidingView>
+  return (
+    <AuthRoom
+      title="Choose a new password"
+      body="Pick a new password for your Closette account."
+      error={error}
+      actions={
+        <ClosetButton
+          label="Save new password"
+          kind={mainButton}
+          busy={loading}
+          onPress={() => {
+            void handleSetPassword();
+          }}
+        />
+      }>
+      <ClosetPasswordField
+        label="New password"
+        onIvory={isPortal}
+        placeholder="At least 6 characters"
+        value={password}
+        onChangeText={setPassword}
+        hidden={!showPassword}
+        onToggle={() => setShowPassword((current) => !current)}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => confirmRef.current?.focus()}
+        editable={!loading}
+      />
+      <ClosetPasswordField
+        ref={confirmRef}
+        label="Confirm new password"
+        onIvory={isPortal}
+        placeholder="Type it again"
+        value={confirmPassword}
+        onChangeText={setConfirmPassword}
+        hidden={!showPassword}
+        onToggle={() => setShowPassword((current) => !current)}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        returnKeyType="done"
+        onSubmitEditing={() => {
+          void handleSetPassword();
+        }}
+        editable={!loading}
+      />
+    </AuthRoom>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.background,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: PageGutter,
-    paddingTop: 54,
-    paddingBottom: 36,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 36,
-  },
-  brand: {
-    fontSize: 18,
-    fontFamily: Typeface.display,
-    letterSpacing: 5,
-    color: Colors.light.text,
-  },
-  content: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontFamily: Typeface.display,
-    color: Colors.light.text,
-    marginBottom: 10,
-  },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-    marginBottom: 24,
-  },
-  label: {
-    fontSize: 14,
-    fontFamily: Typeface.body,
-    color: Colors.light.text,
-    marginBottom: 8,
-    marginTop: 14,
-  },
-  input: {
-    height: 54,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    fontSize: 16,
-    fontFamily: Typeface.body,
-    color: Colors.light.text,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  codeInput: {
-    letterSpacing: 8,
-    textAlign: 'center',
-    fontSize: 22,
-    fontFamily: Typeface.display,
-  },
-  toggleRow: {
-    alignSelf: 'flex-end',
-    marginTop: 10,
-    paddingVertical: 4,
-  },
-  errorText: {
-    marginTop: 14,
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: Typeface.body,
-    color: Colors.light.rust,
-  },
-  infoText: {
-    marginTop: 14,
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: Typeface.body,
-    color: Colors.light.primary,
-  },
-  button: {
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Colors.light.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 24,
-  },
-  buttonDisabled: {
-    opacity: 0.7,
-  },
-  buttonText: {
-    color: Colors.light.background,
-    fontSize: 16,
-    fontFamily: Typeface.display,
-  },
-  linkButton: {
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  linkText: {
-    fontSize: 14,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  linkBold: {
-    fontSize: 14,
-    fontFamily: Typeface.bodyStrong,
-    color: Colors.light.text,
-  },
+  links: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingTop: 8 },
+  link: { ...Type.smallBold, color: isPortal ? Closet.brassInk : Closet.brass },
+  back: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  backText: { ...Type.label, color: isPortal ? Closet.brassInk : Closet.brass },
 });

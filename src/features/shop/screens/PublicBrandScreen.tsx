@@ -3,24 +3,22 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { ClosetButton, EmptyHangers, HookLoader, SectionTitle, TopBar } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { goBackOr } from '@/lib/navigation';
-import { FloatingCartButton } from '@/features/orders/components/FloatingCartButton';
-import { StatusBlock } from '@/components/FormKit';
+import { CartButton } from '@/features/orders/components/CartButton';
 import {
   fetchPublicBrandCollections,
   type PublicBrandCollection,
 } from '@/features/brands/collectionsApi';
 import { fetchActiveBrandProducts, fetchBrand } from '@/features/catalog/api';
-import { isOnSale } from '@/features/catalog/sale';
-import { formatPrice, type CatalogBrand, type CatalogProduct } from '@/features/catalog/types';
+import type { CatalogBrand, CatalogProduct } from '@/features/catalog/types';
 import { useRealtimeRefresh } from '@/features/portal/useRealtimeRefresh';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
+import { FeaturedProductCard } from '@/features/shop/components/FeaturedProductCard';
 import { FeaturedProductSheet } from '@/features/shop/components/FeaturedProductSheet';
-import { SizeFitLabel } from '@/features/shop/components/SizeFitLabel';
 import { sizeFit, sortBySizeFit } from '@/features/shop/sizeFit';
 
 function BrandLink({ url }: { url: string }) {
@@ -96,154 +94,94 @@ export default function PublicBrandScreen() {
     enabled: Boolean(brandId),
   });
 
-  return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Pressable accessibilityRole="button" onPress={() => goBackOr(router, '/shop')} style={styles.back}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
-            tintColor={Colors.light.primary}
-            size={20}
-          />
-          <Text style={styles.backText}>Shop</Text>
-        </Pressable>
+  const place = brand ? [brand.city, brand.country].filter(Boolean).join(', ') : '';
 
-        {loading ? <StatusBlock title="Loading products" /> : null}
+  return (
+    <SafeAreaView style={styles.room} edges={['top', 'left', 'right']}>
+      <TopBar
+        title={brand?.name ?? ''}
+        onBack={() => goBackOr(router, '/shop')}
+        right={<CartButton hideWhenEmpty />}
+      />
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {loading ? <HookLoader body="Loading products…" style={styles.wait} /> : null}
         {!loading && error ? (
-          <StatusBlock title="Could not load products" body={error} actionLabel="Try again" onAction={() => void load()} />
+          <Message title="Could not load products" body={error} onRetry={() => void load()} />
         ) : null}
-        {!loading && !error && !brand ? <StatusBlock title="No products yet" /> : null}
+        {!loading && !error && !brand ? <Message title="No products yet" /> : null}
 
         {brand ? (
-          <View style={styles.heading}>
-            {brand.coverUrl ? <Image source={{ uri: brand.coverUrl }} style={styles.cover} contentFit="cover" /> : null}
-            {brand.logoUrl ? (
-              <Image source={{ uri: brand.logoUrl }} style={styles.logo} contentFit="cover" />
+          <View style={styles.card}>
+            {brand.coverUrl ? (
+              <Image source={{ uri: brand.coverUrl }} style={styles.cover} contentFit="cover" />
             ) : null}
-            <Text style={styles.title}>{brand.name}</Text>
-            {brand.category ? <Text style={styles.meta}>{brand.category}</Text> : null}
-            {brand.description ? <Text style={styles.description}>{brand.description}</Text> : null}
-            {[brand.city, brand.country].filter(Boolean).length ? (
-              <Text style={styles.meta}>{[brand.city, brand.country].filter(Boolean).join(', ')}</Text>
+            <View style={styles.cardRow}>
+              <View style={styles.logo}>
+                {brand.logoUrl ? (
+                  <Image source={{ uri: brand.logoUrl }} style={styles.logoImage} contentFit="cover" />
+                ) : (
+                  <Text style={styles.mark}>{brand.name.trim().slice(0, 1).toUpperCase()}</Text>
+                )}
+              </View>
+              <View style={styles.cardWords}>
+                {brand.description ? <Text style={styles.description}>{brand.description}</Text> : null}
+                <Text style={styles.meta}>
+                  {[
+                    products.length ? `${products.length} ${products.length === 1 ? 'product' : 'products'}` : null,
+                    brand.category,
+                    place || null,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </Text>
+              </View>
+            </View>
+            {brand.website || brand.instagram || brand.contactEmail || brand.phone ? (
+              <View style={styles.contact}>
+                {brand.website ? <BrandLink url={brand.website} /> : null}
+                {brand.instagram ? <BrandLink url={brand.instagram} /> : null}
+                {brand.contactEmail ? <Text style={styles.meta}>{brand.contactEmail}</Text> : null}
+                {brand.phone ? <Text style={styles.meta}>{brand.phone}</Text> : null}
+              </View>
             ) : null}
-            {brand.website ? <BrandLink url={brand.website} /> : null}
-            {brand.instagram ? <BrandLink url={brand.instagram} /> : null}
-            {brand.contactEmail ? <Text style={styles.meta}>{brand.contactEmail}</Text> : null}
-            {brand.phone ? <Text style={styles.meta}>{brand.phone}</Text> : null}
           </View>
         ) : null}
 
-        {!loading && brand && products.length === 0 ? <StatusBlock title="No products yet" /> : null}
+        {!loading && brand && products.length === 0 ? <Message title="No products yet" /> : null}
 
         {sortedCollections.map((collection) => (
-          <View key={collection.id} style={styles.collectionSection}>
-            <Text style={styles.collectionTitle}>{collection.name}</Text>
+          <View key={collection.id} style={styles.group}>
+            <SectionTitle title={collection.name} />
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.collectionRow}>
-              {collection.products.map((product) => {
-                const onSale = isOnSale(product);
-                return (
-                  <Pressable
-                    key={product.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={product.name}
-                    onPress={() => setSelectedProduct(product)}
-                    style={styles.collectionCard}>
-                    <View style={styles.photoWrap}>
-                      {product.imageUrl ? (
-                        <Image
-                          source={{ uri: product.imageUrl }}
-                          style={styles.collectionPhoto}
-                          contentFit="contain"
-                          recyclingKey={product.id}
-                        />
-                      ) : (
-                        <View style={styles.collectionPhoto} />
-                      )}
-                      {product.outOfStock ? (
-                        <View style={styles.outOfStockBadge}>
-                          <Text style={styles.saleBadgeText}>Out of stock</Text>
-                        </View>
-                      ) : onSale ? (
-                        <View style={styles.saleBadge}>
-                          <Text style={styles.saleBadgeText}>Sale</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text numberOfLines={2} style={styles.name}>
-                      {product.name}
-                    </Text>
-                    {onSale ? (
-                      <View style={styles.priceRow}>
-                        <Text style={styles.salePrice}>{formatPrice(product.salePrice)}</Text>
-                        <Text style={styles.strikePrice}>{formatPrice(product.price)}</Text>
-                      </View>
-                    ) : product.price != null ? (
-                      <Text style={styles.price}>{formatPrice(product.price)}</Text>
-                    ) : null}
-                    <SizeFitLabel fit={sizeFit(product, profile)} />
-                  </Pressable>
-                );
-              })}
+              style={styles.bleed}
+              contentContainerStyle={styles.row}>
+              {collection.products.map((product) => (
+                <FeaturedProductCard
+                  key={product.id}
+                  product={product}
+                  onPress={() => setSelectedProduct(product)}
+                />
+              ))}
             </ScrollView>
           </View>
         ))}
 
         {sortedProducts.length > 0 ? (
-          <>
-            {sortedCollections.length > 0 ? (
-              <Text style={styles.collectionTitle}>All products</Text>
-            ) : null}
+          <View style={styles.group}>
+            {sortedCollections.length > 0 ? <SectionTitle title="All products" /> : null}
             <View style={styles.grid}>
-              {sortedProducts.map((product) => {
-                const onSale = isOnSale(product);
-                return (
-                  <Pressable
-                    key={product.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={product.name}
-                    onPress={() => setSelectedProduct(product)}
-                    style={styles.card}>
-                    <View style={styles.photoWrap}>
-                      {product.imageUrl ? (
-                        <Image
-                          source={{ uri: product.imageUrl }}
-                          style={styles.photo}
-                          contentFit="contain"
-                          recyclingKey={product.id}
-                        />
-                      ) : (
-                        <View style={styles.photo} />
-                      )}
-                      {product.outOfStock ? (
-                        <View style={styles.outOfStockBadge}>
-                          <Text style={styles.saleBadgeText}>Out of stock</Text>
-                        </View>
-                      ) : onSale ? (
-                        <View style={styles.saleBadge}>
-                          <Text style={styles.saleBadgeText}>Sale</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text numberOfLines={2} style={styles.name}>
-                      {product.name}
-                    </Text>
-                    {onSale ? (
-                      <View style={styles.priceRow}>
-                        <Text style={styles.salePrice}>{formatPrice(product.salePrice)}</Text>
-                        <Text style={styles.strikePrice}>{formatPrice(product.price)}</Text>
-                      </View>
-                    ) : product.price != null ? (
-                      <Text style={styles.price}>{formatPrice(product.price)}</Text>
-                    ) : null}
-                    <SizeFitLabel fit={sizeFit(product, profile)} />
-                  </Pressable>
-                );
-              })}
+              {sortedProducts.map((product) => (
+                <FeaturedProductCard
+                  key={product.id}
+                  product={product}
+                  onPress={() => setSelectedProduct(product)}
+                  style={styles.gridItem}
+                />
+              ))}
             </View>
-          </>
+          </View>
         ) : null}
       </ScrollView>
 
@@ -252,74 +190,52 @@ export default function PublicBrandScreen() {
         source="brand_page"
         onClose={() => setSelectedProduct(null)}
       />
-      <FloatingCartButton bottom={28} />
     </SafeAreaView>
   );
 }
 
+function Message({ title, body, onRetry }: { title: string; body?: string; onRetry?: () => void }) {
+  return (
+    <View style={styles.message}>
+      <EmptyHangers count={3} onNavy />
+      <Text style={styles.messageTitle}>{title}</Text>
+      {body ? <Text style={styles.messageBody}>{body}</Text> : null}
+      {onRetry ? <ClosetButton label="Try again" compact onPress={onRetry} /> : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 40 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 16 },
-  backText: { fontFamily: Typeface.body, color: Colors.light.primary, fontSize: 15 },
-  heading: { gap: 8, marginBottom: 18 },
-  cover: { width: '100%', height: 140, borderRadius: 22, marginBottom: 8 },
-  logo: { width: 72, height: 72, borderRadius: 36 },
-  title: { fontFamily: Typeface.display, fontSize: 32, color: Colors.light.primary },
-  description: { fontFamily: Typeface.body, fontSize: 15, lineHeight: 22, color: Colors.light.textSecondary },
-  meta: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.textSecondary },
-  link: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  collectionSection: { marginBottom: 22 },
-  collectionTitle: {
-    fontFamily: Typeface.display,
-    fontSize: 21,
-    color: Colors.light.primary,
-    marginBottom: 10,
+  room: { flex: 1, ...Surface.room },
+  content: { paddingHorizontal: PageGutter, paddingTop: 8, paddingBottom: 48, gap: 24 },
+  wait: { height: 260 },
+  card: { gap: 16, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: Closet.edge, ...Surface.drawer },
+  cover: { width: '100%', height: 130, borderRadius: 12 },
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  logo: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Closet.brass,
+    backgroundColor: Closet.lining,
   },
-  collectionRow: { gap: 12, paddingRight: 4 },
-  collectionCard: { width: 156, gap: 6 },
-  collectionPhoto: {
-    width: 156,
-    height: 156,
-    borderRadius: 22,
-    backgroundColor: Colors.light.softBlue,
-  },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  card: { width: '47%', gap: 6 },
-  photo: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: 22,
-    backgroundColor: Colors.light.softBlue,
-  },
-  name: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary },
-  price: { fontFamily: Typeface.body, fontSize: 14, color: Colors.light.primary },
-  photoWrap: { position: 'relative' },
-  saleBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: '#C87941',
-  },
-  saleBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#FFFFFF' },
-  outOfStockBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: '#B42318',
-  },
-  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  salePrice: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: '#B42318' },
-  strikePrice: {
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    textDecorationLine: 'line-through',
-  },
+  logoImage: { width: '100%', height: '100%' },
+  mark: { ...Type.display, color: Closet.ink },
+  cardWords: { flex: 1, gap: 4 },
+  description: { ...Type.body, color: Closet.ivory },
+  meta: { ...Type.small, color: Closet.muted },
+  contact: { gap: 6, paddingTop: 14, borderTopWidth: 1, borderTopColor: Closet.edge },
+  link: { ...Type.smallBold, color: Closet.brass },
+  group: { gap: 14 },
+  bleed: { marginHorizontal: -PageGutter },
+  row: { gap: 14, paddingHorizontal: PageGutter },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 20 },
+  gridItem: { width: '47.8%' },
+  message: { alignItems: 'center', gap: 12, paddingVertical: 12 },
+  messageTitle: { ...Type.heading, color: Closet.ivory, marginTop: 12 },
+  messageBody: { ...Type.body, color: Closet.muted, textAlign: 'center' },
 });

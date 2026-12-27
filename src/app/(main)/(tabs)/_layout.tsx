@@ -2,7 +2,7 @@ import { Tabs, usePathname, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import ClosetteBottomNav, { type ClosetteTab } from '@/components/ClosetteBottomNav';
-import { Colors } from '@/constants/theme';
+import { Closet } from '@/constants/theme';
 
 export default function MainTabsLayout() {
   const router = useRouter();
@@ -46,7 +46,7 @@ export default function MainTabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.light.canvas },
-  scene: { backgroundColor: Colors.light.canvas },
+  container: { flex: 1, backgroundColor: Closet.navy },
+  scene: { backgroundColor: Closet.navy },
   hiddenTabBar: { display: 'none' },
 });

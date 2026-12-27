@@ -2,11 +2,12 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { ClosetButton } from '@/components/closet';
+import { Closet, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage, saveProfileSettings } from '@/features/auth/userProfile';
+import ColorDots from '@/onboarding/components/ColorDots';
 import PreferenceChip from '@/onboarding/components/PreferenceChip';
-import PrimaryButton from '@/onboarding/components/PrimaryButton';
 import { COLORS, OCCASIONS, SIZES, STYLES } from '@/onboarding/options';
 
 import { SettingsPage } from '../components/SettingsPage';
@@ -46,13 +47,13 @@ export default function StyleAndFitScreen() {
     }
   };
 
-  const chips = (options: string[], isSelected: (value: string) => boolean, onPress: (value: string) => void, round = false) => (
-    <View style={styles.chips}>
+  const chips = (options: string[], isSelected: (value: string) => boolean, onPress: (value: string) => void, square = false) => (
+    <View style={[styles.chips, square && styles.sizes]}>
       {options.map((option) => (
         <PreferenceChip
           key={option}
           label={option}
-          shape={round ? 'circle' : 'pill'}
+          shape={square ? 'size' : 'pill'}
           selected={isSelected(option)}
           onPress={() => onPress(option)}
         />
@@ -62,20 +63,14 @@ export default function StyleAndFitScreen() {
 
   return (
     <SettingsPage
-      title="Style & fit"
+      title="Style and fit"
       subtitle="Change what you told us when you signed up."
-      footer={
-        <PrimaryButton
-          title={saving ? 'Saving…' : 'Save'}
-          onPress={() => void save()}
-          disabled={saving}
-        />
-      }>
+      footer={<ClosetButton label="Save" busy={saving} onPress={() => void save()} />}>
       <Text style={styles.section}>Vibes</Text>
       {chips(STYLES, (value) => styleTags.includes(value), (value) => setStyleTags((list) => toggled(list, value)))}
 
       <Text style={styles.section}>Favorite colors</Text>
-      {chips(COLORS, (value) => colors.includes(value), (value) => setColors((list) => toggled(list, value)))}
+      <ColorDots colors={COLORS} selected={colors} onToggle={(value) => setColors((list) => toggled(list, value))} />
 
       <Text style={styles.section}>Occasions</Text>
       {chips(OCCASIONS, (value) => occasions.includes(value), (value) => setOccasions((list) => toggled(list, value)))}
@@ -90,6 +85,7 @@ export default function StyleAndFitScreen() {
 }
 
 const styles = StyleSheet.create({
-  section: { fontFamily: Typeface.bodyStrong, fontSize: 15, color: Colors.light.primary, marginBottom: -6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  section: { ...Type.headingSmall, color: Closet.ivory, marginTop: 8, marginBottom: -4 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sizes: { flexWrap: 'nowrap', justifyContent: 'space-between' },
 });

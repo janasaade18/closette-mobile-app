@@ -1,18 +1,12 @@
+import { Image } from 'expo-image';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { StatusBar } from 'expo-status-bar';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { ClosetButton, HookLoader, LitBox } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage, saveOnboardingProfile } from '@/features/auth/userProfile';
-import PrimaryButton from '@/onboarding/components/PrimaryButton';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 interface DoneScreenProps {
@@ -52,126 +46,54 @@ export default function DoneScreen({ onOpenCloset, onSignOut }: DoneScreenProps)
     }
   };
 
+  const name = preferences.name?.trim();
+
   return (
-    <View style={styles.container}>
-      <StatusBar style="light" />
-      <View style={[styles.blob, styles.blobTop]} />
-      <View style={[styles.blob, styles.blobRight]} />
-      <View style={[styles.blob, styles.blobLeft]} />
-
+    <SafeAreaView style={styles.room}>
       {onSignOut ? (
-        <View style={styles.topRow}>
-          <Pressable accessibilityRole="button" onPress={onSignOut} hitSlop={8}>
-            <Text style={styles.signOutText}>Sign out</Text>
-          </Pressable>
-        </View>
+        <Pressable accessibilityRole="button" onPress={onSignOut} hitSlop={8} style={styles.signOut}>
+          <Text style={styles.signOutText}>Sign out</Text>
+        </Pressable>
       ) : null}
-
-      <View style={styles.hero}>
-        <View style={styles.check}>
-          <Text style={styles.checkMark}>✓</Text>
+      <LitBox shelf style={styles.closet}>
+        <View style={styles.clothes}>
+          <Image source={require('@/assets/images/closet/coat.webp')} style={styles.coat} contentFit="contain" />
+          <Image source={require('@/assets/images/closet/blouse.webp')} style={styles.blouse} contentFit="contain" />
+          <Image source={require('@/assets/images/closet/jeans.webp')} style={styles.jeans} contentFit="contain" />
+          <Image source={require('@/assets/images/closet/loafers.webp')} style={styles.loafers} contentFit="contain" />
         </View>
-        <Text style={styles.title}>You&apos;re all set</Text>
-        <Text style={styles.body}>
-          Add your first piece and let{'\n'}Closette start styling.
+      </LitBox>
+      <View style={styles.words}>
+        <Text accessibilityRole="header" style={styles.title}>
+          {name ? `Your closet is ready, ${name}` : 'Your closet is ready'}
         </Text>
+        <Text style={styles.body}>Add your first pieces and Muse will start styling you.</Text>
       </View>
-
       {saving ? (
-        <View style={styles.saving}>
-          <ActivityIndicator color={Colors.light.onPrimary} />
-          <Text style={styles.savingText}>Saving your Closette…</Text>
-        </View>
+        <HookLoader size={34} body="Saving your closet…" />
       ) : (
-        <PrimaryButton title="Open my closet" onPress={handleOpenCloset} tone="light" />
+        <ClosetButton
+          label="Open my closet"
+          onPress={() => {
+            void handleOpenCloset();
+          }}
+        />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.primary,
-    paddingHorizontal: 28,
-    paddingTop: 54,
-    paddingBottom: 28,
-    justifyContent: 'space-between',
-  },
-  topRow: {
-    alignItems: 'flex-end',
-  },
-  signOutText: {
-    color: Colors.light.onPrimary,
-    opacity: 0.85,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-  },
-  blob: {
-    position: 'absolute',
-    borderRadius: 999,
-    backgroundColor: Colors.light.navySoft,
-  },
-  blobTop: {
-    width: 160,
-    height: 160,
-    top: -30,
-    left: -20,
-  },
-  blobRight: {
-    width: 120,
-    height: 120,
-    top: '28%',
-    right: -30,
-  },
-  blobLeft: {
-    width: 180,
-    height: 180,
-    bottom: 120,
-    left: -60,
-  },
-  hero: {
-    alignItems: 'center',
-    marginTop: 24,
-  },
-  check: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: Colors.light.onPrimary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 24,
-  },
-  checkMark: {
-    color: Colors.light.primary,
-    fontSize: 34,
-    fontFamily: Typeface.display,
-  },
-  title: {
-    color: Colors.light.onPrimary,
-    fontSize: 34,
-    lineHeight: 40,
-    fontFamily: Typeface.display,
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-  body: {
-    color: Colors.light.onPrimary,
-    opacity: 0.86,
-    fontSize: 16,
-    lineHeight: 24,
-    fontFamily: Typeface.body,
-    textAlign: 'center',
-  },
-  saving: {
-    alignItems: 'center',
-    gap: 12,
-    paddingBottom: 18,
-  },
-  savingText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.body,
-    fontSize: 15,
-  },
+  room: { flex: 1, paddingHorizontal: PageGutter, paddingBottom: 12, gap: 22, ...Surface.room },
+  signOut: { alignSelf: 'flex-end', minHeight: 30, justifyContent: 'center' },
+  signOutText: { ...Type.smallBold, color: Closet.muted },
+  closet: { flex: 1, maxHeight: 420 },
+  clothes: { flex: 1 },
+  coat: { position: 'absolute', left: '8%', top: '7%', width: '34%', height: '60%' },
+  blouse: { position: 'absolute', left: '51%', top: '7%', width: '34%', height: '34%' },
+  jeans: { position: 'absolute', left: '57%', top: '45%', width: '25%', height: '54%' },
+  loafers: { position: 'absolute', left: '15%', top: '76%', width: '20%', height: '23%' },
+  words: { gap: 8, flexGrow: 1 },
+  title: { ...Type.display, color: Closet.ivory },
+  body: { ...Type.body, color: Closet.muted },
 });

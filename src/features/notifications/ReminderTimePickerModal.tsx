@@ -10,10 +10,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Chip, ClosetButton, type ClosetIcon, SheetHandle, SheetHeading } from '@/components/closet';
+import { Closet, PageGutter, Type, Typeface } from '@/constants/theme';
 
 import {
+  MORNING_REMINDER_PRESETS,
   formatReminderTime,
   parseReminderTime,
   to24HourTime,
@@ -26,7 +29,8 @@ type Props = {
   onConfirm: (time24: string) => void;
 };
 
-const QUICK_MINUTES = [0, 15, 30, 45] as const;
+const UP: ClosetIcon = { ios: 'chevron.up', android: 'keyboard_arrow_up', web: 'keyboard_arrow_up' };
+const DOWN: ClosetIcon = { ios: 'chevron.down', android: 'keyboard_arrow_down', web: 'keyboard_arrow_down' };
 
 function splitInitialTime(time: string) {
   const { hour, minute } = parseReminderTime(time);
@@ -41,6 +45,7 @@ export function ReminderTimePickerModal({
   onClose,
   onConfirm,
 }: Props) {
+  const insets = useSafeAreaInsets();
   const [prevKey, setPrevKey] = useState(`${visible}:${initialTime}`);
   const initial = splitInitialTime(initialTime);
   const [hour12, setHour12] = useState(initial.hour12);
@@ -110,47 +115,47 @@ export function ReminderTimePickerModal({
 
   const previewTime24 = to24HourTime(hour12, minute, period);
 
+  const choosePreset = (time: string) => {
+    const preset = splitInitialTime(time);
+    updateHour(preset.hour12);
+    updateMinute(preset.minute);
+    setPeriod(preset.period);
+  };
+  const flipPeriod = () => setPeriod((current) => (current === 'AM' ? 'PM' : 'AM'));
+
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>Pick reminder time</Text>
-              <Text style={styles.subtitle}>
-                Daily at {formatReminderTime(previewTime24)}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close time picker"
-              onPress={onClose}
-              style={styles.closeBtn}>
-              <SymbolView
-                name={{ ios: 'xmark', android: 'close', web: 'close' }}
-                size={16}
-                tintColor={Colors.light.primary}
+        <Pressable
+          accessibilityLabel="Close time picker"
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+        />
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 12 }]}>
+          <SheetHandle />
+          <SheetHeading
+            title="Pick reminder time"
+            subtitle={`Every day at ${formatReminderTime(previewTime24)}`}
+            onClose={onClose}
+          />
+
+          <View style={styles.presets}>
+            {MORNING_REMINDER_PRESETS.map((preset) => (
+              <Chip
+                key={preset}
+                label={preset.replace(/^0/, '')}
+                onIvory
+                on={previewTime24 === preset}
+                onPress={() => choosePreset(preset)}
               />
-            </Pressable>
+            ))}
           </View>
 
-          <View style={styles.pickerRow}>
-            <View style={styles.wheelCol}>
-              <Text style={styles.colLabel}>Hour</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Increase hour"
-                onPress={() => updateHour(hour12 + 1)}
-                style={styles.stepBtn}>
-                <Text style={styles.stepText}>+</Text>
-              </Pressable>
+          <View style={styles.picker}>
+            <View style={styles.column}>
+              <Step icon={UP} label="Increase hour" onPress={() => updateHour(hour12 + 1)} />
               <TextInput
                 value={hourText}
                 onChangeText={handleHourInput}
@@ -159,28 +164,13 @@ export function ReminderTimePickerModal({
                 maxLength={2}
                 selectTextOnFocus
                 accessibilityLabel="Hour"
-                style={styles.valueInput}
+                style={styles.value}
               />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Decrease hour"
-                onPress={() => updateHour(hour12 - 1)}
-                style={styles.stepBtn}>
-                <Text style={styles.stepText}>−</Text>
-              </Pressable>
+              <Step icon={DOWN} label="Decrease hour" onPress={() => updateHour(hour12 - 1)} />
             </View>
-
             <Text style={styles.colon}>:</Text>
-
-            <View style={styles.wheelCol}>
-              <Text style={styles.colLabel}>Minute</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Increase minute"
-                onPress={() => updateMinute(minute + 1)}
-                style={styles.stepBtn}>
-                <Text style={styles.stepText}>+</Text>
-              </Pressable>
+            <View style={styles.column}>
+              <Step icon={UP} label="Increase minute" onPress={() => updateMinute(minute + 1)} />
               <TextInput
                 value={minuteText}
                 onChangeText={handleMinuteInput}
@@ -189,253 +179,69 @@ export function ReminderTimePickerModal({
                 maxLength={2}
                 selectTextOnFocus
                 accessibilityLabel="Minute"
-                style={styles.valueInput}
+                style={styles.value}
               />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Decrease minute"
-                onPress={() => updateMinute(minute - 1)}
-                style={styles.stepBtn}>
-                <Text style={styles.stepText}>−</Text>
-              </Pressable>
+              <Step icon={DOWN} label="Decrease minute" onPress={() => updateMinute(minute - 1)} />
             </View>
-
-            <View style={styles.periodCol}>
-              <Text style={styles.colLabel}>AM/PM</Text>
-              {(['AM', 'PM'] as const).map((option) => {
-                const active = period === option;
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setPeriod(option)}
-                    style={[
-                      styles.periodBtn,
-                      active && styles.periodBtnActive,
-                    ]}>
-                    <Text
-                      style={[
-                        styles.periodText,
-                        active && styles.periodTextActive,
-                      ]}>
-                      {option}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <View style={styles.column}>
+              <Step icon={UP} label="Switch between AM and PM" onPress={flipPeriod} />
+              <Text style={[styles.value, styles.period]}>{period}</Text>
+              <Step icon={DOWN} label="Switch between AM and PM" onPress={flipPeriod} />
             </View>
           </View>
 
-          <View style={styles.quickRow}>
-            {QUICK_MINUTES.map((quickMinute) => {
-              const active = minute === quickMinute;
-              return (
-                <Pressable
-                  key={quickMinute}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => updateMinute(quickMinute)}
-                  style={[styles.quickChip, active && styles.quickChipActive]}>
-                  <Text
-                    style={[
-                      styles.quickChipText,
-                      active && styles.quickChipTextActive,
-                    ]}>
-                    :{String(quickMinute).padStart(2, '0')}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onClose}
-              style={styles.cancelBtn}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => onConfirm(previewTime24)}
-              style={styles.saveBtn}>
-              <Text style={styles.saveText}>Save time</Text>
-            </Pressable>
-          </View>
+          <ClosetButton label="Save time" kind="navy" onPress={() => onConfirm(previewTime24)} />
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
+function Step({ icon, label, onPress }: { icon: ClosetIcon; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.step, pressed && styles.pressed]}>
+      <SymbolView name={icon} size={20} tintColor={Closet.ink} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 29, 48, 0.45)',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-  },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: Closet.scrim },
   sheet: {
-    backgroundColor: Colors.light.canvas,
-    borderRadius: 28,
-    padding: 20,
+    paddingHorizontal: PageGutter,
     gap: 18,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: Closet.lining,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  title: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.display,
-    fontSize: 22,
-  },
-  subtitle: {
-    color: Colors.light.textSecondary,
-    fontFamily: Typeface.body,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: Colors.light.backgroundElement,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pickerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
-  wheelCol: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  colLabel: {
-    color: Colors.light.textSecondary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 12,
-  },
-  stepBtn: {
-    width: 72,
-    height: 38,
-    borderRadius: 14,
-    backgroundColor: Colors.light.backgroundElement,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepText: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.display,
-    fontSize: 22,
-    lineHeight: 24,
-  },
-  valueInput: {
-    width: 72,
-    height: 54,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: Colors.light.outlineBlue,
-    backgroundColor: Colors.light.backgroundElement,
-    color: Colors.light.primary,
-    fontFamily: Typeface.display,
-    fontSize: 28,
-    textAlign: 'center',
-    paddingVertical: 0,
-  },
-  colon: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.display,
-    fontSize: 30,
-    marginTop: 22,
-  },
-  periodCol: {
-    alignItems: 'center',
-    gap: 8,
-    marginLeft: 4,
-  },
-  periodBtn: {
-    width: 64,
+  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  picker: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18 },
+  column: { alignItems: 'center', gap: 4 },
+  step: {
+    width: 44,
     height: 44,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.light.outlineBlue,
-    backgroundColor: Colors.light.backgroundElement,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Closet.paper,
+    borderWidth: 1.25,
+    borderColor: Closet.linen,
   },
-  periodBtnActive: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
+  pressed: { opacity: 0.6 },
+  value: {
+    width: 66,
+    height: 56,
+    paddingVertical: 0,
+    fontFamily: Typeface.displayLight,
+    fontSize: 36,
+    lineHeight: 56,
+    color: Closet.ink,
+    textAlign: 'center',
   },
-  periodText: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-  },
-  periodTextActive: {
-    color: Colors.light.onPrimary,
-  },
-  quickRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  quickChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.light.outlineBlue,
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  quickChipActive: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
-  },
-  quickChipText: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 13,
-  },
-  quickChipTextActive: {
-    color: Colors.light.onPrimary,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  cancelBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.light.outlineBlue,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelText: {
-    color: Colors.light.primary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 15,
-  },
-  saveBtn: {
-    flex: 1.4,
-    height: 48,
-    borderRadius: 999,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveText: {
-    color: Colors.light.onPrimary,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 15,
-  },
+  period: { width: 72 },
+  colon: { ...Type.display, color: Closet.ink },
 });

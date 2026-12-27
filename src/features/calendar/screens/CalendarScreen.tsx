@@ -1,8 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -12,7 +10,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import { HookLoader, IconButton, TopBar } from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { fetchClosetGarments } from '@/features/closet/services/closetApi';
@@ -49,34 +48,6 @@ type LoadedMonth = {
   events: CalendarEvent[];
   error: string | null;
 };
-
-function RoundButton({
-  label,
-  icon,
-  onPress,
-}: {
-  label: string;
-  icon: 'left' | 'right';
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
-      <SymbolView
-        name={
-          icon === 'left'
-            ? { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }
-            : { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }
-        }
-        size={18}
-        tintColor={Colors.light.primary}
-      />
-    </Pressable>
-  );
-}
 
 /** `/calendar?date=2026-12-25` opens that day. Any other date is ignored. */
 export default function CalendarScreen() {
@@ -247,22 +218,21 @@ function Calendar({ startDay }: { startDay: DayKey | null }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
-        <View style={styles.side}>
-          <RoundButton label="Back" icon="left" onPress={goBack} />
-        </View>
-        <Text style={styles.title}>Calendar</Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            const now = localDateKey();
-            setToday(now);
-            go(monthOf(now));
-          }}
-          style={({ pressed }) => [styles.side, styles.todayButton, pressed && styles.pressed]}>
-          <Text style={styles.todayText}>Today</Text>
-        </Pressable>
-      </View>
+      <TopBar
+        title="Calendar"
+        onBack={goBack}
+        right={
+          <IconButton
+            icon={{ ios: 'calendar.badge.clock', android: 'today', web: 'today' }}
+            label="Go to today"
+            onPress={() => {
+              const now = localDateKey();
+              setToday(now);
+              go(monthOf(now));
+            }}
+          />
+        }
+      />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         {planning ? (
@@ -284,19 +254,23 @@ function Calendar({ startDay }: { startDay: DayKey | null }) {
         ) : null}
 
         <View style={styles.monthRow}>
-          <RoundButton
+          <IconButton
+            icon={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
             label="Previous month"
-            icon="left"
+            size={40}
             onPress={() => go(shiftMonth(month, -1))}
           />
           <Text style={styles.month}>{monthTitle(month)}</Text>
-          <RoundButton label="Next month" icon="right" onPress={() => go(shiftMonth(month, 1))} />
+          <IconButton
+            icon={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+            label="Next month"
+            size={40}
+            onPress={() => go(shiftMonth(month, 1))}
+          />
         </View>
 
         {!current ? (
-          <View style={styles.loading}>
-            <ActivityIndicator color={Colors.light.primary} />
-          </View>
+          <HookLoader style={styles.loading} />
         ) : current.error ? (
           <>
             <SheetNote title="Couldn’t load your calendar" body={current.error} />
@@ -366,55 +340,23 @@ function Calendar({ startDay }: { startDay: DayKey | null }) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.light.canvas },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: PageGutter,
-    paddingTop: 8,
-    paddingBottom: 12,
-  },
-  // Both sides are as wide as each other, so the title stays centred.
-  side: { width: 76 },
-  title: { fontFamily: Typeface.display, fontSize: 20, color: Colors.light.primary },
-  round: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  pressed: { opacity: 0.6 },
-  todayButton: {
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.backgroundElement,
-  },
-  todayText: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  content: { paddingHorizontal: PageGutter, paddingBottom: 40, gap: 14 },
+  safeArea: { flex: 1, ...Surface.room },
+  content: { paddingHorizontal: PageGutter, paddingTop: 10, paddingBottom: 48, gap: 16 },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    borderRadius: 18,
+    borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 13,
-    backgroundColor: Colors.light.primary,
+    borderWidth: 1,
+    borderColor: Closet.brass,
+    backgroundColor: Closet.brassTint,
   },
-  bannerText: {
-    flex: 1,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-    lineHeight: 20,
-    color: Colors.light.onPrimary,
-  },
-  bannerAction: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.sand },
+  bannerText: { flex: 1, ...Type.smallBold, color: Closet.brassLight },
+  bannerAction: { ...Type.smallBold, color: Closet.brass },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  month: { fontFamily: Typeface.display, fontSize: 22, color: Colors.light.primary },
-  loading: { height: 360, alignItems: 'center', justifyContent: 'center' },
+  month: { ...Type.heading, color: Closet.ivory },
+  loading: { height: 360 },
 });

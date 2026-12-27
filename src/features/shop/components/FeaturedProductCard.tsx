@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
+import { SymbolView } from 'expo-symbols';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { IconButton, Icons } from '@/components/closet';
+import { Closet, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { isOnSale } from '@/features/catalog/sale';
 import { formatPrice, type CatalogProduct } from '@/features/catalog/types';
@@ -12,10 +14,15 @@ export function FeaturedProductCard({
   product,
   fit,
   onPress,
+  onTryOn,
+  style,
 }: {
   product: CatalogProduct;
   fit?: SizeFit;
   onPress: () => void;
+  /** Puts a small "try on" button on the picture. */
+  onTryOn?: () => void;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { profile } = useAuth();
   const onSale = isOnSale(product);
@@ -25,86 +32,80 @@ export function FeaturedProductCard({
       accessibilityRole="button"
       accessibilityLabel={product.name}
       onPress={onPress}
-      style={styles.card}>
-      <View style={styles.photoWrap}>
+      style={({ pressed }) => [styles.card, style, pressed && styles.pressed]}>
+      <View style={styles.box}>
+        <View style={styles.light} />
         {product.imageUrl ? (
-          <Image source={{ uri: product.imageUrl }} style={styles.photo} contentFit="cover" />
+          <Image source={{ uri: product.imageUrl }} style={styles.photo} contentFit="contain" transition={150} recyclingKey={product.id} />
         ) : (
-          <View style={styles.photo} />
+          <View style={styles.noPhoto}>
+            <SymbolView name={Icons.hanger} size={54} tintColor={Closet.linen} />
+          </View>
         )}
         {product.outOfStock ? (
-          <View style={styles.outOfStockBadge}>
-            <Text style={styles.outOfStockBadgeText}>Out of stock</Text>
+          <View style={[styles.badge, styles.badgeOut]}>
+            <Text style={styles.badgeOutText}>Out of stock</Text>
           </View>
         ) : onSale ? (
-          <View style={styles.saleBadge}>
-            <Text style={styles.saleBadgeText}>Sale</Text>
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>Sale</Text>
           </View>
         ) : null}
+        {onTryOn ? (
+          <IconButton
+            icon={Icons.person}
+            label={`Try on ${product.name}`}
+            size={36}
+            onPress={onTryOn}
+            style={styles.tryOn}
+          />
+        ) : null}
       </View>
-      <Text style={styles.name} numberOfLines={1}>
-        {product.name}
-      </Text>
       <Text style={styles.brand} numberOfLines={1}>
         {product.brandName}
       </Text>
-      {onSale ? (
-        <View style={styles.priceRow}>
-          <Text style={styles.salePrice}>{formatPrice(product.salePrice)}</Text>
-          <Text style={styles.regularPriceStrike}>{formatPrice(product.price)}</Text>
-        </View>
-      ) : (
-        <Text style={styles.price}>{formatPrice(product.price)}</Text>
-      )}
+      <Text style={styles.name} numberOfLines={1}>
+        {product.name}
+      </Text>
+      <View style={styles.priceRow}>
+        <Text style={styles.price}>{formatPrice(onSale ? product.salePrice : product.price)}</Text>
+        {onSale ? <Text style={styles.oldPrice}>{formatPrice(product.price)}</Text> : null}
+      </View>
       <SizeFitLabel fit={resolvedFit} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    width: 148,
-    borderRadius: 22,
-    padding: 10,
-    backgroundColor: Colors.light.backgroundElement,
-    gap: 4,
-  },
-  photoWrap: {
-    height: 120,
-    borderRadius: 16,
+  card: { width: 156, gap: 1 },
+  pressed: { opacity: 0.75 },
+  box: {
+    height: 164,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 7,
     overflow: 'hidden',
-    backgroundColor: Colors.light.softBlue,
+    backgroundColor: Closet.lining,
   },
+  light: { position: 'absolute', top: 0, right: 0, left: 0, height: 28, ...Surface.light },
   photo: { width: '100%', height: '100%' },
-  saleBadge: {
+  noPhoto: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tryOn: { position: 'absolute', right: 8, bottom: 8 },
+  badge: {
     position: 'absolute',
     top: 8,
     left: 8,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: '#C87941',
+    borderRadius: 11,
+    ...Surface.brass,
   },
-  saleBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#FFFFFF' },
-  outOfStockBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: '#B42318',
-  },
-  outOfStockBadgeText: { fontFamily: Typeface.bodyStrong, fontSize: 11, color: '#FFFFFF' },
-  name: { fontFamily: Typeface.bodyStrong, fontSize: 14, color: Colors.light.primary },
-  brand: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
-  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  price: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.primary },
-  salePrice: { fontFamily: Typeface.bodyStrong, fontSize: 13, color: '#B42318' },
-  regularPriceStrike: {
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-    textDecorationLine: 'line-through',
-  },
+  badgeText: { ...Type.tiny, color: Closet.ink },
+  badgeOut: { backgroundColor: Closet.ink, backgroundImage: undefined },
+  badgeOutText: { ...Type.tiny, color: Closet.ivory },
+  brand: { ...Type.tiny, color: Closet.muted },
+  name: { ...Type.label, color: Closet.ivory },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  price: { ...Type.smallBold, color: Closet.brass },
+  oldPrice: { ...Type.small, color: Closet.muted, textDecorationLine: 'line-through' },
 });

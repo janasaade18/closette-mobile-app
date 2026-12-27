@@ -1,13 +1,26 @@
-import { StatusBar } from 'expo-status-bar';
+import { Image } from 'expo-image';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
-import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
-import PreferenceChip from '@/onboarding/components/PreferenceChip';
-import PrimaryButton from '@/onboarding/components/PrimaryButton';
+import { Closet, Surface, Type } from '@/constants/theme';
+import ColorDots from '@/onboarding/components/ColorDots';
+import OnboardingStep from '@/onboarding/components/OnboardingStep';
 import { COLORS, STYLES } from '@/onboarding/options';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
+
+/** One garment that stands for each style. */
+const PICTURES: Record<string, number> = {
+  Minimal: require('@/assets/images/closet/tee.webp'),
+  Streetwear: require('@/assets/images/closet/denim.webp'),
+  'Smart casual': require('@/assets/images/closet/blazer.webp'),
+  Sporty: require('@/assets/images/closet/sneakers.webp'),
+  Classic: require('@/assets/images/closet/trench.webp'),
+  Boho: require('@/assets/images/closet/tote.webp'),
+  Y2K: require('@/assets/images/closet/heels.webp'),
+  Modest: require('@/assets/images/closet/knitdress.webp'),
+  Elegant: require('@/assets/images/closet/slipdress.webp'),
+  Vintage: require('@/assets/images/closet/skirt.webp'),
+};
 
 interface StylePreferencesScreenProps {
   onContinue: () => void;
@@ -47,74 +60,63 @@ export default function StylePreferencesScreen({
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="dark" />
-      <OnboardingHeader
-        step={2}
-        title="What's your style?"
-        subtitle="Muse remembers these tastes and leans into them for closet + shop looks."
-        onBack={onBack}
-        onSignOut={onSignOut}
-      />
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}>
-        <Text style={styles.section}>Vibes</Text>
-        <View style={styles.options}>
-          {STYLES.map((style) => (
-            <PreferenceChip
+    <OnboardingStep
+      step={2}
+      title="What’s your vibe?"
+      subtitle="Muse remembers these tastes for closet and shop looks."
+      onAction={handleContinue}
+      onBack={onBack}
+      onSignOut={onSignOut}>
+      <View style={styles.vibes}>
+        {STYLES.map((style) => {
+          const on = selectedStyles.includes(style);
+          return (
+            <Pressable
               key={style}
-              label={style}
-              selected={selectedStyles.includes(style)}
+              accessibilityRole="button"
+              accessibilityLabel={style}
+              accessibilityState={{ selected: on }}
               onPress={() => toggle(style, selectedStyles, setSelectedStyles)}
-            />
-          ))}
-        </View>
+              style={styles.vibe}>
+              <View style={[styles.box, on && styles.boxOn]}>
+                <View style={styles.light} />
+                <Image source={PICTURES[style]} style={styles.picture} contentFit="contain" />
+              </View>
+              <Text style={[styles.name, on && styles.nameOn]} numberOfLines={1}>
+                {style}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
-        <Text style={styles.section}>Favorite colors</Text>
-        <View style={styles.options}>
-          {COLORS.map((color) => (
-            <PreferenceChip
-              key={color}
-              label={color}
-              selected={selectedColors.includes(color)}
-              onPress={() => toggle(color, selectedColors, setSelectedColors)}
-            />
-          ))}
-        </View>
-      </ScrollView>
-
-      <PrimaryButton title="Continue" onPress={handleContinue} />
-    </View>
+      <Text style={styles.section}>Favorite colors</Text>
+      <ColorDots
+        colors={COLORS}
+        selected={selectedColors}
+        onToggle={(color) => toggle(color, selectedColors, setSelectedColors)}
+      />
+    </OnboardingStep>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: 24,
-    paddingTop: 54,
+  vibes: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 14 },
+  vibe: { width: '30.6%', alignItems: 'center', gap: 7 },
+  box: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 14,
+    padding: 12,
+    overflow: 'hidden',
+    backgroundColor: Closet.lining,
+    borderWidth: 2.5,
+    borderColor: Closet.lining,
   },
-  scrollView: {
-    flex: 1,
-  },
-  content: {
-    paddingTop: 12,
-    paddingBottom: 24,
-  },
-  section: {
-    marginTop: 18,
-    marginBottom: 10,
-    fontFamily: Typeface.bodyStrong,
-    fontSize: 14,
-    color: Colors.light.primary,
-  },
-  options: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
+  boxOn: { borderColor: Closet.brass },
+  light: { position: 'absolute', top: 0, right: 0, left: 0, height: 24, ...Surface.light },
+  picture: { flex: 1 },
+  name: { ...Type.small, color: Closet.ivory },
+  nameOn: { ...Type.smallBold, color: Closet.brassLight },
+  section: { ...Type.headingSmall, color: Closet.ivory, marginTop: 24, marginBottom: 12 },
 });

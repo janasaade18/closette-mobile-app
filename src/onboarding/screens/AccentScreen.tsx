@@ -1,10 +1,12 @@
-import { StatusBar } from 'expo-status-bar';
+import { Image } from 'expo-image';
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
-import OnboardingHeader from '@/onboarding/components/OnboardingHeader';
-import PrimaryButton from '@/onboarding/components/PrimaryButton';
+import { Drawer, Icons } from '@/components/closet';
+import { Closet, Surface, Type } from '@/constants/theme';
+import OnboardingStep from '@/onboarding/components/OnboardingStep';
+import { ACCENTS } from '@/onboarding/options';
 import { useOnboarding } from '@/onboarding/OnboardingContext';
 
 interface AccentScreenProps {
@@ -13,22 +15,6 @@ interface AccentScreenProps {
   onSignOut?: () => void;
 }
 
-const accents = [
-  { id: 'navy', color: Colors.light.primary },
-  { id: 'slate', color: Colors.light.slate },
-  { id: 'sand', color: Colors.light.sand },
-  { id: 'mist', color: Colors.light.bubble },
-];
-
-const extras = [
-  Colors.light.accentCharcoal,
-  Colors.light.accentForest,
-  Colors.light.accentTerracotta,
-  Colors.light.accentPlum,
-  Colors.light.accentRose,
-  Colors.light.accentAmber,
-];
-
 export default function AccentScreen({
   onContinue,
   onBack,
@@ -36,9 +22,8 @@ export default function AccentScreen({
 }: AccentScreenProps) {
   const { preferences, saveStep } = useOnboarding();
   const [accentColor, setAccentColor] = useState(
-    preferences.accentColor ?? Colors.light.primary,
+    ACCENTS.find((color) => color === preferences.accentColor) ?? ACCENTS[0],
   );
-  const [showCustomColors, setShowCustomColors] = useState(false);
 
   const handleContinue = () => {
     saveStep(6, {
@@ -53,192 +38,73 @@ export default function AccentScreen({
   const greeting = preferences.name?.trim()
     ? `Good morning, ${preferences.name.trim()}`
     : 'Good morning';
-  const lightAccent =
-    accentColor === Colors.light.sand || accentColor === Colors.light.bubble;
-  const previewText = lightAccent ? Colors.light.primary : Colors.light.onPrimary;
-  const previewMuted = lightAccent
-    ? Colors.light.textSecondary
-    : Colors.light.onPrimaryMuted;
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="dark" />
-      <OnboardingHeader
-        step={5}
-        title="Make it yours"
-        subtitle="Choose an accent colour. You can change it anytime in settings."
-        onBack={onBack}
-        onSignOut={onSignOut}
+    <OnboardingStep
+      step={5}
+      title="Make it yours"
+      subtitle="Choose an accent color. You can change it anytime in settings."
+      action="Finish setup"
+      onAction={handleContinue}
+      onBack={onBack}
+      onSignOut={onSignOut}>
+      <View style={styles.accents}>
+        {ACCENTS.map((color, index) => {
+          const on = accentColor === color;
+          return (
+            <Pressable
+              key={color}
+              accessibilityRole="button"
+              accessibilityLabel={`Accent color ${index + 1}`}
+              accessibilityState={{ selected: on }}
+              onPress={() => setAccentColor(color)}
+              style={[styles.accent, index === 0 ? Surface.brass : { backgroundColor: color }, on && styles.accentOn]}>
+              {on ? <SymbolView name={Icons.check} size={22} tintColor={Closet.ink} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={[styles.preview, { borderColor: accentColor }]}>
+        <Text style={styles.previewTitle}>{greeting}</Text>
+        <Text style={styles.previewBody}>Your outfit for 18° and rainy weather</Text>
+        <View style={styles.board}>
+          <View style={styles.light} />
+          <Image source={require('@/assets/images/closet/trench.webp')} style={styles.trench} contentFit="contain" />
+          <Image source={require('@/assets/images/closet/loafers.webp')} style={styles.loafers} contentFit="contain" />
+          <Image source={require('@/assets/images/closet/striped.webp')} style={styles.shirt} contentFit="contain" />
+          <Image source={require('@/assets/images/closet/jeans.webp')} style={styles.jeans} contentFit="contain" />
+        </View>
+      </View>
+
+      <Drawer
+        title="Morning outfit reminder"
+        subtitle="Turn it on in your profile and pick the time"
+        icon={{ ios: 'bell', android: 'notifications', web: 'notifications' }}
       />
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}>
-        <View style={styles.dots}>
-          {accents.map((accent) => {
-            const selected = accentColor === accent.color;
-            return (
-              <Pressable
-                key={accent.id}
-                onPress={() => setAccentColor(accent.color)}
-                style={[styles.ring, selected && styles.ringSelected]}>
-                <View style={[styles.dot, { backgroundColor: accent.color }]} />
-              </Pressable>
-            );
-          })}
-          {showCustomColors && extras.map((color) => {
-            const selected = accentColor === color;
-            return (
-              <Pressable
-                key={color}
-                onPress={() => setAccentColor(color)}
-                style={[styles.ring, selected && styles.ringSelected]}>
-                <View style={[styles.dot, { backgroundColor: color }]} />
-              </Pressable>
-            );
-          })}
-          <Pressable
-            style={styles.add}
-            onPress={() => setShowCustomColors(true)}>
-            <Text style={styles.addText}>+</Text>
-          </Pressable>
-        </View>
-
-        <View style={[styles.preview, { backgroundColor: accentColor }]}>
-          <View
-            style={[
-              styles.previewMark,
-              lightAccent && { backgroundColor: Colors.light.primary },
-            ]}
-          />
-          <View>
-            <Text style={[styles.previewTitle, { color: previewText }]}>
-              {greeting}
-            </Text>
-            <Text style={[styles.previewBody, { color: previewMuted }]}>
-              Your outfit for 18° and rainy weather
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.reminderRow}>
-          <View style={styles.reminder}>
-            <Text style={styles.reminderText}>Morning outfit reminder</Text>
-          </View>
-          <View style={styles.time}>
-            <Text style={styles.timeText}>8:00 AM</Text>
-          </View>
-        </View>
-      </ScrollView>
-
-      <PrimaryButton title="Finish setup" onPress={handleContinue} />
-    </View>
+    </OnboardingStep>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.canvas,
-    paddingHorizontal: 24,
-    paddingTop: 54,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  content: {
-    paddingTop: 16,
-    paddingBottom: 24,
-  },
-  dots: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 14,
-    marginBottom: 28,
-  },
-  ring: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  accents: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 24 },
+  accent: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
+    borderWidth: 3,
     borderColor: 'transparent',
   },
-  ringSelected: {
-    borderColor: Colors.light.primary,
-  },
-  dot: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  add: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: Colors.light.textSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addText: {
-    fontSize: 20,
-    fontFamily: Typeface.body,
-    color: Colors.light.textSecondary,
-  },
-  preview: {
-    borderRadius: 22,
-    padding: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginBottom: 16,
-  },
-  previewMark: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.light.onPrimary,
-  },
-  previewTitle: {
-    color: Colors.light.onPrimary,
-    fontSize: 16,
-    fontFamily: Typeface.display,
-    marginBottom: 4,
-  },
-  previewBody: {
-    color: Colors.light.onPrimaryMuted,
-    fontSize: 13,
-    fontFamily: Typeface.body,
-  },
-  reminderRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  reminder: {
-    backgroundColor: Colors.light.backgroundElement,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  reminderText: {
-    color: Colors.light.text,
-    fontSize: 14,
-    fontFamily: Typeface.body,
-  },
-  time: {
-    backgroundColor: Colors.light.bubble,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  timeText: {
-    color: Colors.light.text,
-    fontSize: 14,
-    fontFamily: Typeface.bodyStrong,
-  },
+  accentOn: { borderColor: Closet.ivory },
+  preview: { borderRadius: 20, padding: 18, gap: 8, borderWidth: 1, marginBottom: 24, ...Surface.drawer },
+  previewTitle: { ...Type.heading, color: Closet.ivory },
+  previewBody: { ...Type.small, color: Closet.muted },
+  board: { height: 168, borderRadius: 14, marginTop: 6, overflow: 'hidden', backgroundColor: Closet.lining },
+  light: { position: 'absolute', top: 0, right: 0, left: 0, height: 28, ...Surface.light },
+  trench: { position: 'absolute', left: '6%', top: 8, width: '24%', height: 116 },
+  loafers: { position: 'absolute', left: '12%', top: 128, width: '12%', height: 32 },
+  shirt: { position: 'absolute', left: '49%', top: 10, width: '23%', height: 62 },
+  jeans: { position: 'absolute', left: '54%', top: 72, width: '14%', height: 88 },
 });

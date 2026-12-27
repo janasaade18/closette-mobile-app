@@ -25,7 +25,7 @@ const outfit = (marketplace_items: MuseOutfit['marketplace_items']) =>
     items: ['shirt', 'jeans', 'boots', 'gone', ...(marketplace_items ?? []).map((item) => item.product_id)],
     roles: { top: 'shirt', bottom: 'jeans', footwear: 'boots' },
     marketplace_items,
-  }) as MuseOutfit;
+  }) as unknown as MuseOutfit;
 
 describe('the full outfit picture', () => {
   it('shows closet clothes with the bag and earrings from the shop', () => {

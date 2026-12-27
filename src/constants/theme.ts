@@ -87,12 +87,97 @@ export const Colors = {
 } as const;
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
-/** Fredoka for display, Nunito for reading text. Both are the Google fonts in the onboarding designs. */
+/**
+ * The phone app looks like the inside of a closet: navy walls, ivory lining, brass and oak.
+ * On navy use `ivory` and `muted` for text. On ivory use `ink` and `mutedInk`.
+ */
+export const Closet = {
+  night: '#0A1830',
+  navy: '#11264A',
+  panel: '#1A3462',
+  edge: '#2D4B80',
+  ivory: '#F6F0E4',
+  muted: '#AEBBD1',
+
+  lining: '#FBF7EE',
+  linen: '#E8DDCA',
+  paper: '#FFFFFF',
+  ink: '#11264A',
+  mutedInk: '#5D6880',
+
+  brass: '#D8AE62',
+  brassLight: '#F2D9A2',
+  brassInk: '#8A6528',
+  oak: '#BF8A57',
+
+  rust: '#E08A6B',
+  rustInk: '#A8452B',
+  olive: '#A9BE8C',
+  oliveInk: '#55692F',
+
+  brassTint: 'rgba(216, 174, 98, 0.18)',
+  rustTint: 'rgba(224, 138, 107, 0.16)',
+  scrim: 'rgba(6, 15, 32, 0.72)',
+} as const;
+
+/** Backgrounds with a gradient. The plain colour shows where gradients are not supported. */
+export const Surface = {
+  /** The screen itself. */
+  room: {
+    backgroundColor: Closet.navy,
+    backgroundImage: 'linear-gradient(180deg, #17305A 0%, #11264A 45%, #0C1C38 100%)',
+  },
+  /** Main buttons and whatever is selected. Text on it is `ink`. */
+  brass: {
+    backgroundColor: '#DDB468',
+    backgroundImage: 'linear-gradient(180deg, #F4DDA9 0%, #DDB468 45%, #B4873F 100%)',
+  },
+  /** Rails, handles and progress. */
+  metal: {
+    backgroundColor: '#C79A52',
+    backgroundImage: 'linear-gradient(180deg, #F1D9A6 0%, #C79A52 40%, #6E4E1E 100%)',
+  },
+  /** Cards on navy. */
+  drawer: {
+    backgroundColor: Closet.panel,
+    backgroundImage: 'linear-gradient(180deg, #1F3B6D 0%, #17305A 100%)',
+  },
+  oak: {
+    backgroundColor: Closet.oak,
+    backgroundImage: 'linear-gradient(90deg, #A87345 0%, #C99661 30%, #B9834F 62%, #A06C3F 100%)',
+  },
+  /** Light falling into a compartment from above. */
+  light: {
+    backgroundImage: 'linear-gradient(180deg, rgba(255, 227, 176, 0.55) 0%, rgba(255, 227, 176, 0) 100%)',
+  },
+} as const;
+
+export const Shadow = {
+  small: { boxShadow: '0px 8px 20px rgba(5, 13, 31, 0.28)' },
+  large: { boxShadow: '0px 16px 40px rgba(5, 13, 31, 0.45)' },
+} as const;
+
+/** Fredoka for titles, Nunito for reading text. */
 export const Typeface = {
-  display: 'Fredoka_600SemiBold',
-  displayMedium: 'Fredoka_500Medium',
-  body: 'Nunito_600SemiBold',
+  displayLight: 'Fredoka_300Light',
+  display: 'Fredoka_400Regular',
+  displayMedium: 'Fredoka_400Regular',
+  body: 'Nunito_500Medium',
+  bodySemi: 'Nunito_600SemiBold',
   bodyStrong: 'Nunito_700Bold',
+} as const;
+
+/** The text sizes from the design. Add a colour. */
+export const Type = {
+  display: { fontFamily: Typeface.displayLight, fontSize: 36, lineHeight: 42 },
+  title: { fontFamily: Typeface.display, fontSize: 26, lineHeight: 32 },
+  heading: { fontFamily: Typeface.display, fontSize: 19, lineHeight: 25 },
+  headingSmall: { fontFamily: Typeface.display, fontSize: 16, lineHeight: 22 },
+  body: { fontFamily: Typeface.body, fontSize: 15, lineHeight: 22 },
+  label: { fontFamily: Typeface.bodyStrong, fontSize: 15, lineHeight: 20 },
+  small: { fontFamily: Typeface.body, fontSize: 13, lineHeight: 18 },
+  smallBold: { fontFamily: Typeface.bodyStrong, fontSize: 13, lineHeight: 18 },
+  tiny: { fontFamily: Typeface.bodySemi, fontSize: 11, lineHeight: 15 },
 } as const;
 
 export const Fonts = Platform.select({

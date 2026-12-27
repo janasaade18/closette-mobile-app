@@ -10,13 +10,19 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, PageGutter, Typeface } from '@/constants/theme';
+import {
+  BrassSwitch,
+  type ClosetIcon,
+  Drawer,
+  Icons,
+  SectionTitle,
+} from '@/components/closet';
+import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import {
   authErrorMessage,
@@ -26,7 +32,6 @@ import { avatarImageUrl, removeAvatar, uploadAvatar } from '@/features/catalog/a
 import { useCart } from '@/features/orders/CartContext';
 import {
   DEFAULT_MORNING_REMINDER_TIME,
-  MORNING_REMINDER_PRESETS,
   ReminderTimePickerModal,
   ensurePermission,
   formatReminderTime,
@@ -35,18 +40,24 @@ import {
   syncReminders,
 } from '@/features/notifications';
 import { supabase } from '@/lib/supabase';
+import { ACCENTS } from '@/onboarding/options';
 
-const accentOptions = [Colors.light.navySwatch, Colors.light.blueSlate, Colors.light.sand];
-
-function chipLabel(time: string) {
-  return time.replace(/^0/, '');
-}
+const ICONS = {
+  receipt: { ios: 'list.bullet.rectangle', android: 'receipt_long', web: 'receipt_long' },
+  morning: { ios: 'sun.horizon', android: 'wb_twilight', web: 'wb_twilight' },
+  event: { ios: 'calendar', android: 'event', web: 'event' },
+  weather: { ios: 'cloud.sun', android: 'partly_cloudy_day', web: 'partly_cloudy_day' },
+  lock: { ios: 'lock', android: 'lock', web: 'lock' },
+  key: { ios: 'key', android: 'key', web: 'key' },
+} as const satisfies Record<string, ClosetIcon>;
 
 export default function ProfileSettingsScreen() {
   const router = useRouter();
   const { user, profile, setProfile, refreshProfile, signOut } = useAuth();
   const { itemCount } = useCart();
-  const [accent, setAccent] = useState(profile?.accent_color || accentOptions[0]);
+  const [accent, setAccent] = useState(
+    ACCENTS.find((color) => color === profile?.accent_color) ?? ACCENTS[0],
+  );
   const [weatherEnabled, setWeatherEnabled] = useState(profile?.weather_aware ?? true);
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [eventRemindersOn, setEventRemindersOn] = useState(false);
@@ -63,10 +74,6 @@ export default function ProfileSettingsScreen() {
     pendingReminderTime ??
     profile?.morning_reminder_time ??
     DEFAULT_MORNING_REMINDER_TIME;
-
-  const isCustomTime = !(MORNING_REMINDER_PRESETS as readonly string[]).includes(
-    reminderTime,
-  );
 
   const morningWanted = profile?.morning_reminder_enabled ?? true;
   const eventsWanted = profile?.event_reminders_enabled ?? true;
@@ -262,190 +269,193 @@ export default function ProfileSettingsScreen() {
       },
     ]);
 
+  const memberSince = profile?.created_at
+    ? new Date(profile.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+    : null;
+  const about = [
+    profile?.location?.trim() || null,
+    memberSince ? `member since ${memberSince}` : null,
+  ].filter(Boolean);
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <View style={styles.screen}>
-        <View pointerEvents="none" style={styles.topOrb} />
-        <View pointerEvents="none" style={styles.bottomOrb} />
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-          <Text style={styles.title}>Settings</Text>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Update profile photo"
-            onPress={handleProfileCardPress}
-            style={styles.profileCard}>
-            <View style={styles.avatar}>
-              {photoUrl ? (
-                <Image source={{ uri: photoUrl }} style={styles.avatarImage} />
-              ) : (
-                <SymbolView
-                  name={{ ios: 'person.fill', android: 'person', web: 'person' }}
-                  tintColor={Colors.light.onPrimary}
-                  size={31}
-                />
-              )}
-              {updatingPhoto ? (
-                <View style={styles.avatarOverlay}>
-                  <ActivityIndicator color={Colors.light.onPrimary} />
-                </View>
-              ) : null}
-            </View>
-            <View style={styles.profileCopy}>
-              <Text style={styles.profileName}>{profile?.display_name || 'Closette member'}</Text>
-              <Text style={styles.profileSubtitle}>{profile?.email || 'Signed in'}</Text>
-            </View>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/orders')}
-            style={styles.settingCard}>
-            <View style={styles.settingCopy}>
-              <Text style={styles.settingTitle}>Order history</Text>
-              <Text style={styles.settingSubtitle}>Track pending, shipped &amp; delivered orders</Text>
-            </View>
-            <SymbolView
-              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-              tintColor={Colors.light.textSecondary}
-              size={19}
-            />
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/cart')}
-            style={styles.settingCard}>
-            <View style={styles.settingCopy}>
-              <Text style={styles.settingTitle}>Shopping cart</Text>
-              <Text style={styles.settingSubtitle}>
-                {itemCount > 0
-                  ? `${itemCount} ${itemCount === 1 ? 'item' : 'items'} ready for checkout`
-                  : 'View items in your cart'}
-              </Text>
-            </View>
-            <SymbolView
-              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-              tintColor={Colors.light.textSecondary}
-              size={19}
-            />
-          </Pressable>
-
-          <View style={styles.settingCard}>
-            <View style={styles.settingCopy}><Text style={styles.settingTitle}>Accent colour</Text><Text style={styles.settingSubtitle}>Make the app yours</Text></View>
-            <View style={styles.accentOptions}>{accentOptions.map((option) => <Pressable key={option} accessibilityRole="button" accessibilityLabel={`Set accent colour ${option}`} accessibilityState={{ selected: accent === option }} onPress={() => void saveSetting({ accent_color: option }, () => setAccent(option), () => setAccent(accent))} style={[styles.accentOuter, accent === option && { borderColor: option }]}><View style={[styles.accentDot, { backgroundColor: option }]} /></Pressable>)}</View>
-          </View>
-
-          <Pressable accessibilityRole="button" onPress={() => router.push('/style-and-fit')} style={styles.settingCard}>
-            <View style={styles.settingCopy}><Text style={styles.settingTitle}>Style &amp; fit</Text><Text style={styles.settingSubtitle}>Vibes, sizes, occasions</Text></View>
-            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={Colors.light.textSecondary} size={19} />
-          </Pressable>
-
-          <View style={styles.settingCard}>
-            <View style={styles.settingCopy}><Text style={styles.settingTitle}>Weather location</Text><Text style={styles.settingSubtitle}>Use my city for outfits</Text></View>
-            <Switch value={weatherEnabled} onValueChange={(value) => void saveSetting({ weather_aware: value }, () => setWeatherEnabled(value), () => setWeatherEnabled(!value))} trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }} thumbColor={Colors.light.onPrimary} ios_backgroundColor={Colors.light.outlineBlue} />
-          </View>
-
-          {Platform.OS !== 'web' ? (
-            <View style={styles.reminderCard}>
-              <View style={styles.reminderHeader}>
-                <View style={styles.settingCopy}>
-                  <Text style={styles.settingTitle}>Morning reminder</Text>
-                  <Text style={styles.settingSubtitle}>
-                    {reminderEnabled ? formatReminderTime(reminderTime) : 'Off'}
-                  </Text>
-                </View>
-                <Switch
-                  value={reminderEnabled}
-                  disabled={savingReminder}
-                  onValueChange={(value) => {
-                    void handleToggleReminder(value);
-                  }}
-                  trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }}
-                  thumbColor={Colors.light.onPrimary}
-                  ios_backgroundColor={Colors.light.outlineBlue}
-                />
-              </View>
-              <View style={[styles.timeChipsRow, !reminderEnabled && styles.timeChipsMuted]}>
-                {MORNING_REMINDER_PRESETS.map((preset) => {
-                  const selected = reminderTime === preset;
-                  return (
-                    <Pressable
-                      key={preset}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Set morning reminder to ${formatReminderTime(preset)}`}
-                      accessibilityState={{ selected }}
-                      disabled={savingReminder}
-                      onPress={() => {
-                        void handleSelectReminderTime(preset);
-                      }}
-                      style={[
-                        styles.timeChip,
-                        selected && styles.timeChipSelected,
-                      ]}>
-                      <Text
-                        style={[
-                          styles.timeChipText,
-                          selected && styles.timeChipTextSelected,
-                        ]}>
-                        {chipLabel(preset)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Choose custom morning reminder time"
-                  accessibilityState={{ selected: isCustomTime }}
-                  disabled={savingReminder}
-                  onPress={() => setCustomTimeOpen(true)}
-                  style={[
-                    styles.timeChip,
-                    isCustomTime && styles.timeChipSelected,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.timeChipText,
-                      isCustomTime && styles.timeChipTextSelected,
-                    ]}>
-                    {isCustomTime ? formatReminderTime(reminderTime) : 'Custom'}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
-
-          {Platform.OS !== 'web' ? (
-            <View style={styles.settingCard}>
-              <View style={styles.settingCopy}>
-                <Text style={styles.settingTitle}>Event reminders</Text>
-                <Text style={styles.settingSubtitle}>7:00 PM the evening before important events</Text>
-              </View>
-              <Switch
-                accessibilityLabel="Event reminders"
-                value={eventRemindersOn}
-                disabled={savingEventReminders}
-                onValueChange={(value) => {
-                  void handleToggleEventReminders(value);
-                }}
-                trackColor={{ false: Colors.light.outlineBlue, true: Colors.light.primary }}
-                thumbColor={Colors.light.onPrimary}
-                ios_backgroundColor={Colors.light.outlineBlue}
+    <SafeAreaView style={styles.room} edges={['top', 'left', 'right']}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Update profile photo"
+          onPress={handleProfileCardPress}
+          style={styles.person}>
+          <View style={styles.avatar}>
+            {photoUrl ? (
+              <Image source={{ uri: photoUrl }} style={styles.avatarImage} />
+            ) : (
+              <SymbolView
+                name={{ ios: 'person', android: 'person', web: 'person' }}
+                tintColor={Closet.ink}
+                size={34}
               />
-            </View>
+            )}
+            {updatingPhoto ? (
+              <View style={styles.avatarOverlay}>
+                <ActivityIndicator color={Closet.ivory} />
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.personWords}>
+            <Text accessibilityRole="header" style={styles.name} numberOfLines={1}>
+              {profile?.display_name || 'Closette member'}
+            </Text>
+            {about.length ? (
+              <Text style={styles.about} numberOfLines={1}>
+                {about.join(', ')}
+              </Text>
+            ) : null}
+            {profile?.email ? (
+              <Text style={styles.about} numberOfLines={1}>
+                {profile.email}
+              </Text>
+            ) : null}
+          </View>
+        </Pressable>
+
+        <View style={styles.group}>
+          <SectionTitle title="Your things" />
+          <Drawer
+            title="Style and fit"
+            subtitle="Vibes, sizes, occasions"
+            icon={Icons.hanger}
+            onPress={() => router.push('/style-and-fit')}
+          />
+          <Drawer
+            title="See it on me"
+            subtitle="Your photo and your looks"
+            icon={Icons.person}
+            onPress={() => router.push('/see-it-on-me')}
+          />
+          <Drawer
+            title="Order history"
+            subtitle="Track what you bought"
+            icon={ICONS.receipt}
+            onPress={() => router.push('/orders')}
+          />
+          <Drawer
+            title="Shopping cart"
+            subtitle={itemCount > 0 ? `${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : 'Nothing in it yet'}
+            icon={Icons.bag}
+            onPress={() => router.push('/cart')}
+          />
+        </View>
+
+        <View style={styles.group}>
+          <SectionTitle title="Reminders and weather" />
+          {Platform.OS !== 'web' ? (
+            <>
+              <Drawer
+                title="Morning reminder"
+                subtitle={
+                  reminderEnabled ? `Every day at ${formatReminderTime(reminderTime)}` : 'Off. Tap to pick a time'
+                }
+                icon={ICONS.morning}
+                accessibilityLabel="Choose the morning reminder time"
+                onPress={() => {
+                  if (!savingReminder) setCustomTimeOpen(true);
+                }}
+                right={
+                  <BrassSwitch
+                    label="Morning reminder"
+                    value={reminderEnabled}
+                    disabled={savingReminder}
+                    onValueChange={(value) => {
+                      void handleToggleReminder(value);
+                    }}
+                  />
+                }
+              />
+              <Drawer
+                title="Event reminders"
+                subtitle="7:00 PM the evening before important events"
+                icon={ICONS.event}
+                right={
+                  <BrassSwitch
+                    label="Event reminders"
+                    value={eventRemindersOn}
+                    disabled={savingEventReminders}
+                    onValueChange={(value) => {
+                      void handleToggleEventReminders(value);
+                    }}
+                  />
+                }
+              />
+            </>
           ) : null}
+          <Drawer
+            title="Use my city for outfits"
+            subtitle={profile?.location?.trim() || 'Muse dresses you for the weather'}
+            icon={ICONS.weather}
+            right={
+              <BrassSwitch
+                label="Use my city for outfits"
+                value={weatherEnabled}
+                onValueChange={(value) =>
+                  void saveSetting(
+                    { weather_aware: value },
+                    () => setWeatherEnabled(value),
+                    () => setWeatherEnabled(!value),
+                  )
+                }
+              />
+            }
+          />
+        </View>
 
-          <Pressable accessibilityRole="button" onPress={() => router.push('/privacy')} style={styles.settingCard}>
-            <View style={styles.settingCopy}><Text style={styles.settingTitle}>Privacy &amp; data</Text><Text style={styles.settingSubtitle}>You own your closet data</Text></View>
-            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={Colors.light.textSecondary} size={19} />
-          </Pressable>
+        <View style={styles.group}>
+          <SectionTitle title="App and account" />
+          <Drawer
+            title="Accent color"
+            right={
+              <View style={styles.accents}>
+                {ACCENTS.map((option, index) => (
+                  <Pressable
+                    key={option}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Accent color ${index + 1}`}
+                    accessibilityState={{ selected: accent === option }}
+                    hitSlop={5}
+                    onPress={() =>
+                      void saveSetting(
+                        { accent_color: option },
+                        () => setAccent(option),
+                        () => setAccent(accent),
+                      )
+                    }
+                    style={[
+                      styles.accent,
+                      index === 0 ? Surface.brass : { backgroundColor: option },
+                      accent === option && styles.accentOn,
+                    ]}
+                  />
+                ))}
+              </View>
+            }
+          />
+          <Drawer
+            title="Privacy and data"
+            subtitle="What we keep, and how to remove it"
+            icon={ICONS.lock}
+            onPress={() => router.push('/privacy')}
+          />
+          <Drawer
+            title="Change password"
+            subtitle="Pick a new one for this account"
+            icon={ICONS.key}
+            onPress={() => router.push('/password')}
+          />
+        </View>
 
-          <Pressable accessibilityRole="button" onPress={confirmLogout} style={styles.settingCard}>
-            <Text style={styles.settingTitle}>Log out</Text>
-            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={Colors.light.textSecondary} size={19} />
-          </Pressable>
-        </ScrollView>
-      </View>
+        <Pressable accessibilityRole="button" onPress={confirmLogout} style={styles.logout}>
+          <Text style={styles.logoutText}>Log out</Text>
+        </Pressable>
+      </ScrollView>
 
       {Platform.OS !== 'web' ? (
         <ReminderTimePickerModal
@@ -463,41 +473,38 @@ export default function ProfileSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.light.canvas },
-  screen: { flex: 1, overflow: 'hidden', backgroundColor: Colors.light.canvas },
-  content: { paddingHorizontal: PageGutter, paddingTop: 18, paddingBottom: 132, gap: 10 },
-  topOrb: { position: 'absolute', width: 120, height: 120, borderRadius: 60, right: -42, top: -58, backgroundColor: Colors.light.warmOrb },
-  bottomOrb: { position: 'absolute', width: 270, height: 270, borderRadius: 135, left: -118, top: '62%', backgroundColor: Colors.light.coolOrb },
-  title: { color: Colors.light.primary, fontFamily: Typeface.display, fontSize: 34, lineHeight: 44, marginBottom: 7 },
-  profileCard: { minHeight: 99, borderRadius: 30, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 15, backgroundColor: Colors.light.primary, marginBottom: 9 },
-  avatar: { width: 65, height: 65, borderRadius: 33, backgroundColor: Colors.light.softBlue, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  avatarImage: { width: 65, height: 65 },
+  room: { flex: 1, ...Surface.room },
+  content: { paddingHorizontal: PageGutter, paddingTop: 12, paddingBottom: 124, gap: 26 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  avatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: Closet.lining,
+    borderWidth: 2,
+    borderColor: Closet.brass,
+  },
+  avatarImage: { width: 72, height: 72 },
   avatarOverlay: {
     position: 'absolute',
     top: 0,
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(27, 58, 95, 0.55)',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Closet.scrim,
   },
-  profileCopy: { flex: 1 },
-  profileName: { color: Colors.light.onPrimary, fontFamily: Typeface.display, fontSize: 22 },
-  profileSubtitle: { color: Colors.light.onPrimary, fontFamily: Typeface.body, fontSize: 13 },
-  settingCard: { minHeight: 72, borderRadius: 27, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: Colors.light.backgroundElement },
-  reminderCard: { borderRadius: 27, paddingHorizontal: 20, paddingVertical: 14, gap: 12, backgroundColor: Colors.light.backgroundElement },
-  reminderHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  timeChipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  timeChipsMuted: { opacity: 0.55 },
-  timeChip: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: Colors.light.outlineBlue, backgroundColor: Colors.light.canvas },
-  timeChipSelected: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-  timeChipText: { color: Colors.light.primary, fontFamily: Typeface.bodyStrong, fontSize: 13 },
-  timeChipTextSelected: { color: Colors.light.onPrimary },
-  settingCopy: { flex: 1 },
-  settingTitle: { color: Colors.light.primary, fontFamily: Typeface.body, fontSize: 16 },
-  settingSubtitle: { color: Colors.light.textSecondary, fontFamily: Typeface.body, fontSize: 13, marginTop: 1 },
-  accentOptions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  accentOuter: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  accentDot: { width: 26, height: 26, borderRadius: 13 },
+  personWords: { flex: 1, gap: 1 },
+  name: { ...Type.title, color: Closet.ivory },
+  about: { ...Type.small, color: Closet.muted },
+  group: { gap: 10 },
+  accents: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  accent: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
+  accentOn: { borderColor: Closet.ivory },
+  logout: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  logoutText: { ...Type.label, color: Closet.brass },
 });

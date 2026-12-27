@@ -1,10 +1,10 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Typeface } from '@/constants/theme';
+import { Chip } from '@/components/closet';
+import { Closet, PageGutter, Type } from '@/constants/theme';
 import {
   familySwatch,
   shadeLabel,
-  shadeSwatch,
   type ColorFamily,
 } from '@/features/closet/utils/colorFamilies';
 import type { ColorFamilyGroup } from '@/features/closet/utils/closetOrganize';
@@ -22,9 +22,11 @@ export function ClosetColorFilter({ groups, family, shade, onSelect }: Props) {
 
   return (
     <View style={styles.wrap}>
+      <Text style={styles.title}>Color</Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={styles.scroll}
         contentContainerStyle={styles.families}>
         {groups.map((group) => {
           const active = group.family === family;
@@ -36,12 +38,14 @@ export function ClosetColorFilter({ groups, family, shade, onSelect }: Props) {
               accessibilityState={{ selected: active, expanded: active }}
               onPress={() => onSelect(active ? null : group.family, null)}
               style={styles.family}>
-              <View style={[styles.ring, active && styles.ringOn]}>
-                <View
-                  style={[styles.swatch, { backgroundColor: familySwatch(group.family) }]}
-                />
-              </View>
-              <Text style={[styles.familyText, active && styles.familyTextOn]}>
+              <View
+                style={[
+                  styles.swatch,
+                  { backgroundColor: familySwatch(group.family) },
+                  active && styles.swatchOn,
+                ]}
+              />
+              <Text style={[styles.familyText, active && { color: Closet.ink }]}>
                 {shadeLabel(group.family)}
               </Text>
             </Pressable>
@@ -50,58 +54,25 @@ export function ClosetColorFilter({ groups, family, shade, onSelect }: Props) {
       </ScrollView>
 
       {open ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.shades}>
-          <ShadeTag
+        <View style={styles.shades}>
+          <Chip
             label={`All ${open.family}`}
-            count={open.count}
-            active={!shade}
+            onIvory
+            on={!shade}
             onPress={() => onSelect(open.family, null)}
           />
           {open.shades.map((item) => (
-            <ShadeTag
+            <Chip
               key={item.shade}
               label={shadeLabel(item.shade)}
-              count={item.count}
-              swatch={shadeSwatch(item.shade)}
-              active={shade === item.shade}
-              onPress={() =>
-                onSelect(open.family, shade === item.shade ? null : item.shade)
-              }
+              onIvory
+              on={shade === item.shade}
+              onPress={() => onSelect(open.family, shade === item.shade ? null : item.shade)}
             />
           ))}
-        </ScrollView>
+        </View>
       ) : null}
     </View>
-  );
-}
-
-function ShadeTag({
-  label,
-  count,
-  swatch,
-  active,
-  onPress,
-}: {
-  label: string;
-  count: number;
-  swatch?: string | null;
-  active: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label}, ${pieces(count)}`}
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={[styles.tag, active && styles.tagOn]}>
-      {swatch ? <View style={[styles.tagSwatch, { backgroundColor: swatch }]} /> : null}
-      <Text style={[styles.tagText, active && styles.tagTextOn]}>{label}</Text>
-      <Text style={[styles.tagCount, active && styles.tagTextOn]}>{count}</Text>
-    </Pressable>
   );
 }
 
@@ -111,52 +82,12 @@ function pieces(count: number) {
 
 const styles = StyleSheet.create({
   wrap: { gap: 10 },
-  families: { gap: 10, paddingRight: 8 },
-  family: { width: 52, alignItems: 'center', gap: 4 },
-  ring: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ringOn: { borderColor: Colors.light.primary },
-  swatch: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  familyText: {
-    fontFamily: Typeface.body,
-    fontSize: 12,
-    color: Colors.light.textSecondary,
-  },
-  familyTextOn: { fontFamily: Typeface.bodyStrong, color: Colors.light.primary },
-  shades: { gap: 8, paddingRight: 8 },
-  tag: {
-    minHeight: 36,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    borderRadius: 18,
-    backgroundColor: Colors.light.backgroundElement,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  tagOn: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-  tagSwatch: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  tagText: { fontFamily: Typeface.body, fontSize: 13, color: Colors.light.primary },
-  tagCount: { fontFamily: Typeface.body, fontSize: 12, color: Colors.light.textSecondary },
-  tagTextOn: { color: Colors.light.onPrimary },
+  title: { ...Type.headingSmall, color: Closet.ink },
+  scroll: { marginHorizontal: -PageGutter },
+  families: { gap: 18, paddingHorizontal: PageGutter },
+  family: { alignItems: 'center', gap: 5, minWidth: 40 },
+  swatch: { width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, borderColor: Closet.linen },
+  swatchOn: { borderWidth: 3, borderColor: Closet.ink },
+  familyText: { ...Type.tiny, color: Closet.mutedInk },
+  shades: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
