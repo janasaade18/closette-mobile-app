@@ -32,6 +32,7 @@ import {
   TEXTURE_OPTIONS,
   GarmentBadLightingError,
   analyzeGarmentPhoto,
+  badLightTitle,
   displayName,
   fetchGarmentTaxonomy,
   lightingSeverity,
@@ -619,9 +620,9 @@ export default function GarmentClassificationScreen({
           </View>
         ) : null}
 
-        {lightingBad && lighting ? (
+        {lightingBad && lighting && !refusal ? (
           <View style={styles.problem}>
-            <Text style={styles.problemTitle}>It’s too dark to read</Text>
+            <Text style={styles.problemTitle}>{badLightTitle(lighting)}</Text>
             <Text style={styles.problemText}>{lighting.guidance}</Text>
             <Text style={styles.problemText}>
               Bad light makes Closette get the type and color wrong, so take it again or pick another photo.
@@ -640,6 +641,9 @@ export default function GarmentClassificationScreen({
           <View style={styles.problem}>
             <Text style={styles.problemTitle}>{refusal.title}</Text>
             <Text style={styles.problemText}>{refusal.body}</Text>
+            {lightingBad && result?.reason !== 'not_clothing' ? (
+              <Text style={styles.problemText}>The light is poor too. If there is a piece here, take it in better light.</Text>
+            ) : null}
           </View>
         ) : null}
 
@@ -747,7 +751,7 @@ export default function GarmentClassificationScreen({
               onPress={() => void takePhoto()}
             />
             <ClosetButton label="Choose from gallery" kind="line" onPress={() => void pickImage()} />
-            {refusal.canNameIt ? (
+            {refusal.canNameIt && !lightingBad ? (
               <Pressable
                 accessibilityRole="button"
                 hitSlop={8}
