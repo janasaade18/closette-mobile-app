@@ -661,6 +661,14 @@ export type Refusal = {
   canNameIt: boolean;
 };
 
+/** What is wrong with the light. It isn't always darkness. */
+export function badLightTitle(lighting: Pick<GarmentLightingResult, 'blocking' | 'issues'>): string {
+  const problem = lighting.blocking?.[0] ?? lighting.issues[0];
+  return problem === 'too_bright' || problem === 'highlight_clip'
+    ? 'It’s too bright to read'
+    : 'It’s too dark to read';
+}
+
 /** Why nothing was read from a photo, and what to do about it. */
 export function refusalCopy(result: Pick<GarmentClassifyResult, 'reason'>): Refusal {
   switch (result.reason) {
@@ -672,8 +680,8 @@ export function refusalCopy(result: Pick<GarmentClassifyResult, 'reason'>): Refu
       };
     case 'not_clothing':
       return {
-        title: 'This doesn’t look like clothing',
-        body: 'Photograph one piece of clothing, a pair of shoes, a bag or jewelry, laid flat or on a hanger.',
+        title: 'Haha, very funny',
+        body: 'There’s no garment in this photo. Show Closette one piece of clothing, a pair of shoes, a bag or jewelry.',
         canNameIt: true,
       };
     case 'low_confidence':
