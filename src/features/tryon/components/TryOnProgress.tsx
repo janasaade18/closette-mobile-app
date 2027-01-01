@@ -52,7 +52,8 @@ export function TryOnProgress({ job, photoUrl }: Props) {
         body={`Piece ${Math.min(job.completedSteps + 1, job.totalSteps)} of ${job.totalSteps}. You can leave, we’ll keep going.`}
       />
       <Text style={styles.note}>
-        Each piece can take up to a minute. The finished look will be under Your looks.
+        Each piece takes about a minute. The first look in a while can take a few minutes more, while our AI wakes up.
+        The finished look will be under Your looks.
       </Text>
     </View>
   );
