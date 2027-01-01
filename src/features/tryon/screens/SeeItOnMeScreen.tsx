@@ -68,9 +68,9 @@ type Params = {
 };
 
 const PHOTO_TIPS = 'Stand straight, facing the camera, arms a little away from your body. Plain background, good light, head to feet in frame.';
-// Try-ons run on our GPU worker, or an outside AI service when it is busy or offline.
+// Try-ons run on rented GPUs (Modal), or on Hugging Face as the backup.
 const PHOTO_NOTICE =
-  "Other people on Closette can't see it. We send it to our AI computer, or to an outside AI service when ours is busy or offline.";
+  "Other people on Closette can't see it. We send it to an outside AI service that makes your look.";
 
 async function pickPhoto(fromCamera: boolean) {
   const permission = fromCamera
