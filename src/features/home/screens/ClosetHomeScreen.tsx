@@ -24,6 +24,7 @@ import { fetchFeaturedProducts } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
 import { useCatalogResource } from '@/features/catalog/useCatalogResource';
 import { garmentDisplayName } from '@/features/closet/services/closetApi';
+import { NoOutfitCard } from '@/features/daily/components/NoOutfitCard';
 import { OccasionChips } from '@/features/daily/components/OccasionChips';
 import { OutfitBoard } from '@/features/daily/components/OutfitBoard';
 import { useDailyOutfit } from '@/features/daily/useDailyOutfit';
@@ -154,16 +155,15 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
             <HookLoader onIvory body="Muse is picking today’s look" style={styles.boardWait} />
           </LitBox>
         ) : daily.status === 'too_few_pieces' ? (
-          <LitBox>
-            <View style={styles.empty}>
-              <EmptyHangers count={3} />
-              <Text style={styles.emptyTitle}>Add a few more pieces</Text>
-              <Text style={styles.emptyBody}>
-                Snap a top, a bottom and shoes so Muse can style your daily look.
-              </Text>
-              <ClosetButton label="Add a piece" kind="navy" onPress={onAddPiece} style={styles.emptyButton} />
-            </View>
-          </LitBox>
+          <NoOutfitCard
+            noOutfit={daily.noOutfit}
+            selectedChip={daily.selectedChip}
+            changingOccasion={daily.changingOccasion}
+            onSelectOccasion={(chip) => {
+              void daily.selectOccasion(chip);
+            }}
+            onAddPiece={onAddPiece}
+          />
         ) : daily.status === 'error' && !activeOutfit ? (
           <LitBox>
             <View style={styles.empty}>
@@ -200,6 +200,11 @@ export default function ClosetHomeScreen({ onAddPiece }: ClosetHomeScreenProps) 
             {daily.planNotice ? (
               <View style={styles.notice}>
                 <Text style={styles.noticeText}>{daily.planNotice}</Text>
+              </View>
+            ) : null}
+            {daily.shuffleNotice ? (
+              <View style={styles.notice}>
+                <Text style={styles.noticeText}>{daily.shuffleNotice}</Text>
               </View>
             ) : null}
 

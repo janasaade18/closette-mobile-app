@@ -11,6 +11,7 @@ import {
 } from '@/features/muse/services/museApi';
 
 import { buildDailyOutfitFromMuse, saveCachedDailyOutfit } from './dailyStore';
+import { whyNoOutfit, type NoOutfit } from './noOutfit';
 import { buildRecentOutfits } from './recentOutfits';
 import type { DailyOutfitData } from './types';
 
@@ -188,7 +189,7 @@ export async function resolveTodayOccasion(
 
 export type SwitchOccasionResult =
   | { status: 'ready'; outfit: DailyOutfitData; recommendationId: string; outfits: MuseOutfit[] }
-  | { status: 'too_few_pieces' };
+  | { status: 'too_few_pieces'; noOutfit: NoOutfit };
 
 /**
  * Separate code path from Shuffle: switches the daily outfit's occasion and
@@ -231,13 +232,20 @@ export async function fetchDailyOutfitForOccasion(input: {
     recentOutfits,
   });
 
+  const noOutfit = () =>
+    whyNoOutfit({
+      wardrobe: input.wardrobe,
+      excluded: rec.excluded_items,
+      weather: input.weather,
+      chip: input.chip,
+    });
   const list = rec.recommendations ?? [];
   if (
     list.length === 0 ||
     rec.status === 'empty_wardrobe' ||
     rec.status === 'insufficient_candidates'
   ) {
-    return { status: 'too_few_pieces' };
+    return { status: 'too_few_pieces', noOutfit: noOutfit() };
   }
 
   const built = buildDailyOutfitFromMuse({
@@ -257,7 +265,7 @@ export async function fetchDailyOutfitForOccasion(input: {
   built.dismissedPlanKey = input.dismissedPlanKey ?? null;
 
   if (built.pieces.length === 0) {
-    return { status: 'too_few_pieces' };
+    return { status: 'too_few_pieces', noOutfit: noOutfit() };
   }
 
   await saveCachedDailyOutfit(input.userId, built);

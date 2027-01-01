@@ -18,7 +18,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Chip,
   ClosetButton,
-  EmptyHangers,
   Hook,
   HookLoader,
   IconButton,
@@ -38,6 +37,7 @@ import { formatWeatherCondition } from '@/features/weather/useTodayWeather';
 import { weatherIcon } from '@/features/weather/weatherIcon';
 import { upperFirst } from '@/lib/text';
 
+import { NoOutfitCard } from '../components/NoOutfitCard';
 import { OccasionChips } from '../components/OccasionChips';
 import { OutfitBoard } from '../components/OutfitBoard';
 import { consumeDailyUpdateNotice, dismissedWorn } from '../dailyStore';
@@ -247,21 +247,15 @@ export default function TodayOutfitScreen() {
               <HookLoader onIvory body="Muse is picking today’s look" style={styles.boardWait} />
             </LitBox>
           ) : daily.status === 'too_few_pieces' ? (
-            <LitBox>
-              <View style={styles.empty}>
-                <EmptyHangers count={3} />
-                <Text style={styles.emptyTitle}>Add a few more pieces</Text>
-                <Text style={styles.emptyBody}>
-                  Snap a top, a bottom and shoes so Muse can style your daily look.
-                </Text>
-                <ClosetButton
-                  label="Add a piece"
-                  kind="navy"
-                  onPress={() => router.push('/add-piece')}
-                  style={styles.emptyButton}
-                />
-              </View>
-            </LitBox>
+            <NoOutfitCard
+              noOutfit={daily.noOutfit}
+              selectedChip={daily.selectedChip}
+              changingOccasion={daily.changingOccasion}
+              onSelectOccasion={(chip) => {
+                void daily.selectOccasion(chip);
+              }}
+              onAddPiece={() => router.push('/add-piece')}
+            />
           ) : (
             <>
               {daily.status === 'error' ? (
@@ -290,6 +284,11 @@ export default function TodayOutfitScreen() {
                   {daily.planNotice ? (
                     <View style={styles.notice}>
                       <Text style={styles.noticeText}>{daily.planNotice}</Text>
+                    </View>
+                  ) : null}
+                  {daily.shuffleNotice ? (
+                    <View style={styles.notice}>
+                      <Text style={styles.noticeText}>{daily.shuffleNotice}</Text>
                     </View>
                   ) : null}
 
@@ -498,10 +497,6 @@ const styles = StyleSheet.create({
   noticeText: { flexShrink: 1, ...Type.small, color: Closet.brassLight },
   backToPlan: { alignSelf: 'center' },
   link: { ...Type.smallBold, color: Closet.brass },
-  empty: { alignItems: 'center', gap: 6, paddingTop: 34, paddingBottom: 24 },
-  emptyTitle: { ...Type.heading, color: Closet.ink, textAlign: 'center', marginTop: 20 },
-  emptyBody: { ...Type.small, color: Closet.mutedInk, textAlign: 'center', paddingHorizontal: 28 },
-  emptyButton: { alignSelf: 'stretch', marginTop: 18, marginHorizontal: 32 },
   reason: { ...Type.body, color: Closet.muted, textAlign: 'center' },
   actions: { gap: 14 },
   actionRow: { flexDirection: 'row', gap: 12 },

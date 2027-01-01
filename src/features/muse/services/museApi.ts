@@ -2,6 +2,8 @@ import type { ClosetteUserProfile } from '@/features/auth/types';
 import type { ClosetGarment } from '@/features/closet/types';
 import { museDevBaseUrl } from '@/lib/devHost';
 
+import { museCategory } from './museCategory';
+
 export type MuseOccasion = 'casual' | 'smart-casual' | 'work' | 'formal' | 'athletic' | string;
 
 export type MuseWeather = {
@@ -188,15 +190,6 @@ export function museBaseUrl() {
   return museDevBaseUrl();
 }
 
-const MUSE_CATEGORIES = new Set([
-  'tops',
-  'bottoms',
-  'one-piece',
-  'outerwear',
-  'footwear',
-  'accessories',
-]);
-
 async function museFetch(path: string, body: unknown, timeoutMs = 15000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -226,18 +219,6 @@ async function museFetch(path: string, body: unknown, timeoutMs = 15000) {
   }
   return response;
 }
-
-const CATEGORY_ALIASES: Record<string, string> = {
-  shoes: 'footwear',
-  shoe: 'footwear',
-  pants: 'bottoms',
-  dress: 'one-piece',
-  dresses: 'one-piece',
-  accessory: 'accessories',
-  bag: 'accessories',
-  bags: 'accessories',
-  jewelry: 'accessories',
-};
 
 const SUBCATEGORY_FORMALITY: Record<string, string> = {
   't-shirt': 'casual',
@@ -276,8 +257,7 @@ function inferClosetFormality(garment: ClosetGarment) {
 }
 
 export function closetGarmentToMuse(garment: ClosetGarment): MuseGarment {
-  const rawCategory = (garment.category ?? '').toLowerCase();
-  const category = CATEGORY_ALIASES[rawCategory] ?? rawCategory;
+  const category = museCategory(garment.category);
   const colorName = garment.color?.primary?.name?.trim().toLowerCase();
   const kind = (garment.subcategory ?? garment.category ?? 'piece')
     .replace(/[_-]+/g, ' ')
@@ -290,7 +270,7 @@ export function closetGarmentToMuse(garment: ClosetGarment): MuseGarment {
     name: `${colorName ? `${colorName} ` : ''}${kind}`.trim(),
   };
 
-  if (MUSE_CATEGORIES.has(category)) {
+  if (category) {
     mapped.category = category;
   }
 
