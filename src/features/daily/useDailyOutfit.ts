@@ -39,6 +39,7 @@ import {
   subscribeRestoredGarments,
 } from './dailyStore';
 import { syncDailyFlags } from './dailySync';
+import { ONLY_OUTFIT_NOTICE, whyNoOutfit, type NoOutfit } from './noOutfit';
 import {
   chipById,
   defaultChipForOccasion,
@@ -74,6 +75,10 @@ export type UseDailyOutfitResult = {
   changingOccasion: boolean;
   occasionFallbackMessage: string | null;
   planNotice: string | null;
+  /** Why there is no outfit, for when `status` is 'too_few_pieces'. */
+  noOutfit: NoOutfit;
+  /** Set when shuffling found nothing but the outfit already showing. */
+  shuffleNotice: string | null;
   canRestorePlan: boolean;
   shuffling: boolean;
   feedbackBusy: boolean;
@@ -105,6 +110,8 @@ export function useDailyOutfit(): UseDailyOutfitResult {
   });
   const [changingOccasion, setChangingOccasion] = useState(false);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
+  const [noOutfit, setNoOutfit] = useState<NoOutfit>(() => whyNoOutfit({ wardrobe: [], chip: selectedChip }));
+  const [shuffleNotice, setShuffleNotice] = useState<string | null>(null);
   const [hasTodayPlan, setHasTodayPlan] = useState(false);
   const [shuffling, setShuffling] = useState(false);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
@@ -162,6 +169,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         setStatus('loading');
       }
       setError(null);
+      setShuffleNotice(null);
 
       const now = new Date();
       const todayKey = localDateKey(now);
@@ -194,6 +202,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
 
         if (resolved.status === 'too_few_pieces') {
           setOutfit(null);
+          setNoOutfit(resolved.noOutfit);
           setStatus('too_few_pieces');
           return;
         }
@@ -284,12 +293,14 @@ export function useDailyOutfit(): UseDailyOutfitResult {
       selectedChipRef.current = chip;
       setSelectedChip(chip);
       setChangingOccasion(true);
+      setShuffleNotice(null);
       setError(null);
       try {
         const rows = garments.length ? garments : await fetchClosetGarments(userId);
         if (!garments.length) setGarments(rows);
         if (rows.length === 0) {
           setOutfit(null);
+          setNoOutfit(whyNoOutfit({ wardrobe: [], chip }));
           setStatus('too_few_pieces');
           return;
         }
@@ -307,6 +318,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
 
         if (result.status === 'too_few_pieces') {
           setOutfit(null);
+          setNoOutfit(result.noOutfit);
           setStatus('too_few_pieces');
           return;
         }
@@ -365,6 +377,7 @@ export function useDailyOutfit(): UseDailyOutfitResult {
   const shuffle = useCallback(async () => {
     if (!userId || shuffling) return;
     setShuffling(true);
+    setShuffleNotice(null);
     setError(null);
     try {
       const activeChip = selectedChipRef.current;
@@ -435,6 +448,14 @@ export function useDailyOutfit(): UseDailyOutfitResult {
 
       const fresh = rec.recommendations ?? [];
       if (!fresh.length) {
+        setNoOutfit(
+          whyNoOutfit({
+            wardrobe: rows,
+            excluded: rec.excluded_items,
+            weather: weatherRef.current,
+            chip: activeChip,
+          }),
+        );
         setStatus('too_few_pieces');
         return;
       }
@@ -447,6 +468,10 @@ export function useDailyOutfit(): UseDailyOutfitResult {
         fresh.find((item) => !seenOutfitIdsRef.current.has(item.outfit_id) && !isShown(item)) ??
         fresh.find((item) => !isShown(item)) ??
         fresh[0]!;
+      if (isShown(picked)) {
+        setShuffleNotice(ONLY_OUTFIT_NOTICE);
+        return;
+      }
       const pickedIdx = Math.max(
         0,
         fresh.findIndex((item) => item.outfit_id === picked.outfit_id),
@@ -612,6 +637,8 @@ export function useDailyOutfit(): UseDailyOutfitResult {
     changingOccasion,
     occasionFallbackMessage,
     planNotice,
+    noOutfit,
+    shuffleNotice,
     canRestorePlan,
     shuffling,
     feedbackBusy,

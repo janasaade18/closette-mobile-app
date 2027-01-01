@@ -24,6 +24,7 @@ import {
   resolveTodayOccasion,
   type OccasionChip,
 } from './occasion';
+import { whyNoOutfit, type NoOutfit } from './noOutfit';
 import { buildRecentOutfits } from './recentOutfits';
 import { sortDailyPieces, type DailyOutfitData, type DailyOutfitPiece } from './types';
 
@@ -110,6 +111,7 @@ export type ResolveDailyResult =
     }
   | {
       status: 'too_few_pieces';
+      noOutfit: NoOutfit;
       chip: OccasionChip;
       planNotice: string | null;
       hasTodayPlan: boolean;
@@ -215,6 +217,7 @@ export async function resolveDailyOutfit(input: {
   if (input.wardrobe.length === 0) {
     return {
       status: 'too_few_pieces',
+      noOutfit: whyNoOutfit({ wardrobe: input.wardrobe, weather: input.weather, chip: activeChip }),
       chip: activeChip,
       planNotice,
       hasTodayPlan: hasPlanDay && !brokenPlanKey,
@@ -288,6 +291,12 @@ export async function resolveDailyOutfit(input: {
   ) {
     return {
       status: 'too_few_pieces',
+      noOutfit: whyNoOutfit({
+        wardrobe: input.wardrobe,
+        excluded: rec.excluded_items,
+        weather: input.weather,
+        chip: activeChip,
+      }),
       chip: activeChip,
       planNotice,
       hasTodayPlan: hasPlanDay && !brokenPlanKey,
@@ -313,6 +322,12 @@ export async function resolveDailyOutfit(input: {
   if (built.pieces.length === 0) {
     return {
       status: 'too_few_pieces',
+      noOutfit: whyNoOutfit({
+        wardrobe: input.wardrobe,
+        excluded: rec.excluded_items,
+        weather: input.weather,
+        chip: activeChip,
+      }),
       chip: activeChip,
       planNotice,
       hasTodayPlan: hasPlanDay && !brokenPlanKey,
