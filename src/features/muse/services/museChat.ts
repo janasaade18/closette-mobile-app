@@ -11,6 +11,7 @@ import {
 } from '@/features/catalog/api';
 import type { CatalogProduct } from '@/features/catalog/types';
 import { localDateKey } from '@/features/calendar/dates';
+import { inMySize } from '@/features/shop/sizeFit';
 import { authHeader } from '@/lib/authHeader';
 import { nestDevBaseUrl } from '@/lib/devHost';
 
@@ -187,7 +188,7 @@ export async function replyToMuseChat(input: {
     ),
   ]);
   // Muse itself picks the ones that suit this person and the weather.
-  const catalog = toMuseProducts(products).slice(0, MAX_CHAT_PRODUCTS);
+  const catalog = toMuseProducts(inMySize(products, input.profile)).slice(0, MAX_CHAT_PRODUCTS);
 
   // Turned off in Settings: Muse gets no city unless the message names one.
   const homeCity = input.profile?.weather_aware === false ? null : input.profile?.location;

@@ -115,6 +115,17 @@ export function sizeFit(
   return sizes.includes(wanted) ? 'fits' : 'not_in_size';
 }
 
+/**
+ * Leaves out what doesn't come in the user's size, so Muse never builds an
+ * outfit around it. Pieces without sizes, and people who gave none, pass.
+ */
+export function inMySize<T extends SizeFitProduct>(
+  products: readonly T[],
+  profile: SizeFitProfile | null | undefined,
+): T[] {
+  return products.filter((product) => sizeFit(product, profile) !== 'not_in_size');
+}
+
 function fitRank(fit: SizeFit): number {
   if (fit === 'fits') return 0;
   if (fit === 'not_in_size') return 2;
