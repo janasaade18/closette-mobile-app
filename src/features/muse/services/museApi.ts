@@ -29,6 +29,7 @@ export type MuseGarment = {
   availability?: string;
   formality?: string;
   style_tags?: string[];
+  fit?: string;
   source?: 'wardrobe' | 'marketplace';
   price?: number;
   currency?: string;
@@ -293,6 +294,7 @@ export function closetGarmentToMuse(garment: ClosetGarment): MuseGarment {
 
   const formality = inferClosetFormality(garment);
   if (formality) mapped.formality = formality;
+  if (garment.fit) mapped.fit = garment.fit;
 
   return mapped;
 }

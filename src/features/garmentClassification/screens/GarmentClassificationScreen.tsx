@@ -26,6 +26,7 @@ import {
 import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useAuth } from '@/features/auth/AuthContext';
 import { OutfitSheet } from '@/features/calendar/components/SheetKit';
+import { DEFAULT_FIT, FITS, fitLabel, hasFit, type GarmentFit } from '@/features/closet/fit';
 import { cutoutTips, needsNewPhoto, newSaveId, saveGarmentToCloset } from '@/features/closet/services/closetApi';
 import {
   PATTERN_OPTIONS,
@@ -174,6 +175,7 @@ export default function GarmentClassificationScreen({
   const [editedPattern, setEditedPattern] = useState<string | null>(null);
   const [editedTexture, setEditedTexture] = useState<string | null>(null);
   const [editedFamily, setEditedFamily] = useState<ColorFamily | null>(null);
+  const [fit, setFit] = useState<GarmentFit>(DEFAULT_FIT);
   const [taxonomyGroups, setTaxonomyGroups] =
     useState<GarmentTaxonomyGroup[]>(FALLBACK_GROUPS);
 
@@ -274,6 +276,7 @@ export default function GarmentClassificationScreen({
     const token = photoToken.current + 1;
     photoToken.current = token;
     saveId.current = newSaveId();
+    setFit(DEFAULT_FIT);
     setImageUri(asset.uri);
     setImageSize(
       asset.width && asset.height ? { width: asset.width, height: asset.height } : null,
@@ -442,6 +445,7 @@ export default function GarmentClassificationScreen({
           color,
           pattern: confirmedLabel(appearanceGarment?.pattern ?? null, editedPattern),
           texture: confirmedLabel(appearanceGarment?.texture ?? null, editedTexture),
+          ...(hasFit(selected.category) ? { fit } : {}),
         },
         result.photo_id,
       );
@@ -700,6 +704,17 @@ export default function GarmentClassificationScreen({
                 </View>
               ))}
             </View>
+
+            {hasFit(selected?.category) ? (
+              <View style={styles.group}>
+                <Text style={styles.label}>Fit</Text>
+                <View style={styles.chips}>
+                  {FITS.map((option) => (
+                    <Chip key={option} label={fitLabel(option)} on={fit === option} onPress={() => setFit(option)} />
+                  ))}
+                </View>
+              </View>
+            ) : null}
 
             {appearanceGarment ? (
               <View style={styles.group}>

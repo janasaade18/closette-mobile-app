@@ -69,6 +69,7 @@ export type BrandProductRow = {
   sizes?: string[] | null;
   corrected_fields?: string[] | null;
   pattern: string | null;
+  fit?: string | null;
   temperature_min_c: number | null;
   temperature_max_c: number | null;
   is_active: boolean;

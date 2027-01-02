@@ -3,9 +3,10 @@ import { SymbolView } from 'expo-symbols';
 import { Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ClosetButton, IconButton, Icons, LitBox, TopBar } from '@/components/closet';
+import { Chip, ClosetButton, IconButton, Icons, LitBox, TopBar } from '@/components/closet';
 import { Closet, PageGutter, Surface, Type } from '@/constants/theme';
 import { useWearLabel } from '@/features/calendar/useWearStats';
+import { DEFAULT_FIT, FITS, fitLabel, hasFit, type GarmentFit } from '@/features/closet/fit';
 import {
   garmentCategoryLabel,
   garmentColorHex,
@@ -30,6 +31,8 @@ type Props = {
   /** Shown for tops, bottoms, dresses and outer layers. */
   onTryOn?: () => void;
   onFixCutout?: () => void;
+  /** Left out where the piece can only be looked at. */
+  onChangeFit?: (fit: GarmentFit) => void;
 };
 
 function MetaRow({ label, value }: { label: string; value: string }) {
@@ -48,6 +51,7 @@ export function ClosetGarmentSheet({
   onDelete,
   onTryOn,
   onFixCutout,
+  onChangeFit,
 }: Props) {
   const insets = useSafeAreaInsets();
   const worn = useWearLabel(garment);
@@ -109,6 +113,22 @@ export function ClosetGarmentSheet({
             <ClosetButton label="Fix cutout" kind="line" compact icon={FIX_ICON} onPress={onFixCutout} />
           ) : null}
 
+          {onChangeFit && hasFit(garment.category) ? (
+            <View style={styles.fit}>
+              <Text style={styles.metaLabel}>Fit</Text>
+              <View style={styles.fits}>
+                {FITS.map((option) => (
+                  <Chip
+                    key={option}
+                    label={fitLabel(option)}
+                    on={(garment.fit ?? DEFAULT_FIT) === option}
+                    onPress={() => onChangeFit(option)}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
+
           <View style={styles.panel}>
             <MetaRow label="Category" value={garmentCategoryLabel(garment)} />
             <MetaRow label="Type" value={garmentDisplayName(garment)} />
@@ -151,6 +171,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 16,
   },
+  fit: { gap: 10 },
+  fits: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   metaLabel: { ...Type.body, color: Closet.muted },
   metaValue: { flexShrink: 1, ...Type.label, color: Closet.ivory, textAlign: 'right' },
   footer: { paddingHorizontal: PageGutter, paddingTop: 10 },

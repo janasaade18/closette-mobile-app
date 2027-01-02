@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
 import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
+import { readFit, type GarmentFit } from '@/features/closet/fit';
 import { inMySize, type SizeFitProfile } from '@/features/shop/sizeFit';
 import { supabase } from '@/lib/supabase';
 import { notify } from '@/features/portal/dialog';
@@ -88,6 +89,7 @@ export function mapProduct(row: BrandProductRow, brandName: string): CatalogProd
     sizes: row.sizes ?? [],
     correctedFields: row.corrected_fields ?? [],
     pattern: row.pattern ?? null,
+    fit: readFit(row.fit),
     temperatureMinC:
       typeof row.temperature_min_c === 'number' ? row.temperature_min_c : null,
     temperatureMaxC:
@@ -336,6 +338,7 @@ export type BulkProductInput = {
   gender?: string | null;
   styleTags?: string[];
   sizes?: string[];
+  fit?: GarmentFit | null;
 };
 
 export async function bulkCreateProducts(
@@ -359,6 +362,8 @@ export async function bulkCreateProducts(
     ...(row.gender !== undefined ? { gender: row.gender } : {}),
     ...(row.styleTags !== undefined ? { style_tags: row.styleTags } : {}),
     ...(row.sizes !== undefined ? { sizes: row.sizes } : {}),
+    // Left out when empty, so a file without it imports as before.
+    ...(row.fit ? { fit: row.fit } : {}),
     is_active: true,
   }));
 
@@ -627,6 +632,7 @@ export async function createProduct(input: {
   gender?: string | null;
   styleTags?: string[];
   sizes?: string[];
+  fit?: GarmentFit | null;
   correctedFields?: string[];
   salePrice?: number | null;
   saleStartsAt?: string | null;
@@ -655,6 +661,7 @@ export async function createProduct(input: {
       ...(input.gender !== undefined ? { gender: input.gender } : {}),
       ...(input.styleTags !== undefined ? { style_tags: input.styleTags } : {}),
       ...(input.sizes !== undefined ? { sizes: input.sizes } : {}),
+      ...(input.fit !== undefined ? { fit: input.fit } : {}),
       ...(input.correctedFields !== undefined ? { corrected_fields: input.correctedFields } : {}),
     })
     .select('*')
@@ -702,6 +709,7 @@ export async function updateProduct(input: {
   gender?: string | null;
   styleTags?: string[];
   sizes?: string[];
+  fit?: GarmentFit | null;
   correctedFields?: string[];
   isActive: boolean;
   salePrice?: number | null;
@@ -745,6 +753,7 @@ export async function updateProduct(input: {
       ...(input.gender !== undefined ? { gender: input.gender } : {}),
       ...(input.styleTags !== undefined ? { style_tags: input.styleTags } : {}),
       ...(input.sizes !== undefined ? { sizes: input.sizes } : {}),
+      ...(input.fit !== undefined ? { fit: input.fit } : {}),
       ...(input.correctedFields !== undefined ? { corrected_fields: input.correctedFields } : {}),
       ...(input.subcategory !== undefined ? { subcategory: input.subcategory } : {}),
     })
@@ -915,6 +924,7 @@ export function toMuseProducts(products: CatalogProduct[]): MuseGarment[] {
       pattern: product.pattern ?? undefined,
       formality: inferProductFormality(product, subcategory),
       style_tags: Array.from(new Set(tags)),
+      fit: product.fit ?? undefined,
       price: effectivePrice(product) ?? undefined,
       currency: 'USD',
       brand: product.brandName,

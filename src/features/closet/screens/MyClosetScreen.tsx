@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -30,7 +31,8 @@ import {
   ClosetLoadingState,
 } from '@/features/closet/components/ClosetStates';
 import { confirmAndDeleteItem } from '@/features/closet/deleteItem';
-import { fetchClosetGarments } from '@/features/closet/services/closetApi';
+import type { GarmentFit } from '@/features/closet/fit';
+import { fetchClosetGarments, saveGarmentFit } from '@/features/closet/services/closetApi';
 import type { ClosetGarment } from '@/features/closet/types';
 import type { ColorFamily } from '@/features/closet/utils/colorFamilies';
 import {
@@ -90,6 +92,24 @@ export default function MyClosetScreen() {
       setRefreshing(false);
     }
   }, [user?.id]);
+
+  /** Shows the new fit at once, and puts the old one back if it can't be saved. */
+  const changeFit = async (fit: GarmentFit) => {
+    const garment = selectedGarment;
+    if (!garment || !user?.id || garment.fit === fit) return;
+    const show = (value: ClosetGarment['fit']) => {
+      const update = (row: ClosetGarment) => (row.id === garment.id ? { ...row, fit: value } : row);
+      setGarments((rows) => rows.map(update));
+      setSelectedGarment((row) => (row ? update(row) : row));
+    };
+    show(fit);
+    try {
+      await saveGarmentFit(garment.id, user.id, fit);
+    } catch (err) {
+      show(garment.fit);
+      Alert.alert('Could not save the fit', authErrorMessage(err));
+    }
+  };
 
   useEffect(() => {
     if (!user?.id) return;
@@ -353,6 +373,7 @@ export default function MyClosetScreen() {
         onDelete={() => {
           if (selectedGarment) void confirmDelete(selectedGarment);
         }}
+        onChangeFit={(fit) => void changeFit(fit)}
         onFixCutout={() => {
           if (!selectedGarment) return;
           const garmentId = selectedGarment.id;

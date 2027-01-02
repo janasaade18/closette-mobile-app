@@ -35,6 +35,7 @@ function productRow(overrides: Partial<BrandProductRow> = {}): BrandProductRow {
     gender: null,
     style_tags: null,
     pattern: null,
+    fit: null,
     temperature_min_c: null,
     temperature_max_c: null,
     is_active: true,

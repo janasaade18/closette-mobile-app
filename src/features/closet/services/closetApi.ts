@@ -5,6 +5,7 @@ import { authHeader } from '@/lib/authHeader';
 import { nestDevBaseUrl } from '@/lib/devHost';
 import { supabase } from '@/lib/supabase';
 
+import type { GarmentFit } from '../fit';
 import type { ClosetGarment } from '../types';
 import { colorLabel, readColor, readGarmentColors } from '../utils/colorFamilies';
 
@@ -33,7 +34,7 @@ function mimeForName(name: string) {
  * brush strokes, and downloading those for every piece would slow the closet.
  */
 const GARMENT_COLUMNS =
-  'id, profile_id, category, subcategory, confidence, color, pattern, texture, bbox, cutout_path, cutout_url, lighting, model_version, type_model_version, created_at, trashed_at';
+  'id, profile_id, category, subcategory, confidence, color, pattern, texture, fit, bbox, cutout_path, cutout_url, lighting, model_version, type_model_version, created_at, trashed_at';
 
 export async function fetchClosetGarments(profileId: string) {
   const { data, error } = await supabase
@@ -69,6 +70,17 @@ export async function fetchTrashedGarments(userId: string): Promise<ClosetGarmen
     ...garment,
     color: readGarmentColors(garment.color),
   }));
+}
+
+export async function saveGarmentFit(garmentId: string, userId: string, fit: GarmentFit): Promise<void> {
+  const { data, error } = await supabase
+    .from('garments')
+    .update({ fit })
+    .eq('id', garmentId)
+    .eq('profile_id', userId)
+    .select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('This piece is no longer in your closet.');
 }
 
 export async function trashItems(ids: string[]): Promise<number> {
@@ -177,6 +189,7 @@ export type ConfirmedGarment = {
   color?: unknown;
   pattern?: { primary: string; confidence?: number } | null;
   texture?: { primary: string; confidence?: number } | null;
+  fit?: GarmentFit;
 };
 
 /** The server answered with an error, so sending the save again won't help. */

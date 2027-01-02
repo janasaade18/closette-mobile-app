@@ -10,6 +10,7 @@ import { goBackOr } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authErrorMessage } from '@/features/auth/userProfile';
 import { InactiveBrandNotice } from '@/features/brands/components/InactiveBrandNotice';
+import { fitLabel } from '@/features/closet/fit';
 import { parseSheetRow, templateRows, type ParsedRow } from '@/features/brands/importRows';
 import { formatSizeLabel } from '@/features/brands/productAttributes';
 import { bulkCreateProducts, fetchBrand, type BulkProductInput } from '@/features/catalog/api';
@@ -85,6 +86,7 @@ export default function BrandImportProductsScreen() {
         category: r.category,
         gender: r.gender,
         styleTags: r.styleTags,
+        fit: r.fit,
         sizes: r.sizes,
         imageUrl: r.imageUrl,
         salePrice: r.salePrice,
@@ -140,6 +142,7 @@ export default function BrandImportProductsScreen() {
           <Text style={portalText.body}>
             {row.sizes.map((size) => formatSizeLabel(size, row.category)).join(', ') || 'No sizes'}
           </Text>
+          {row.fit ? <Text style={portalText.muted}>{fitLabel(row.fit)} fit</Text> : null}
           {row.styleTags.length ? <Text style={portalText.muted}>{row.styleTags.join(', ')}</Text> : null}
         </View>
       ),
@@ -219,8 +222,8 @@ export default function BrandImportProductsScreen() {
           />
         </View>
         <Text style={[portalText.muted, styles.columns]}>
-          Columns are matched by name: name, description, price, category, gender, styles, sizes, image_url, sale_price,
-          sale_starts_at, sale_ends_at, out_of_stock.
+          Columns are matched by name: name, description, price, category, gender, styles, sizes, fit, image_url,
+          sale_price, sale_starts_at, sale_ends_at, out_of_stock.
         </Text>
       </PortalCard>
 

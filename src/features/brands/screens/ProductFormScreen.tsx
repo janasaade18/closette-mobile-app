@@ -24,6 +24,7 @@ import {
   type DetectedFieldValues,
   type ProductGender,
 } from '@/features/brands/productAttributes';
+import { FITS, fitLabel, hasFit, type GarmentFit } from '@/features/closet/fit';
 import { confirmAsync } from '@/features/portal/dialog';
 import { Column, Columns, Fields, Line, Notice, PortalCard, PortalPage, portalText, TextAction } from '@/features/portal/ui';
 import {
@@ -98,6 +99,7 @@ export default function ProductFormScreen() {
   const [gender, setGender] = useState<ProductGender | null>(null);
   const [styleTags, setStyleTags] = useState<string[]>([]);
   const [sizes, setSizes] = useState<string[]>([]);
+  const [fit, setFit] = useState<GarmentFit | null>(null);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -138,6 +140,7 @@ export default function ProductFormScreen() {
           });
           setGender(parseGender(product.gender).value);
           setStyleTags(normalizeStyleTags(product.styleTags));
+          setFit(product.fit);
           setSizes(
             product.sizes
               .map((size) => validateSize(size, product.category))
@@ -221,6 +224,7 @@ export default function ProductFormScreen() {
           gender,
           styleTags: normalizeStyleTags(styleTags),
           sizes: validSizes,
+          fit: hasFit(category) ? fit : null,
           correctedFields: nextCorrectedFields,
           isActive: existing.isActive,
           salePrice: saleCheck.salePrice,
@@ -244,6 +248,7 @@ export default function ProductFormScreen() {
           gender,
           styleTags: normalizeStyleTags(styleTags),
           sizes: validSizes,
+          fit: hasFit(category) ? fit : null,
           correctedFields: nextCorrectedFields,
           salePrice: saleCheck.salePrice,
           saleStartsAt: saleCheck.saleStartsAt,
@@ -570,6 +575,19 @@ export default function ProductFormScreen() {
                 />
               ))}
             </Choices>
+            {hasFit(category) ? (
+              <Choices label="Fit, regular if you leave it">
+                {FITS.map((option) => (
+                  <Chip
+                    key={option}
+                    label={fitLabel(option)}
+                    onIvory
+                    on={fit === option}
+                    onPress={() => setFit(fit === option ? null : option)}
+                  />
+                ))}
+              </Choices>
+            ) : null}
           </PortalCard>
         </Column>
       </Columns>
