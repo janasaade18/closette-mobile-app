@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 
-import { sizeFit, sizeKind, sortBySizeFit, type SizeFit } from '../sizeFit';
+import { inMySize, sizeFit, sizeKind, sortBySizeFit, type SizeFit } from '../sizeFit';
 
 describe('sizeKind', () => {
   it('maps clothing categories to top or bottom and non-clothing to null', () => {
@@ -69,5 +69,24 @@ describe('sortBySizeFit', () => {
 
     expect(sorted).toHaveLength(items.length);
     expect(sorted.map((item) => item.id)).toEqual(['f1', 'f2', 'u1', 'u2', 'n1', 'n2']);
+  });
+});
+
+describe('inMySize', () => {
+  const top = { id: 'top', category: 'Tops', sizes: ['S', 'M'] };
+  const jeans = { id: 'jeans', category: 'Bottoms', sizes: ['M'] };
+  const shoes = { id: 'shoes', category: 'Shoes', sizes: ['38'] };
+  const noSizes = { id: 'no-sizes', category: 'Tops', sizes: [] };
+  const all = [top, jeans, shoes, noSizes];
+  const ids = (products: { id: string }[]) => products.map((product) => product.id);
+
+  it('checks tops and bottoms against their own size', () => {
+    expect(ids(inMySize(all, { top_size: 'M', bottom_size: 'L' }))).toEqual(['top', 'shoes', 'no-sizes']);
+    expect(ids(inMySize(all, { top_size: 'L', bottom_size: 'M' }))).toEqual(['jeans', 'shoes', 'no-sizes']);
+  });
+
+  it('keeps everything for someone who gave no sizes', () => {
+    expect(ids(inMySize(all, { top_size: null, bottom_size: null }))).toEqual(ids(all));
+    expect(ids(inMySize(all, null))).toEqual(ids(all));
   });
 });

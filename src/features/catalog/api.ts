@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
 import { COMPATIBLE_PHOTO, unreadablePhotoMessage } from '@/lib/photoPicker';
+import { inMySize, type SizeFitProfile } from '@/features/shop/sizeFit';
 import { supabase } from '@/lib/supabase';
 import { notify } from '@/features/portal/dialog';
 import type { BrandProductRow, BrandRow } from '@/lib/database.types';
@@ -926,8 +927,9 @@ export function toMuseProducts(products: CatalogProduct[]): MuseGarment[] {
   });
 }
 
-export async function fetchMuseMarketplaceProducts() {
-  return toMuseProducts(await fetchActiveCatalog());
+/** Shop products for Muse's outfits: only ones that come in the user's size. */
+export async function fetchMuseMarketplaceProducts(profile: SizeFitProfile | null | undefined) {
+  return toMuseProducts(inMySize(await fetchActiveCatalog(), profile));
 }
 
 export async function deleteProduct(product: CatalogProduct) {

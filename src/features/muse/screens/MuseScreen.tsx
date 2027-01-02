@@ -200,6 +200,8 @@ export default function MuseScreen() {
     profile?.location,
     profile?.weather_aware,
     profile?.gender,
+    profile?.top_size,
+    profile?.bottom_size,
     profile?.preferred_styles?.join('|'),
     profile?.preferred_colors?.join('|'),
   ].join('~');
@@ -265,7 +267,7 @@ export default function MuseScreen() {
           luggage: { max_items: 18, prefer_rewear: true, max_core_reuses: 2 },
           marketplace,
           marketplaceProducts: marketplaceOn
-            ? await fetchMuseMarketplaceProducts()
+            ? await fetchMuseMarketplaceProducts(profile)
             : undefined,
           profile,
         });
@@ -290,7 +292,7 @@ export default function MuseScreen() {
           recentOutfits: await buildRecentOutfits({ userId: user.id }),
           marketplace,
           marketplaceProducts: marketplaceOn
-            ? await fetchMuseMarketplaceProducts()
+            ? await fetchMuseMarketplaceProducts(profile)
             : undefined,
         });
         if (!isNewest()) return;
