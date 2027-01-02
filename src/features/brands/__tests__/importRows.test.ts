@@ -25,4 +25,11 @@ describe('importing products from Excel', () => {
     expect(row({ sale_price: 70, sale_start: 46388, sale_end: 46398 }).error).toBeNull();
     expect(row({}).error).toBeNull();
   });
+
+  it('reads the fit of clothes, and allows none', () => {
+    expect(row({ fit: 'Oversized' })).toMatchObject({ fit: 'oversized', error: null });
+    expect(row({})).toMatchObject({ fit: null, error: null });
+    expect(row({ category: 'Shoes', fit: 'fitted' }).fit).toBeNull();
+    expect(row({ fit: 'baggy' }).error).toMatch(/Invalid fit/);
+  });
 });

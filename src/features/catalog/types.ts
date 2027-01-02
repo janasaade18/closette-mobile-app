@@ -1,3 +1,5 @@
+import type { GarmentFit } from '@/features/closet/fit';
+
 import type { PhotoNote, PhotoStatus } from './photoCheck';
 
 export const PRODUCT_CATEGORIES = [
@@ -70,6 +72,7 @@ export type CatalogProduct = {
   sizes: string[];
   correctedFields: string[];
   pattern: string | null;
+  fit: GarmentFit | null;
   temperatureMinC: number | null;
   temperatureMaxC: number | null;
   isActive: boolean;

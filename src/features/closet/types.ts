@@ -1,3 +1,4 @@
+import type { GarmentFit } from './fit';
 import type { StoredColor } from './utils/colorFamilies';
 
 export type ClosetGarment = {
@@ -14,6 +15,8 @@ export type ClosetGarment = {
   } | null;
   pattern: { primary?: string; confidence?: number } | null;
   texture: { primary?: string; confidence?: number } | null;
+  /** Null on shoes and accessories, and on pieces saved before Closette asked. */
+  fit?: GarmentFit | null;
   bbox: number[] | null;
   cutout_path: string;
   cutout_url: string | null;

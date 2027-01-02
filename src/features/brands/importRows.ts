@@ -1,5 +1,6 @@
 import { addDays, isDayKey, localDateKey } from '@/features/calendar/dates';
 import { validateSaleInput } from '@/features/catalog/sale';
+import { hasFit, readFit, type GarmentFit } from '@/features/closet/fit';
 
 import {
   isShoesCategory,
@@ -18,6 +19,7 @@ export type ParsedRow = {
   gender: ProductGender | null;
   styleTags: string[];
   sizes: string[];
+  fit: GarmentFit | null;
   imageUrl: string | null;
   salePrice: number | null;
   saleStartsAt: string | null;
@@ -36,6 +38,7 @@ export const templateRows = () => [
     gender: 'women',
     styles: 'Minimal, Smart casual',
     sizes: 'XS, S, M, L',
+    fit: 'regular',
     image_url: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800',
     sale_price: 69.99,
     sale_starts_at: localDateKey(),
@@ -50,6 +53,7 @@ export const templateRows = () => [
     gender: 'unisex',
     styles: 'Classic, Smart casual',
     sizes: 'EU 39, EU 40, EU 40.5, EU 41',
+    fit: '',
     image_url: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?w=800',
     sale_price: '',
     sale_starts_at: '',
@@ -109,6 +113,7 @@ export function parseSheetRow(rawRow: Record<string, unknown>, rowNumber: number
   const genderParsed = parseGender(pickField(normalized, ['gender']));
   const stylesParsed = parseStylesColumn(pickField(normalized, ['styles', 'style', 'style_tags']));
   const sizesParsed = parseSizesColumn(pickField(normalized, ['sizes', 'size']), category);
+  const fitRaw = pickField(normalized, ['fit']);
   const imageUrl =
     pickField(normalized, ['image_url', 'image', 'photo', 'photo_url', 'img', 'picture']) ||
     null;
@@ -148,6 +153,8 @@ export function parseSheetRow(rawRow: Record<string, unknown>, rowNumber: number
     error = isShoesCategory(category)
       ? `Invalid shoe size: ${sizesParsed.invalid.join(', ')} (use EU 35–46)`
       : `Invalid size: ${sizesParsed.invalid.join(', ')} (use XS–XL)`;
+  } else if (fitRaw && !readFit(fitRaw)) {
+    error = 'Invalid fit (use fitted, regular, or oversized)';
   }
 
   return {
@@ -159,6 +166,7 @@ export function parseSheetRow(rawRow: Record<string, unknown>, rowNumber: number
     gender: genderParsed.value,
     styleTags: stylesParsed.tags,
     sizes: sizesParsed.sizes,
+    fit: hasFit(category) ? readFit(fitRaw) : null,
     imageUrl,
     salePrice: sale.ok ? sale.salePrice : saleParsed.value,
     saleStartsAt: sale.ok ? sale.saleStartsAt : null,

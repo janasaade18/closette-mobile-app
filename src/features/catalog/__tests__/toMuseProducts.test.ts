@@ -27,6 +27,7 @@ function makeProduct(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
     sizes: ['S', 'M'],
     correctedFields: [],
     pattern: 'solid',
+    fit: 'oversized',
     temperatureMinC: 10,
     temperatureMaxC: 30,
     isActive: true,
